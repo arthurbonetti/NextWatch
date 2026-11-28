@@ -11,6 +11,11 @@ import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { Subscription, SubscriptionProvider } from '@/types/subscription';
 import { triggerSelectionHaptic } from '@/utils/haptics';
+import {
+  buildValidatedSubscription,
+  RENEWAL_ALERT_DAY_OPTIONS,
+  sanitizeBillingDayInput,
+} from '@/utils/subscriptionForm';
 
 type SubscriptionEditorModalProps = {
   visible?: boolean;
@@ -18,23 +23,6 @@ type SubscriptionEditorModalProps = {
   onClose: () => void;
   onSave: (subscription: Subscription) => void;
 };
-
-const MAX_SUBSCRIPTION_PRICE = 9999.99;
-const ALLOWED_PROVIDER_NAMES = new Set(SUBSCRIPTION_PROVIDERS.map((p) => p.name));
-
-function generateSubscriptionId(providerName: string): string {
-  const slug = providerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sub';
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return `${slug}-${globalThis.crypto.randomUUID().slice(0, 8)}`;
-  }
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    const bytes = new Uint8Array(4);
-    globalThis.crypto.getRandomValues(bytes);
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `${slug}-${hex}`;
-  }
-  return `${slug}-${Date.now().toString(36)}`;
-}
 
 export function SubscriptionEditorModal({
   visible = true,
@@ -99,30 +87,21 @@ export function SubscriptionEditorModal({
   }, [initialSubscription, scrollToProvider, visible]);
 
   const save = () => {
-    const parsedPrice = Number(monthlyPrice.replace(',', '.'));
-    const parsedDay = Number(billingDay);
-    if (!ALLOWED_PROVIDER_NAMES.has(provider)) {
-      setError('Selecione um serviço de streaming válido.');
-      return;
-    }
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > MAX_SUBSCRIPTION_PRICE) {
-      setError('Informe um valor mensal válido (entre R$ 0,01 e R$ 9.999,99).');
-      return;
-    }
-    if (!Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
-      setError('O dia de cobrança deve estar entre 1 e 31.');
-      return;
-    }
-
-    onSave({
-      id: initialSubscription?.id ?? generateSubscriptionId(provider),
+    const result = buildValidatedSubscription({
+      id: initialSubscription?.id,
       provider,
-      monthlyPrice: Number(parsedPrice.toFixed(2)),
-      billingDay: parsedDay,
+      monthlyPriceInput: monthlyPrice,
+      billingDayInput: billingDay,
       active: initialSubscription?.active ?? true,
       renewalAlert,
       alertDays,
     });
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+
+    onSave(result.subscription);
   };
 
   return (
@@ -220,7 +199,7 @@ export function SubscriptionEditorModal({
             <View style={[styles.inputWrap, focusedField === 'day' && styles.inputWrapFocused]}>
               <TextInput
                 value={billingDay}
-                onChangeText={(value) => { setBillingDay(value.replace(/[^0-9]/g, '').slice(0, 2)); setError(''); }}
+                onChangeText={(value) => { setBillingDay(sanitizeBillingDayInput(value)); setError(''); }}
                 onFocus={() => setFocusedField('day')}
                 onBlur={() => setFocusedField((prev) => (prev === 'day' ? null : prev))}
                 keyboardType="number-pad"
@@ -253,7 +232,7 @@ export function SubscriptionEditorModal({
           </View>
           {renewalAlert && (
             <View style={styles.reminderOptions}>
-              {([1, 3, 7] as const).map((days) => (
+              {RENEWAL_ALERT_DAY_OPTIONS.map((days) => (
                 <Pressable
                   key={days}
                   onPress={() => {

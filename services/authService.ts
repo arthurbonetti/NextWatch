@@ -186,7 +186,7 @@ export async function registerAccount({ name, email, password }: RegisterPayload
     ? toAuthSession(data.session, normalizedEmail, normalizedName)
     : await signInInternal(normalizedEmail, password, false);
 
-  void upsertUserProfile(session.user.id, {
+  await upsertUserProfile(session.user.id, {
     displayName: normalizedName,
     avatarType: 'initials',
     avatarPreset: null,

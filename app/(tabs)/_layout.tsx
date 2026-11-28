@@ -98,7 +98,7 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: FloatingTabB
 }
 
 export default function TabLayout() {
-  const { user, authReady, isPasswordRecovery } = useAuth();
+  const { user, authReady, isPasswordRecovery, needsPostSignupOnboarding } = useAuth();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
@@ -112,6 +112,9 @@ export default function TabLayout() {
   if (!user) {
     if (pathname === '/reset-password') return null;
     return <Redirect href="/(auth)/login" />;
+  }
+  if (needsPostSignupOnboarding) {
+    return <Redirect href="/onboarding/avatar" />;
   }
 
   return (

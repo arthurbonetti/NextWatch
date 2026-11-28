@@ -18,7 +18,17 @@ import { isStrongPassword, isValidEmail, MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } 
 export default function RegisterScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { user, authReady, isPasswordRecovery, signUp, status, errorMessage, isConnected, clearAuthError } = useAuth();
+  const {
+    user,
+    authReady,
+    isPasswordRecovery,
+    needsPostSignupOnboarding,
+    signUp,
+    status,
+    errorMessage,
+    isConnected,
+    clearAuthError,
+  } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +53,7 @@ export default function RegisterScreen() {
     return <Redirect href="/(auth)/reset-password" />;
   }
   if (authReady && user) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={needsPostSignupOnboarding ? '/onboarding/avatar' : '/(tabs)'} />;
   }
 
   const handleRegister = async () => {
@@ -68,7 +78,7 @@ export default function RegisterScreen() {
 
     const ok = await signUp(normalizedName, normalizedEmail, password);
     if (ok) {
-      router.replace('/(tabs)');
+      router.replace('/onboarding/avatar');
     }
   };
 

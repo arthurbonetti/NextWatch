@@ -23,6 +23,7 @@ type AvatarPickerSectionProps = {
   isPickingImage: boolean;
   isSavingProfile: boolean;
   pickerError: string;
+  showHeader?: boolean;
   onPickImage: () => void;
   onUseInitials: () => void;
   onSelectPreset: (presetId: AvatarPresetId) => void;
@@ -37,6 +38,7 @@ export function AvatarPickerSection({
   isPickingImage,
   isSavingProfile,
   pickerError,
+  showHeader = true,
   onPickImage,
   onUseInitials,
   onSelectPreset,
@@ -47,15 +49,19 @@ export function AvatarPickerSection({
 
   return (
     <View style={styles.card}>
-      <AppText tipo="legenda" peso="forte" style={styles.cardEyebrow}>
-        ÍCONE DO PERFIL
-      </AppText>
-      <AppText tipo="subtitulo" peso="forte" style={styles.cardTitle}>
-        Foto e avatares
-      </AppText>
-      <AppText tipo="legenda" style={styles.cardSubtitle}>
-        Escolha um ícone cinematográfico exclusivo ou envie uma foto da sua galeria.
-      </AppText>
+      {showHeader ? (
+        <>
+          <AppText tipo="legenda" peso="forte" style={styles.cardEyebrow}>
+            ÍCONE DO PERFIL
+          </AppText>
+          <AppText tipo="subtitulo" peso="forte" style={styles.cardTitle}>
+            Foto e avatares
+          </AppText>
+          <AppText tipo="legenda" style={styles.cardSubtitle}>
+            Escolha um ícone cinematográfico exclusivo ou envie uma foto da sua galeria.
+          </AppText>
+        </>
+      ) : null}
 
       <View style={styles.previewArea}>
         <UserAvatar

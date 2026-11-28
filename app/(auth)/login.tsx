@@ -27,6 +27,7 @@ export default function LoginScreen() {
     user,
     authReady,
     isPasswordRecovery,
+    needsPostSignupOnboarding,
     signIn,
     sendPasswordReset,
     status,
@@ -62,7 +63,7 @@ export default function LoginScreen() {
     return <Redirect href="/(auth)/reset-password" />;
   }
   if (authReady && user) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={needsPostSignupOnboarding ? '/onboarding/avatar' : '/(tabs)'} />;
   }
 
   const handleLogin = async () => {

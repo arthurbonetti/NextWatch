@@ -1,4 +1,4 @@
-import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
@@ -12,6 +12,11 @@ import {
   requestPasswordReset,
   restoreAuthSession,
 } from '@/services/authService';
+import {
+  clearPendingOnboardingUserId,
+  readPendingOnboardingUserId,
+  writePendingOnboardingUserId,
+} from '@/services/onboardingStorage';
 import { queryClient } from '@/services/queryClient';
 import {
   completePasswordRecovery as completePasswordRecoveryService,
@@ -24,6 +29,7 @@ import {
   type AuthUser,
   type UpdatePasswordPayload,
 } from '@/types/auth';
+import { shouldRequirePostSignupOnboarding } from '@/utils/onboarding';
 
 const RECOVERY_LOCK_STORAGE_KEY = 'nextwatch_password_recovery_lock';
 
@@ -61,6 +67,7 @@ type AuthContextValue = {
   isConnected: boolean | null;
   authReady: boolean;
   isPasswordRecovery: boolean;
+  needsPostSignupOnboarding: boolean;
   signIn: (email: string, password: string) => Promise<boolean>;
   signUp: (name: string, email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -69,6 +76,7 @@ type AuthContextValue = {
   beginPasswordRecoveryLock: () => void;
   cancelPasswordRecovery: () => Promise<void>;
   completePasswordRecovery: (newPassword: string, handle?: RecoverySessionHandle | null) => Promise<void>;
+  completePostSignupOnboarding: () => Promise<void>;
   clearAuthError: () => void;
 };
 
@@ -95,6 +103,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => readPersistedRecoveryLock());
+  const [needsPostSignupOnboarding, setNeedsPostSignupOnboarding] = useState(false);
+  const signingUpRef = useRef(false);
 
   const setRecoveryLocked = useCallback((locked: boolean) => {
     writePersistedRecoveryLock(locked);
@@ -110,10 +120,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setRecoveryLocked(true);
       }
       if (session) {
+        if (signingUpRef.current) {
+          setNeedsPostSignupOnboarding(true);
+          void writePendingOnboardingUserId(session.user.id);
+        }
         setUser((prev) => mergeSessionUser(prev, session.user));
         setToken(session.accessToken);
         setStatus('success');
       } else if (event === 'SIGNED_OUT') {
+        signingUpRef.current = false;
+        setNeedsPostSignupOnboarding(false);
+        void clearPendingOnboardingUserId();
         clearSubscriptionsLocalCache();
         queryClient.clear();
         setUser(null);
@@ -123,14 +140,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
     });
 
-    restoreAuthSession()
-      .then((session) => {
+    Promise.all([restoreAuthSession(), readPendingOnboardingUserId()])
+      .then(([session, pendingUserId]) => {
         if (!active) return;
         if (session) {
+          const pending = shouldRequirePostSignupOnboarding(session.user.id, pendingUserId);
+          setNeedsPostSignupOnboarding(pending);
+          if (!pending && pendingUserId) {
+            void clearPendingOnboardingUserId();
+          }
           setUser((prev) => mergeSessionUser(prev, session.user));
           setToken(session.accessToken);
           setStatus('success');
         } else {
+          setNeedsPostSignupOnboarding(false);
+          if (pendingUserId) {
+            void clearPendingOnboardingUserId();
+          }
           setRecoveryLocked(false);
           setStatus('idle');
         }
@@ -154,18 +180,41 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const runAuthAction = useCallback(
-    async (action: () => Promise<AuthSession>, fallbackMessage: string) => {
+    async (
+      action: () => Promise<AuthSession>,
+      fallbackMessage: string,
+      options?: { markPendingOnboarding?: boolean },
+    ) => {
+      const markPendingOnboarding = Boolean(options?.markPendingOnboarding);
       setStatus('loading');
       setErrorMessage(null);
 
+      if (markPendingOnboarding) {
+        signingUpRef.current = true;
+        setNeedsPostSignupOnboarding(true);
+      } else {
+        signingUpRef.current = false;
+        setNeedsPostSignupOnboarding(false);
+        void clearPendingOnboardingUserId();
+      }
+
       try {
         const session = await action();
+        if (markPendingOnboarding) {
+          await writePendingOnboardingUserId(session.user.id);
+          signingUpRef.current = false;
+        }
         setRecoveryLocked(false);
         setUser((prev) => mergeSessionUser(prev, session.user));
         setToken(session.accessToken);
         setStatus('success');
         return true;
       } catch (error) {
+        if (markPendingOnboarding) {
+          signingUpRef.current = false;
+          setNeedsPostSignupOnboarding(false);
+          void clearPendingOnboardingUserId();
+        }
         setStatus('error');
         setErrorMessage(error instanceof Error ? error.message : fallbackMessage);
         return false;
@@ -188,11 +237,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
       runAuthAction(
         () => registerAccount({ name, email, password }),
         'Não foi possível criar sua conta. Tente novamente.',
+        { markPendingOnboarding: true },
       ),
     [runAuthAction],
   );
 
   const signOut = useCallback(async () => {
+    signingUpRef.current = false;
+    setNeedsPostSignupOnboarding(false);
+    void clearPendingOnboardingUserId();
     clearSubscriptionsLocalCache();
     queryClient.clear();
     await clearAuthSession();
@@ -229,6 +282,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const cancelPasswordRecovery = useCallback(async () => {
     const hadRecoveryLock = isPasswordRecovery || readPersistedRecoveryLock();
+    signingUpRef.current = false;
+    setNeedsPostSignupOnboarding(false);
+    void clearPendingOnboardingUserId();
     setRecoveryLocked(false);
     if (hadRecoveryLock) {
       clearSubscriptionsLocalCache();
@@ -244,6 +300,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const completePasswordRecovery = useCallback(
     async (newPassword: string, handle?: RecoverySessionHandle | null) => {
       await completePasswordRecoveryService(newPassword, handle);
+      signingUpRef.current = false;
+      setNeedsPostSignupOnboarding(false);
+      void clearPendingOnboardingUserId();
       clearSubscriptionsLocalCache();
       queryClient.clear();
       setRecoveryLocked(false);
@@ -255,6 +314,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [setRecoveryLocked],
   );
 
+  const completePostSignupOnboarding = useCallback(async () => {
+    signingUpRef.current = false;
+    setNeedsPostSignupOnboarding(false);
+    await clearPendingOnboardingUserId();
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -264,6 +329,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isConnected,
       authReady,
       isPasswordRecovery,
+      needsPostSignupOnboarding,
       signIn,
       signUp,
       signOut,
@@ -272,6 +338,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       beginPasswordRecoveryLock,
       cancelPasswordRecovery,
       completePasswordRecovery,
+      completePostSignupOnboarding,
       clearAuthError,
     }),
     [
@@ -280,9 +347,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       cancelPasswordRecovery,
       clearAuthError,
       completePasswordRecovery,
+      completePostSignupOnboarding,
       errorMessage,
       isConnected,
       isPasswordRecovery,
+      needsPostSignupOnboarding,
       sendPasswordReset,
       signIn,
       signOut,
