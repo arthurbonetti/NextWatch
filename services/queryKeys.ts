@@ -20,5 +20,4 @@ export const queryKeys = {
   titleTotalEpisodes: (titleId: string) => ['titleTotalEpisodes', titleId] as const,
   personalRating: (userId: string | null, titleId: string) => ['personalRating', userId, titleId] as const,
   titleRatingSummary: (titleId: string) => ['titleRatingSummary', titleId] as const,
-  titleRatingStatsBatch: (idsKey: string) => ['titleRatingStats', idsKey] as const,
 };

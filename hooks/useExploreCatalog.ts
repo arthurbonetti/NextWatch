@@ -10,7 +10,15 @@ import {
 import { useCatalog, useCatalogSearch, useTitleDurationPrefetch } from '@/hooks/useCatalog';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import type { MediaKind, MediaTitle } from '@/types/media';
-import { matchesSearchQuery, rankTitlesBySearchRelevance } from '@/utils/catalogSearch';
+import {
+  getSearchRelevanceScoreForPreparedQuery,
+  prepareSearchQuery,
+} from '@/utils/catalogSearch';
+import {
+  computeWindowedSlice,
+  extractVisibleIndexRange,
+  type VisibleIndexRange,
+} from '@/utils/ratingSummaryWindow';
 
 export type RatingFilter = 'Qualquer nota' | '6+' | '7+' | '8+';
 export type SortOption = 'default' | 'rating' | 'year' | 'title';
@@ -45,6 +53,7 @@ export function useExploreCatalog() {
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>('Qualquer nota');
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [pullRefreshing, setPullRefreshing] = useState(false);
+  const [visibleRange, setVisibleRange] = useState<VisibleIndexRange | null>(null);
 
   const {
     results: remoteResults,
@@ -141,10 +150,23 @@ export function useExploreCatalog() {
 
   const results = useMemo(() => {
     const rawQuery = search.trim();
-    const localMatched =
-      rawQuery.length > 0
-        ? availableTitles.filter((title) => matchesSearchQuery(title, rawQuery))
-        : availableTitles;
+    const preparedQuery = prepareSearchQuery(rawQuery);
+    const hasQuery = preparedQuery.normalized.length > 0;
+    const scoreById = new Map<string, number>();
+
+    let localMatched: MediaTitle[];
+    if (hasQuery) {
+      localMatched = [];
+      for (const title of availableTitles) {
+        const score = getSearchRelevanceScoreForPreparedQuery(title, preparedQuery);
+        if (score > 0) {
+          localMatched.push(title);
+          scoreById.set(title.id, score);
+        }
+      }
+    } else {
+      localMatched = availableTitles;
+    }
 
     let sourceTitles: MediaTitle[] = localMatched;
     if (rawQuery.length >= 2 && remoteSearchMatched && remoteResults.length > 0) {
@@ -192,7 +214,20 @@ export function useExploreCatalog() {
       return [...filtered].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
     }
 
-    return rawQuery.length > 0 ? rankTitlesBySearchRelevance(filtered, rawQuery) : filtered;
+    if (hasQuery) {
+      return filtered
+        .map((title, index) => ({
+          title,
+          index,
+          score:
+            scoreById.get(title.id) ??
+            getSearchRelevanceScoreForPreparedQuery(title, preparedQuery),
+        }))
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .map((entry) => entry.title);
+    }
+
+    return filtered;
   }, [
     availableTitles,
     effectiveSelectedGenres,
@@ -253,6 +288,27 @@ export function useExploreCatalog() {
   ]);
 
   useEffect(() => {
+    setVisibleRange(null);
+  }, [
+    effectiveSelectedGenres,
+    effectiveSelectedServices,
+    kindFilter,
+    ratingFilter,
+    search,
+    sortBy,
+  ]);
+
+  const visibleRatingIds = useMemo(
+    () =>
+      computeWindowedSlice(results, visibleRange, {
+        initialCount: 12,
+        lookaheadBefore: 2,
+        lookaheadAfter: 8,
+      }).map((item) => item.id),
+    [results, visibleRange],
+  );
+
+  useEffect(() => {
     prefetchDurations(results.slice(0, 14));
   }, [prefetchDurations, results]);
 
@@ -263,6 +319,14 @@ export function useExploreCatalog() {
           .map((entry) => entry.item)
           .filter((item): item is MediaTitle => Boolean(item)),
       );
+      const nextRange = extractVisibleIndexRange(viewableItems);
+      setVisibleRange((prev) => {
+        if (prev === null && nextRange === null) return prev;
+        if (prev && nextRange && prev.start === nextRange.start && prev.end === nextRange.end) {
+          return prev;
+        }
+        return nextRange;
+      });
     },
     [prefetchDurations],
   );
@@ -288,6 +352,7 @@ export function useExploreCatalog() {
     activeServicesCount: activeServices.size,
     availableTitles,
     results,
+    visibleRatingIds,
     activeFilterChips,
     activeSheetFilterCount,
     hasActiveFilter,

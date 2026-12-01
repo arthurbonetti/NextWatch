@@ -371,10 +371,23 @@ export function useTitleDurationPrefetch() {
 
 export function useTitlesDurations(titles: readonly MediaTitle[]) {
   const queryClient = useQueryClient();
-  const titlesMissingDuration = useMemo(
-    () => titles.filter((title) => !title.duration && !getCachedTitleDuration(title)),
-    [titles],
-  );
+  const titlesMissingDuration = useMemo(() => {
+    const seen = new Set<string>();
+    const missing: MediaTitle[] = [];
+    for (const title of titles) {
+      if (seen.has(title.id)) continue;
+      seen.add(title.id);
+      if (
+        title.duration ||
+        queryClient.getQueryData<string>(queryKeys.titleDuration(title.id)) ||
+        getCachedTitleDuration(title)
+      ) {
+        continue;
+      }
+      missing.push(title);
+    }
+    return missing;
+  }, [queryClient, titles]);
 
   const durationQueries = useQueries({
     queries: titlesMissingDuration.map((title) => ({
@@ -434,16 +447,23 @@ export function useTitlesByIds(
   const { enabled, resolveKnown } = options;
   const queryClient = useQueryClient();
 
-  const missingIds = useMemo(
-    () =>
-      ids.filter(
-        (id) =>
-          !resolveKnown?.(id) &&
-          !queryClient.getQueryData<MediaTitle>(queryKeys.titleById(id)) &&
-          !findCachedRelatedTitle(id),
-      ),
-    [ids, queryClient, resolveKnown],
-  );
+  const missingIds = useMemo(() => {
+    const seen = new Set<string>();
+    const missing: string[] = [];
+    for (const id of ids) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      if (
+        resolveKnown?.(id) ||
+        queryClient.getQueryData<MediaTitle>(queryKeys.titleById(id)) ||
+        findCachedRelatedTitle(id)
+      ) {
+        continue;
+      }
+      missing.push(id);
+    }
+    return missing;
+  }, [ids, queryClient, resolveKnown]);
 
   const queries = useQueries({
     queries: missingIds.map((id) => ({

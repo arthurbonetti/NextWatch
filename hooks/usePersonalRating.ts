@@ -107,22 +107,6 @@ export function usePersonalRating(userId: string | null, titleId: string) {
         }),
       );
 
-      queryClient.setQueriesData<Record<string, TitleRatingSummary>>(
-        { queryKey: ['titleRatingStats'] },
-        (currentBatch) => {
-          if (!currentBatch || !(titleId in currentBatch)) return currentBatch;
-          return {
-            ...currentBatch,
-            [titleId]: applyOptimisticRatingSummary({
-              current: currentBatch[titleId],
-              titleId,
-              previousUserRating: cachedPrevious,
-              nextUserRating: nextRating,
-            }),
-          };
-        },
-      );
-
       return { previousRating: cachedPrevious, previousSummary };
     },
     onError: (_error, _variables, context) => {
@@ -136,7 +120,6 @@ export function usePersonalRating(userId: string | null, titleId: string) {
     onSettled: () => {
       if (!titleId || !hasToken || !hasSupabaseConfig()) return;
       void queryClient.invalidateQueries({ queryKey: summaryKey });
-      void queryClient.invalidateQueries({ queryKey: ['titleRatingStats'] });
     },
   });
 

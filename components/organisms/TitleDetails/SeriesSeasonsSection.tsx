@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, {
   Easing,
@@ -13,10 +13,77 @@ import Animated, {
 import { AppText } from '@/components/atoms/AppText';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
 import { SkeletonBox } from '@/components/atoms/SkeletonBox';
-import { Theme, THEME, withAlpha } from '@/constants/theme';
+import { Theme, type ThemeColors, THEME, withAlpha } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { EpisodeSummary, SeasonSummary } from '@/types/media';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
+
+const EMPTY_EPISODE_NUMBERS: number[] = [];
+const EPISODES_PAGE_SIZE = 30;
+
+type EpisodeRowProps = {
+  seasonNumber: number;
+  episode: EpisodeSummary;
+  watched: boolean;
+  onToggleEpisode: (seasonNumber: number, episodeNumber: number) => void;
+  styles: ReturnType<typeof createStyles>;
+  colors: ThemeColors;
+};
+
+const EpisodeRow = memo(function EpisodeRow({
+  seasonNumber,
+  episode,
+  watched,
+  onToggleEpisode,
+  styles,
+  colors,
+}: EpisodeRowProps) {
+  const epRating =
+    typeof episode.voteAverage === 'number' && episode.voteAverage > 0
+      ? episode.voteAverage.toFixed(1).replace('.', ',')
+      : null;
+
+  return (
+    <Pressable
+      onPress={() => {
+        triggerSelectionHaptic();
+        onToggleEpisode(seasonNumber, episode.episodeNumber);
+      }}
+      style={({ pressed }) => [
+        styles.episodeRow,
+        watched && styles.episodeRowWatched,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: watched }}
+      accessibilityLabel={`Episódio ${episode.episodeNumber}: ${episode.name}`}>
+      <MaterialIcons
+        name={watched ? 'check-circle' : 'radio-button-unchecked'}
+        size={19}
+        color={watched ? colors.successText : colors.textMuted}
+      />
+      <View style={styles.episodeTextCol}>
+        <AppText
+          tipo="legenda"
+          peso="forte"
+          style={[styles.episodeName, watched && styles.episodeNameWatched]}
+          numberOfLines={1}>
+          {episode.episodeNumber}. {episode.name}
+        </AppText>
+        {(episode.runtime || epRating) && (
+          <AppText tipo="legenda" style={styles.episodeSub}>
+            {[
+              episode.runtime ? `${episode.runtime}min` : null,
+              epRating ? `★ ${epRating}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </AppText>
+        )}
+      </View>
+    </Pressable>
+  );
+});
 
 type SeriesSeasonsSectionProps = {
   seasons: SeasonSummary[];
@@ -66,6 +133,15 @@ function SeasonAccordion({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const reducedMotion = useReducedMotion();
+  const [prevExpanded, setPrevExpanded] = useState(expanded);
+  const [visibleCount, setVisibleCount] = useState(EPISODES_PAGE_SIZE);
+
+  if (expanded !== prevExpanded) {
+    setPrevExpanded(expanded);
+    if (!expanded) {
+      setVisibleCount(EPISODES_PAGE_SIZE);
+    }
+  }
 
   const chevronRotation = useSharedValue(expanded ? 180 : 0);
 
@@ -87,8 +163,20 @@ function SeasonAccordion({
   }));
 
   const fallbackEpisodeNumbers = useMemo(
-    () => Array.from({ length: Math.max(0, season.episodeCount) }, (_, idx) => idx + 1),
-    [season.episodeCount],
+    () =>
+      expanded && (!episodes || episodes.length === 0)
+        ? Array.from({ length: Math.max(0, season.episodeCount) }, (_, idx) => idx + 1)
+        : EMPTY_EPISODE_NUMBERS,
+    [episodes, expanded, season.episodeCount],
+  );
+
+  const visibleEpisodes = useMemo(
+    () => (episodes && episodes.length > 0 ? episodes.slice(0, visibleCount) : undefined),
+    [episodes, visibleCount],
+  );
+  const visibleFallbackEpisodes = useMemo(
+    () => fallbackEpisodeNumbers.slice(0, visibleCount),
+    [fallbackEpisodeNumbers, visibleCount],
   );
 
   const handleToggleSeason = () => {
@@ -213,92 +301,85 @@ function SeasonAccordion({
                 </Pressable>
               )}
             </View>
-          ) : episodes && episodes.length > 0 ? (
+          ) : visibleEpisodes && episodes && episodes.length > 0 ? (
             <Animated.View
               entering={reducedMotion ? undefined : FadeIn.duration(200)}
               style={styles.episodesItems}>
-              {episodes.map((ep) => {
-                const watched = isEpisodeWatched(season.seasonNumber, ep.episodeNumber);
-                const epRating =
-                  typeof ep.voteAverage === 'number' && ep.voteAverage > 0
-                    ? ep.voteAverage.toFixed(1).replace('.', ',')
-                    : null;
-                return (
-                  <Pressable
-                    key={ep.episodeNumber}
-                    onPress={() => {
-                      triggerSelectionHaptic();
-                      onToggleEpisode(season.seasonNumber, ep.episodeNumber);
-                    }}
-                    style={({ pressed }) => [
-                      styles.episodeRow,
-                      watched && styles.episodeRowWatched,
-                      pressed && styles.pressed,
-                    ]}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: watched }}
-                    accessibilityLabel={`Episódio ${ep.episodeNumber}: ${ep.name}`}>
-                    <MaterialIcons
-                      name={watched ? 'check-circle' : 'radio-button-unchecked'}
-                      size={19}
-                      color={watched ? colors.successText : colors.textMuted}
-                    />
-                    <View style={styles.episodeTextCol}>
-                      <AppText
-                        tipo="legenda"
-                        peso="forte"
-                        style={[styles.episodeName, watched && styles.episodeNameWatched]}
-                        numberOfLines={1}>
-                        {ep.episodeNumber}. {ep.name}
-                      </AppText>
-                      {(ep.runtime || epRating) && (
-                        <AppText tipo="legenda" style={styles.episodeSub}>
-                          {[
-                            ep.runtime ? `${ep.runtime}min` : null,
-                            epRating ? `★ ${epRating}` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </AppText>
-                      )}
-                    </View>
-                  </Pressable>
-                );
-              })}
+              {visibleEpisodes.map((ep) => (
+                <EpisodeRow
+                  key={ep.episodeNumber}
+                  seasonNumber={season.seasonNumber}
+                  episode={ep}
+                  watched={isEpisodeWatched(season.seasonNumber, ep.episodeNumber)}
+                  onToggleEpisode={onToggleEpisode}
+                  styles={styles}
+                  colors={colors}
+                />
+              ))}
+              {episodes.length > visibleEpisodes.length && (
+                <Pressable
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setVisibleCount((current) => current + EPISODES_PAGE_SIZE);
+                  }}
+                  style={({ pressed }) => [styles.showMoreEpisodesBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mostrar mais episódios, exibindo ${visibleEpisodes.length} de ${episodes.length}`}>
+                  <AppText tipo="legenda" peso="forte" style={styles.showMoreEpisodesText}>
+                    Mostrar mais episódios ({visibleEpisodes.length} de {episodes.length})
+                  </AppText>
+                </Pressable>
+              )}
             </Animated.View>
           ) : (
             <Animated.View
               entering={reducedMotion ? undefined : FadeIn.duration(200)}
-              style={styles.fallbackEpisodesWrap}>
-              {fallbackEpisodeNumbers.map((epNum) => {
-                const watched = isEpisodeWatched(season.seasonNumber, epNum);
-                return (
-                  <Pressable
-                    key={epNum}
-                    onPress={() => {
-                      triggerSelectionHaptic();
-                      onToggleEpisode(season.seasonNumber, epNum);
-                    }}
-                    style={({ pressed }) => [
-                      styles.fallbackEpisodePill,
-                      watched && styles.fallbackEpisodePillWatched,
-                      pressed && styles.pressed,
-                    ]}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: watched }}
-                    accessibilityLabel={`Episódio ${epNum}`}>
-                    <AppText
-                      tipo="legenda"
-                      peso="forte"
-                      style={[
-                        styles.fallbackEpisodeText,
-                        watched && styles.fallbackEpisodeTextWatched,
-                      ]}>
-                      Ep. {epNum}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
+              style={styles.episodesItems}>
+              <View style={styles.fallbackEpisodesWrap}>
+                {visibleFallbackEpisodes.map((epNum) => {
+                  const watched = isEpisodeWatched(season.seasonNumber, epNum);
+                  return (
+                    <Pressable
+                      key={epNum}
+                      onPress={() => {
+                        triggerSelectionHaptic();
+                        onToggleEpisode(season.seasonNumber, epNum);
+                      }}
+                      style={({ pressed }) => [
+                        styles.fallbackEpisodePill,
+                        watched && styles.fallbackEpisodePillWatched,
+                        pressed && styles.pressed,
+                      ]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: watched }}
+                      accessibilityLabel={`Episódio ${epNum}`}>
+                      <AppText
+                        tipo="legenda"
+                        peso="forte"
+                        style={[
+                          styles.fallbackEpisodeText,
+                          watched && styles.fallbackEpisodeTextWatched,
+                        ]}>
+                        Ep. {epNum}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {fallbackEpisodeNumbers.length > visibleFallbackEpisodes.length && (
+                <Pressable
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setVisibleCount((current) => current + EPISODES_PAGE_SIZE);
+                  }}
+                  style={({ pressed }) => [styles.showMoreEpisodesBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mostrar mais episódios, exibindo ${visibleFallbackEpisodes.length} de ${fallbackEpisodeNumbers.length}`}>
+                  <AppText tipo="legenda" peso="forte" style={styles.showMoreEpisodesText}>
+                    Mostrar mais episódios ({visibleFallbackEpisodes.length} de {fallbackEpisodeNumbers.length})
+                  </AppText>
+                </Pressable>
+              )}
             </Animated.View>
           )}
         </View>
@@ -640,5 +721,20 @@ const createStyles = (theme: Theme) => ({
   },
   fallbackEpisodeTextWatched: {
     color: theme.colors.successText,
+  },
+  showMoreEpisodesBtn: {
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    borderRadius: theme.radius.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
+    backgroundColor: theme.colors.bgSurface,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginTop: 2,
+  },
+  showMoreEpisodesText: {
+    color: theme.colors.accentLink,
+    fontSize: 12,
   },
 });

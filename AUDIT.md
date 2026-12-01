@@ -149,12 +149,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Manter cursor e cobertura por provedor/tipo, entregar a primeira página e buscar o próximo lote conforme a rolagem. Cancelar trabalho da combinação anterior quando os filtros mudarem.
     2. Separar a amostragem da roleta da paginação visual para preservar diversidade e filtros. Com respostas locais de três serviços, contar chamadas até a primeira tela e após rolagem, além de validar a distribuição do sorteio.
 
-11. [ ] **AUD-011 · Buscar médias de avaliação apenas para cartões próximos**
+11. [x] **AUD-011 · Buscar médias de avaliação apenas para cartões próximos**
 
     **Otimização · Alta**  
-    **Local** — `app/(tabs)/explore.tsx:47` (ExploreScreen) · `app/my-list.tsx:75` (MyListScreen) · `hooks/useTitleRatingSummary.ts:46` (useTitleRatingSummaries) · `services/repositories/ratingRepo.ts:146` (fetchTitleRatingStatsBatch)
+    **Local** — `app/(tabs)/explore.tsx:49` (ExploreScreen) · `app/my-list.tsx:117` (MyListScreen) · `hooks/useTitleRatingSummary.ts:57` (useTitleRatingSummaries) · `services/repositories/ratingRepo.ts:149` (fetchTitleRatingStatsBatch) · `utils/ratingSummaryWindow.ts:87` (createRatingSummaryBatchCoordinator)
 
     Cada conjunto completo de IDs gera outra chave de consulta. Filtros e lotes progressivos refazem seleções sequenciais de 100 títulos, inclusive para itens fora da tela. Mil IDs exigem dez seleções por combinação antes de considerar novas combinações.
+
+    **Concluído** — Explorar e Minhas Listas enviam apenas os cartões visíveis com janela de antecipação; `useTitleRatingSummaries` deduplica IDs ausentes/vencidos, grava diretamente no cache individual `titleRatingSummary`, propaga `AbortSignal` ao repositório e cancela lotes sem interseção ao filtrar ou trocar de aba. Testes unitários cobrem janelas de 1.000 IDs, deduplicação, invalidação individual e abort entre chunks.
 
     **Como corrigir e verificar**
 
@@ -273,12 +275,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Manter índice local de títulos e pendências por usuário, populado uma vez para dados antigos. Atualizá-lo junto à alteração do episódio e revalidar o título afetado.
     2. Carregar para o resumo apenas as contagens ou a página necessária. Medir leituras e bytes para marcar um episódio e alternar entre Perfil e Minha Lista numa conta com várias séries.
 
-21. [ ] **AUD-021 · Virtualizar arquivos pessoais e temporadas longas**
+21. [x] **AUD-021 · Virtualizar arquivos pessoais e temporadas longas**
 
     **Otimização · Média**  
-    **Local** — `app/my-list.tsx:162,221` (MyListScreen) · `app/draw-history.tsx:115` (DrawHistoryScreen) · `components/organisms/TitleDetails/SeriesSeasonsSection.tsx:90,220` (SeasonAccordion) · `hooks/useCatalog.ts:362,421` (useTitlesDurations, useTitlesByIds)
+    **Local** — `app/my-list.tsx:294,328` (MyListScreen) · `app/draw-history.tsx:148` (DrawHistoryScreen) · `components/organisms/TitleDetails/SeriesSeasonsSection.tsx:119,302` (SeasonAccordion) · `hooks/useCatalog.ts:372,440` (useTitlesDurations, useTitlesByIds) · `hooks/useSeriesProgress.ts:278` (useSeriesProgress)
 
     As telas montam coleções inteiras em ScrollView e podem iniciar consultas de detalhes ou duração para toda a aba. O histórico alcança 100 cartões. Na temporada aberta cada linha procura o episódio em um array de assistidos.
+
+    **Concluído** — `MyListScreen` e `DrawHistoryScreen` passaram a usar `FlatList` com janela de renderização, mantendo abas independentes montadas após a primeira visita para preservar rolagem e estado. Durações e detalhes auxiliares restringem-se à janela ativa, `SeasonAccordion` gera fallback sob demanda em lotes de 30 episódios e `useSeriesProgress` indexa episódios assistidos em `Set` por temporada.
 
     **Como corrigir e verificar**
 
@@ -606,12 +610,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Gerar variante transparente otimizada com resolução suficiente para a maior densidade suportada, referenciá-la no componente e preservar o original para usos maiores.
     2. Comparar tamanho efetivamente transferido no login em cache frio e nitidez em fundos claro e escuro.
 
-48. [ ] **AUD-048 · Calcular a relevância de busca uma vez por título**
+48. [x] **AUD-048 · Calcular a relevância de busca uma vez por título**
 
     **Otimização · Baixa**  
-    **Local** — `hooks/useExploreCatalog.ts:142,195` (useExploreCatalog) · `utils/catalogSearch.ts:45,49,80` (matchesSearchQuery, getSearchRelevanceScore, rankTitlesBySearchRelevance)
+    **Local** — `hooks/useExploreCatalog.ts:151,220` (useExploreCatalog) · `utils/catalogSearch.ts:43,156,223` (prepareSearchQuery, getSearchRelevanceScoreForPreparedQuery, filterAndRankTitlesBySearch)
 
     Ao digitar, o filtro normaliza o termo e os metadados por título. O ranking repete a pontuação para os títulos aprovados. O custo cresce com a coleção já carregada.
+
+    **Concluído** — A consulta prepara tokens uma única vez, o índice normalizado de cada `MediaTitle` fica em `WeakMap` com validação dos campos e `useExploreCatalog` calcula a pontuação uma única vez por título para filtrar e ordenar por relevância. Testes cobrem acentuação, `originalTitle`, gêneros, serviços, desempate e invalidação de campos alterados.
 
     **Como corrigir e verificar**
 

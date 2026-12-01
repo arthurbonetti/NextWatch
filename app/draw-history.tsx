@@ -1,6 +1,14 @@
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, View } from 'react-native';
+import {
+  FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/atoms/AppText';
@@ -12,7 +20,7 @@ import { ScreenHeader } from '@/components/organisms/ScreenHeader';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useThemedStyles } from '@/contexts/ThemeContext';
-import { DrawAction, useDrawHistory } from '@/hooks/useDrawHistory';
+import { DrawAction, DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { formatCount } from '@/utils/format';
 
@@ -55,6 +63,30 @@ export default function DrawHistoryScreen() {
   const filteredHistory = useMemo(
     () => (filter === 'all' ? history : history.filter((entry) => entry.acao === filter)),
     [filter, history],
+  );
+
+  const openTitleById = useCallback((tmdbId: string) => {
+    router.push({ pathname: '/title/[id]', params: { id: tmdbId } });
+  }, []);
+
+  const keyExtractor = useCallback((entry: DrawHistoryEntry) => entry.id, []);
+
+  const renderHistoryItem = useCallback(
+    ({ item, index }: { item: DrawHistoryEntry; index: number }) => (
+      <FadeInBlock delay={Math.min(index + 1, 7) * 30}>
+        <DrawHistoryCard
+          entry={item}
+          resolvedTitle={findSavedTitle(item.tmdbId)}
+          onPress={() => openTitleById(item.tmdbId)}
+        />
+      </FadeInBlock>
+    ),
+    [findSavedTitle, openTitleById],
+  );
+
+  const renderItemSeparator = useCallback(
+    () => <View style={styles.itemSeparator} />,
+    [styles.itemSeparator],
   );
 
   if (!authReady) return null;
@@ -112,56 +144,53 @@ export default function DrawHistoryScreen() {
         }
         bottomSlot={filterRowNode}
       />
-      <ScrollView
+
+      <FlatList
+        data={filteredHistory}
+        keyExtractor={keyExtractor}
+        renderItem={renderHistoryItem}
+        ItemSeparatorComponent={renderItemSeparator}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[
           styles.container,
           { paddingBottom: Math.max(36, insets.bottom + 16) },
         ]}
-        showsVerticalScrollIndicator={false}>
-        {history.length > 0 && (
-          <FadeInBlock delay={0}>
-            <View style={styles.summaryRow}>
-              <AppText tipo="legenda" tabular style={styles.summaryText}>
-                {formatCount(history.length)} {history.length === 1 ? 'sorteio registrado' : 'sorteios registrados'}
-              </AppText>
-            </View>
-          </FadeInBlock>
-        )}
-
-        {filteredHistory.length > 0 ? (
-          <View style={styles.list}>
-            {filteredHistory.map((entry, index) => {
-              const resolved = findSavedTitle(entry.tmdbId);
-              return (
-                <FadeInBlock key={entry.id} delay={Math.min(index + 1, 7) * 30}>
-                  <DrawHistoryCard
-                    entry={entry}
-                    resolvedTitle={resolved}
-                    onPress={() => router.push({ pathname: '/title/[id]', params: { id: entry.tmdbId } })}
-                  />
-                </FadeInBlock>
-              );
-            })}
-          </View>
-        ) : storageReady ? (
-          <FadeInBlock delay={40}>
-            <EmptyStateCard
-              icon="casino"
-              title={history.length === 0 ? 'Nenhum sorteio registrado' : 'Nada com esse filtro'}
-              description={
-                history.length === 0
-                  ? 'Gire a Roleta na tela inicial para registrar os títulos que você assistiu, salvou ou pulou.'
-                  : 'Escolha outro filtro acima para ver os demais registros.'
-              }
-              actionLabel={history.length === 0 ? 'Ir para a Roleta' : undefined}
-              actionIcon={history.length === 0 ? 'casino' : undefined}
-              onAction={history.length === 0 ? () => router.replace('/(tabs)') : undefined}
-            />
-          </FadeInBlock>
-        ) : null}
-      </ScrollView>
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        ListHeaderComponent={
+          history.length > 0 ? (
+            <FadeInBlock delay={0}>
+              <View style={styles.summaryRow}>
+                <AppText tipo="legenda" tabular style={styles.summaryText}>
+                  {formatCount(history.length)} {history.length === 1 ? 'sorteio registrado' : 'sorteios registrados'}
+                </AppText>
+              </View>
+            </FadeInBlock>
+          ) : null
+        }
+        ListEmptyComponent={
+          storageReady ? (
+            <FadeInBlock delay={40}>
+              <EmptyStateCard
+                icon="casino"
+                title={history.length === 0 ? 'Nenhum sorteio registrado' : 'Nada com esse filtro'}
+                description={
+                  history.length === 0
+                    ? 'Gire a Roleta na tela inicial para registrar os títulos que você assistiu, salvou ou pulou.'
+                    : 'Escolha outro filtro acima para ver os demais registros.'
+                }
+                actionLabel={history.length === 0 ? 'Ir para a Roleta' : undefined}
+                actionIcon={history.length === 0 ? 'casino' : undefined}
+                onAction={history.length === 0 ? () => router.replace('/(tabs)') : undefined}
+              />
+            </FadeInBlock>
+          ) : null
+        }
+      />
 
       <ConfirmDialog
         visible={clearConfirmOpen}
@@ -194,5 +223,5 @@ const createStyles = (theme: Theme) => ({
   filterChipActive: { borderColor: theme.colors.chipSelectedBorder, backgroundColor: theme.colors.chipSelectedBg },
   filterChipText: { color: theme.colors.chipText, fontSize: 12.5 },
   filterChipTextActive: { color: theme.colors.chipSelectedText, fontSize: 12.5 },
-  list: { gap: 8 },
+  itemSeparator: { height: 8 },
 });

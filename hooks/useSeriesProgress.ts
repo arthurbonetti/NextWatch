@@ -275,12 +275,20 @@ export function useSeriesProgress(
     },
   });
 
+  const watchedSetsBySeason = useMemo(() => {
+    const map = new Map<string, Set<number>>();
+    for (const [seasonKey, episodes] of Object.entries(activeMap)) {
+      if (episodes && episodes.length > 0) {
+        map.set(seasonKey, new Set(episodes));
+      }
+    }
+    return map;
+  }, [activeMap]);
+
   const isEpisodeWatched = useCallback(
-    (seasonNumber: number, episodeNumber: number): boolean => {
-      const episodes = activeMap[String(seasonNumber)];
-      return episodes ? episodes.includes(episodeNumber) : false;
-    },
-    [activeMap],
+    (seasonNumber: number, episodeNumber: number): boolean =>
+      watchedSetsBySeason.get(String(seasonNumber))?.has(episodeNumber) ?? false,
+    [watchedSetsBySeason],
   );
 
   const getSeasonWatchedCount = useCallback(

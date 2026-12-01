@@ -126,17 +126,21 @@ export async function deleteTitleRating(
 
 export async function fetchTitleRatingSummary(
   titleId: string,
+  signal?: AbortSignal,
 ): Promise<TitleRatingSummary | null> {
   if (!titleId) return createEmptyRatingSummary('');
+  if (signal?.aborted) return null;
 
   return withSupabaseClient<TitleRatingSummary | null>(null, async (client) => {
-    const { data, error } = await client
+    if (signal?.aborted) return null;
+    const baseQuery = client
       .from(STATS_TABLE)
       .select('title_id, rating_sum, rating_count, average_rating')
-      .eq('title_id', titleId)
-      .maybeSingle<RatingStatsRow>();
+      .eq('title_id', titleId);
+    const requestQuery = signal ? baseQuery.abortSignal(signal) : baseQuery;
+    const { data, error } = await requestQuery.maybeSingle<RatingStatsRow>();
 
-    if (error) return null;
+    if (signal?.aborted || error) return null;
     if (!data) return createEmptyRatingSummary(titleId);
     return mapStatsRow(data);
   });
@@ -144,7 +148,9 @@ export async function fetchTitleRatingSummary(
 
 export async function fetchTitleRatingStatsBatch(
   titleIds: readonly string[],
+  signal?: AbortSignal,
 ): Promise<Record<string, TitleRatingSummary> | null> {
+  if (signal?.aborted) return null;
   const uniqueIds = Array.from(new Set(titleIds.filter((id) => id.length > 0 && id.length <= 128)));
   if (uniqueIds.length === 0) return {};
 
@@ -155,13 +161,16 @@ export async function fetchTitleRatingStatsBatch(
     }
 
     for (let offset = 0; offset < uniqueIds.length; offset += STATS_BATCH_CHUNK_SIZE) {
+      if (signal?.aborted) return null;
       const chunk = uniqueIds.slice(offset, offset + STATS_BATCH_CHUNK_SIZE);
-      const { data, error } = await client
+      const baseQuery = client
         .from(STATS_TABLE)
         .select('title_id, rating_sum, rating_count, average_rating')
         .in('title_id', chunk);
+      const requestQuery = signal ? baseQuery.abortSignal(signal) : baseQuery;
+      const { data, error } = await requestQuery;
 
-      if (error || !Array.isArray(data)) return null;
+      if (signal?.aborted || error || !Array.isArray(data)) return null;
       for (const row of data as RatingStatsRow[]) {
         if (typeof row?.title_id === 'string' && row.title_id.length > 0) {
           result[row.title_id] = mapStatsRow(row);

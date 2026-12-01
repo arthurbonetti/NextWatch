@@ -1,13 +1,15 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, View } from 'react-native';
-import Animated, {
-  Easing,
-  FadeOutLeft,
-  LinearTransition,
-  useReducedMotion,
-} from 'react-native-reanimated';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  View,
+  type ViewToken,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/atoms/AppText';
@@ -24,16 +26,30 @@ import { DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { useWatchedProgressIds } from '@/hooks/useSeriesProgress';
 import { useTitleRatingSummaries } from '@/hooks/useTitleRatingSummary';
+import type { MediaTitle } from '@/types/media';
 import { triggerSelectionHaptic } from '@/utils/haptics';
+import {
+  computeWindowedSlice,
+  extractVisibleIndexRange,
+  type VisibleIndexRange,
+} from '@/utils/ratingSummaryWindow';
 import { buildWatchedTitleIdsOrdered } from '@/utils/watchedProgress';
 
 type ListsTab = 'fila' | 'assistidos';
+
+const EMPTY_SAVED_TITLES: MediaTitle[] = [];
+const EMPTY_WATCHED_IDS: string[] = [];
+const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 15 };
+const WINDOW_SLICE_OPTIONS = {
+  initialCount: 10,
+  lookaheadBefore: 2,
+  lookaheadAfter: 6,
+} as const;
 
 export default function MyListScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const reducedMotion = useReducedMotion();
   const { user, token, authReady, isPasswordRecovery } = useAuth();
   const { savedTitles, storageReady, findSavedTitle, removeFromMyList, refreshMyList } = useMyList();
   const { history, storageReady: historyReady, refreshDrawHistory } = useDrawHistory();
@@ -41,13 +57,14 @@ export default function MyListScreen() {
     useWatchedProgressIds(user?.id ?? null, token);
 
   const [activeTab, setActiveTab] = useState<ListsTab>('fila');
+  const [visitedTabs, setVisitedTabs] = useState<Record<ListsTab, boolean>>({
+    fila: true,
+    assistidos: false,
+  });
   const [scrolled, setScrolled] = useState(false);
-  const { getDuration } = useTitlesDurations(savedTitles);
-
-  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const isScrolled = event.nativeEvent.contentOffset.y > 6;
-    setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
-  }, []);
+  const [filaVisibleRange, setFilaVisibleRange] = useState<VisibleIndexRange | null>(null);
+  const [watchedVisibleRange, setWatchedVisibleRange] = useState<VisibleIndexRange | null>(null);
+  const scrollOffsetByTabRef = useRef<Record<ListsTab, number>>({ fila: 0, assistidos: 0 });
 
   useFocusEffect(
     useCallback(() => {
@@ -72,13 +89,34 @@ export default function MyListScreen() {
     [history, progressTitleIds],
   );
 
-  const listTitleIds = useMemo(
-    () => [...savedTitles.map((item) => item.id), ...watchedIds],
-    [savedTitles, watchedIds],
+  const windowedSavedTitles = useMemo(
+    () =>
+      activeTab === 'fila'
+        ? computeWindowedSlice(savedTitles, filaVisibleRange, WINDOW_SLICE_OPTIONS)
+        : EMPTY_SAVED_TITLES,
+    [activeTab, filaVisibleRange, savedTitles],
   );
-  const { getSummary } = useTitleRatingSummaries(listTitleIds);
 
-  const { resolveTitle: resolveWatchedTitle } = useTitlesByIds(watchedIds, {
+  const windowedWatchedIds = useMemo(
+    () =>
+      activeTab === 'assistidos'
+        ? computeWindowedSlice(watchedIds, watchedVisibleRange, WINDOW_SLICE_OPTIONS)
+        : EMPTY_WATCHED_IDS,
+    [activeTab, watchedIds, watchedVisibleRange],
+  );
+
+  const activeRatingIds = useMemo(
+    () =>
+      activeTab === 'fila'
+        ? windowedSavedTitles.map((item) => item.id)
+        : windowedWatchedIds,
+    [activeTab, windowedSavedTitles, windowedWatchedIds],
+  );
+
+  const { getDuration } = useTitlesDurations(windowedSavedTitles);
+  const { getSummary } = useTitleRatingSummaries(activeRatingIds);
+
+  const { resolveTitle: resolveWatchedTitle } = useTitlesByIds(windowedWatchedIds, {
     enabled: activeTab === 'assistidos',
     resolveKnown: findSavedTitle,
   });
@@ -87,15 +125,107 @@ export default function MyListScreen() {
     router.push({ pathname: '/title/[id]', params: { id } });
   }, []);
 
+  const handleFilaScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const offsetY = event.nativeEvent.contentOffset.y;
+    scrollOffsetByTabRef.current.fila = offsetY;
+    const isScrolled = offsetY > 6;
+    setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
+  }, []);
+
+  const handleWatchedScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const offsetY = event.nativeEvent.contentOffset.y;
+    scrollOffsetByTabRef.current.assistidos = offsetY;
+    const isScrolled = offsetY > 6;
+    setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
+  }, []);
+
+  const handleFilaViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: ViewToken<MediaTitle>[] }) => {
+      const nextRange = extractVisibleIndexRange(viewableItems);
+      setFilaVisibleRange((prev) =>
+        prev?.start === nextRange?.start && prev?.end === nextRange?.end ? prev : nextRange,
+      );
+    },
+    [],
+  );
+
+  const handleWatchedViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: ViewToken<string>[] }) => {
+      const nextRange = extractVisibleIndexRange(viewableItems);
+      setWatchedVisibleRange((prev) =>
+        prev?.start === nextRange?.start && prev?.end === nextRange?.end ? prev : nextRange,
+      );
+    },
+    [],
+  );
+
+  const handleSelectTab = useCallback(
+    (tab: ListsTab) => {
+      if (tab === activeTab) return;
+      triggerSelectionHaptic();
+      setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+      setActiveTab(tab);
+      setScrolled(scrollOffsetByTabRef.current[tab] > 6);
+    },
+    [activeTab],
+  );
+
+  const keyExtractorTitle = useCallback((item: MediaTitle) => item.id, []);
+  const keyExtractorId = useCallback((id: string) => id, []);
+
+  const renderFilaItem = useCallback(
+    ({ item, index }: { item: MediaTitle; index: number }) => (
+      <FadeInBlock delay={Math.min(index + 1, 7) * 30}>
+        <MediaTitleCard
+          title={item}
+          duration={getDuration(item)}
+          userRatingSummary={getSummary(item.id)}
+          onOpen={() => openTitleById(item.id)}
+          actionIcon="bookmark"
+          actionLabel={`Remover ${item.title} da fila`}
+          onAction={() => removeFromMyList(item.id)}
+          actionButtonStyle={styles.savedBadgeButton}
+          actionIconColor={colors.savedActiveIcon}
+        />
+      </FadeInBlock>
+    ),
+    [
+      colors.savedActiveIcon,
+      getDuration,
+      getSummary,
+      openTitleById,
+      removeFromMyList,
+      styles.savedBadgeButton,
+    ],
+  );
+
+  const renderWatchedItem = useCallback(
+    ({ item: id, index }: { item: string; index: number }) => {
+      const resolved = resolveWatchedTitle(id);
+      return (
+        <FadeInBlock delay={Math.min(index + 1, 7) * 30}>
+          <WatchedTitleCard
+            id={id}
+            title={resolved}
+            drawEntry={drawWatchedById.get(id)}
+            progressMap={progressByTitleId[id]}
+            userRatingSummary={getSummary(id)}
+            onOpen={openTitleById}
+          />
+        </FadeInBlock>
+      );
+    },
+    [drawWatchedById, getSummary, openTitleById, progressByTitleId, resolveWatchedTitle],
+  );
+
   if (!authReady) return null;
   if (isPasswordRecovery) return <Redirect href="/(auth)/reset-password" />;
   if (!user) return <Redirect href="/(auth)/login" />;
 
-  const handleSelectTab = (tab: ListsTab) => {
-    if (tab === activeTab) return;
-    triggerSelectionHaptic();
-    setActiveTab(tab);
-  };
+  const listContentStyle = [
+    styles.container,
+    { paddingBottom: Math.max(36, insets.bottom + 16) },
+  ];
 
   const tabBarNode = (
     <View style={styles.tabBar} accessibilityRole="tablist">
@@ -159,49 +289,24 @@ export default function MyListScreen() {
         bottomSlot={tabBarNode}
         scrolled={scrolled}
       />
-      <ScrollView
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={[
-          styles.container,
-          { paddingBottom: Math.max(36, insets.bottom + 16) },
-        ]}
-        showsVerticalScrollIndicator={false}>
 
-        {activeTab === 'fila' ? (
-          <>
-            <View>
-              {savedTitles.map((title, index) => (
-                <Animated.View
-                  key={title.id}
-                  layout={
-                    reducedMotion
-                      ? undefined
-                      : LinearTransition.duration(240).easing(Easing.bezier(0.22, 1, 0.36, 1))
-                  }
-                  exiting={
-                    reducedMotion
-                      ? undefined
-                      : FadeOutLeft.duration(200).easing(Easing.out(Easing.cubic))
-                  }>
-                  <FadeInBlock delay={Math.min(index + 1, 7) * 30}>
-                    <MediaTitleCard
-                      title={title}
-                      duration={getDuration(title)}
-                      userRatingSummary={getSummary(title.id)}
-                      onOpen={() => openTitleById(title.id)}
-                      actionIcon="bookmark"
-                      actionLabel={`Remover ${title.title} da fila`}
-                      onAction={() => removeFromMyList(title.id)}
-                      actionButtonStyle={styles.savedBadgeButton}
-                      actionIconColor={colors.savedActiveIcon}
-                    />
-                  </FadeInBlock>
-                </Animated.View>
-              ))}
-            </View>
-
-            {savedTitles.length === 0 && storageReady && (
+      <View style={[styles.listPane, activeTab !== 'fila' && styles.hiddenPane]}>
+        <FlatList
+          data={savedTitles}
+          keyExtractor={keyExtractorTitle}
+          renderItem={renderFilaItem}
+          onScroll={handleFilaScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={listContentStyle}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
+          viewabilityConfig={VIEWABILITY_CONFIG}
+          onViewableItemsChanged={handleFilaViewableItemsChanged}
+          ListEmptyComponent={
+            storageReady ? (
               <FadeInBlock delay={120}>
                 <EmptyStateCard
                   icon="bookmark-border"
@@ -213,50 +318,53 @@ export default function MyListScreen() {
                   onAction={() => router.push('/(tabs)/explore')}
                 />
               </FadeInBlock>
-            )}
-          </>
-        ) : (
-          <>
-            <View>
-              {watchedIds.map((id, index) => {
-                const resolved = resolveWatchedTitle(id);
-                return (
-                  <FadeInBlock key={id} delay={Math.min(index + 1, 7) * 30}>
-                    <WatchedTitleCard
-                      id={id}
-                      title={resolved}
-                      drawEntry={drawWatchedById.get(id)}
-                      progressMap={progressByTitleId[id]}
-                      userRatingSummary={getSummary(id)}
-                      onOpen={openTitleById}
-                    />
-                  </FadeInBlock>
-                );
-              })}
-            </View>
+            ) : null
+          }
+        />
+      </View>
 
-            {watchedIds.length === 0 && progressReady && historyReady && (
-              <FadeInBlock delay={120}>
-                <EmptyStateCard
-                  icon="check-circle-outline"
-                  iconColor={colors.successText}
-                  title="Nenhuma obra assistida"
-                  description="Marque filmes como assistidos ou acompanhe episódios nos detalhes das séries para ver seu progresso aqui."
-                  actionLabel="Explorar títulos"
-                  actionIcon="search"
-                  onAction={() => router.push('/(tabs)/explore')}
-                />
-              </FadeInBlock>
-            )}
-          </>
-        )}
-      </ScrollView>
+      {visitedTabs.assistidos && (
+        <View style={[styles.listPane, activeTab !== 'assistidos' && styles.hiddenPane]}>
+          <FlatList
+            data={watchedIds}
+            keyExtractor={keyExtractorId}
+            renderItem={renderWatchedItem}
+            onScroll={handleWatchedScroll}
+            scrollEventThrottle={16}
+            contentContainerStyle={listContentStyle}
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
+            viewabilityConfig={VIEWABILITY_CONFIG}
+            onViewableItemsChanged={handleWatchedViewableItemsChanged}
+            ListEmptyComponent={
+              progressReady && historyReady ? (
+                <FadeInBlock delay={120}>
+                  <EmptyStateCard
+                    icon="check-circle-outline"
+                    iconColor={colors.successText}
+                    title="Nenhuma obra assistida"
+                    description="Marque filmes como assistidos ou acompanhe episódios nos detalhes das séries para ver seu progresso aqui."
+                    actionLabel="Explorar títulos"
+                    actionIcon="search"
+                    onAction={() => router.push('/(tabs)/explore')}
+                  />
+                </FadeInBlock>
+              ) : null
+            }
+          />
+        </View>
+      )}
     </SafeAreaView>
   );
 }
 
 const createStyles = (theme: Theme) => ({
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
+  listPane: { flex: 1 },
+  hiddenPane: { display: 'none' as const },
   container: {
     width: '100%' as const,
     maxWidth: 640,

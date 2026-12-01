@@ -1,9 +1,10 @@
 import { CATALOG } from '@/constants/fallbackCatalog';
 import type { MediaTitle } from '@/types/media';
 import {
+  filterAndRankTitlesBySearch,
   getSearchRelevanceScore,
-  matchesSearchQuery,
   normalizeSearchText,
+  prepareSearchQuery,
   rankTitlesBySearchRelevance,
 } from '@/utils/catalogSearch';
 
@@ -20,8 +21,7 @@ import { fetchTitleProvidersInBrazil } from './providers';
 import type { MediaEndpoint, TmdbMediaResponse, TmdbMediaResult } from './types';
 
 export function searchStaticCatalog(encodedQuery: string): MediaTitle[] {
-  const matched = CATALOG.filter((title) => matchesSearchQuery(title, encodedQuery));
-  return rankTitlesBySearchRelevance(matched, encodedQuery);
+  return filterAndRankTitlesBySearch(CATALOG, encodedQuery);
 }
 
 export function mergeTitleIntoCatalog(
@@ -73,6 +73,7 @@ export async function searchCatalogTitles(
     };
     const entriesByEndpoint: Record<MediaEndpoint, SearchEntry[]> = { movie: [], tv: [] };
     let entries: SearchEntry[] = [];
+    const preparedQuery = prepareSearchQuery(encodedQuery);
 
     const snapshot = () => {
       const deduplicated = new Map<string, MediaTitle>();
@@ -80,7 +81,7 @@ export async function searchCatalogTitles(
       for (const { title } of entries) {
         mergeTitleIntoCatalog(deduplicated, idByNameKey, title);
       }
-      return rankTitlesBySearchRelevance(Array.from(deduplicated.values()), encodedQuery);
+      return rankTitlesBySearchRelevance(Array.from(deduplicated.values()), preparedQuery);
     };
 
     const loadBasicResults = async (endpoint: MediaEndpoint) => {
@@ -98,7 +99,7 @@ export async function searchCatalogTitles(
       if (signal?.aborted) throw createAbortError();
       entriesByEndpoint[endpoint] = results.map((item) => {
         const title = mapMedia(item, endpoint, fallbackProviders);
-        return { item, endpoint, title, score: getSearchRelevanceScore(title, encodedQuery) };
+        return { item, endpoint, title, score: getSearchRelevanceScore(title, preparedQuery) };
       });
       entries = [...entriesByEndpoint.movie, ...entriesByEndpoint.tv].sort((a, b) => b.score - a.score);
       if (results.length > 0) onBatch?.(snapshot());

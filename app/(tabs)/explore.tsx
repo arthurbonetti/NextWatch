@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   FlatList,
   NativeScrollEvent,
@@ -30,6 +30,8 @@ import { useTitleRatingSummaries } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { formatCount } from '@/utils/format';
 
+const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 15 };
+
 export default function ExploreScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -44,8 +46,7 @@ export default function ExploreScreen() {
 
   const explore = useExploreCatalog();
   const { getDuration } = explore;
-  const resultIds = useMemo(() => explore.results.map((item) => item.id), [explore.results]);
-  const { getSummary } = useTitleRatingSummaries(resultIds);
+  const { getSummary } = useTitleRatingSummaries(explore.visibleRatingIds);
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -204,6 +205,7 @@ export default function ExploreScreen() {
         initialNumToRender={12}
         maxToRenderPerBatch={12}
         windowSize={5}
+        viewabilityConfig={VIEWABILITY_CONFIG}
         onViewableItemsChanged={explore.handleViewableItemsChanged}
         refreshControl={
           <RefreshControl
