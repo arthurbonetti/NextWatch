@@ -77,7 +77,7 @@ export default function DrawHistoryScreen() {
         <DrawHistoryCard
           entry={item}
           resolvedTitle={findSavedTitle(item.tmdbId)}
-          onPress={() => openTitleById(item.tmdbId)}
+          onPress={openTitleById}
         />
       </FadeInBlock>
     ),

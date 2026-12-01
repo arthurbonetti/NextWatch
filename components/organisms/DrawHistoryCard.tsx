@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { memo, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -10,7 +10,9 @@ import { Theme, ThemeColors } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { type DrawAction, type DrawHistoryEntry } from '@/types/drawHistory';
 import type { MediaTitle } from '@/types/media';
+import { areDrawHistoryCardPropsEqual } from '@/utils/cardMemo';
 import { formatShortDateTime } from '@/utils/format';
+import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 
 function getActionMeta(
   colors: ThemeColors,
@@ -26,7 +28,7 @@ function getActionMeta(
 type DrawHistoryCardProps = {
   entry: DrawHistoryEntry;
   resolvedTitle?: MediaTitle;
-  onPress?: () => void;
+  onPress?: (tmdbId: string) => void;
 };
 
 /** Card compacto para exibir um sorteio do histórico com sua ação e data. */
@@ -46,11 +48,15 @@ export const DrawHistoryCard = memo(function DrawHistoryCard({
   const cardColor = resolvedTitle?.color ?? entry.color ?? colors.navyMuted;
   const actionMeta = actionMetaMap[entry.acao];
 
+  const handlePress = useCallback(() => {
+    onPress?.(entry.tmdbId);
+  }, [entry.tmdbId, onPress]);
+
   return (
     <Pressable
       disabled={!onPress}
       style={({ pressed }) => [styles.card, onPress && pressed && styles.pressed]}
-      onPress={onPress}
+      onPress={onPress ? handlePress : undefined}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${displayTitle}, ${actionMeta.label}`}>
       <Animated.View
@@ -59,6 +65,7 @@ export const DrawHistoryCard = memo(function DrawHistoryCard({
         <TitleArtwork
           id={entry.tmdbId}
           variant="poster"
+          size={TMDB_CARD_POSTER_SIZE}
           posterPath={posterPath}
           backdropPath={backdropPath}
           fallback={<MaterialIcons name={resolvedTitle?.icon ?? 'movie'} size={18} color={colors.textOnNavy} />}
@@ -81,7 +88,7 @@ export const DrawHistoryCard = memo(function DrawHistoryCard({
       </View>
     </Pressable>
   );
-});
+}, areDrawHistoryCardPropsEqual);
 
 const createStyles = (theme: Theme) => ({
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },

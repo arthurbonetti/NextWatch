@@ -20,48 +20,35 @@ import {
   type PendingAvatarUpload,
   type UpdateProfilePayload,
 } from '@/types/auth';
-import { decodeBase64ToBytes, validateAvatarBytes } from '@/utils/avatarImage';
+import {
+  type AvatarReadInput,
+  readAndValidateAvatarAsset,
+} from '@/utils/avatarImage';
 
-export type SelectedAvatarAsset = {
-  uri?: string | null;
-  base64?: string | null;
-};
+export type SelectedAvatarAsset = AvatarReadInput;
 
 export type PrepareAvatarUploadResult =
   | { ok: true; upload: PendingAvatarUpload }
   | { ok: false; error: string };
 
 /**
- * Decodifica e valida uma imagem selecionada da galeria, preparando o payload de upload do avatar.
+ * Valida metadados, lê apenas os bytes finais necessários e valida o formato antes do upload do avatar.
  */
 export async function prepareAvatarUpload(
   asset: SelectedAvatarAsset | null | undefined,
 ): Promise<PrepareAvatarUploadResult> {
-  if (!asset?.uri) {
-    return { ok: false, error: 'Não foi possível ler a imagem selecionada.' };
-  }
-
-  let bytes: Uint8Array;
-  if (typeof asset.base64 === 'string' && asset.base64.length > 0) {
-    bytes = decodeBase64ToBytes(asset.base64);
-  } else {
-    const response = await fetch(asset.uri);
-    const arrayBuffer = await response.arrayBuffer();
-    bytes = new Uint8Array(arrayBuffer);
-  }
-
-  const validation = validateAvatarBytes(bytes);
-  if (!validation.ok) {
-    return { ok: false, error: validation.error };
+  const result = await readAndValidateAvatarAsset(asset);
+  if (!result.ok) {
+    return result;
   }
 
   return {
     ok: true,
     upload: {
-      uri: asset.uri,
-      bytes,
-      contentType: validation.contentType,
-      extension: validation.extension,
+      uri: result.uri,
+      bytes: result.bytes,
+      contentType: result.contentType,
+      extension: result.extension,
     },
   };
 }

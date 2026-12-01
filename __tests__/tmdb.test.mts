@@ -93,6 +93,7 @@ test('search publishes both media types before progressively enriching providers
   releaseMovies.resolve();
   await movieEnriched.promise;
   assert.equal(batches[2][1]?.id, 'tmdb-tv-2');
+  assert.equal(batches[2][1], basic[1]);
   assert.equal(basic[0].service, 'Netflix');
 
   controller.abort();

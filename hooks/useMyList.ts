@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { isMediaTitle } from '@/constants/catalog';
 import { useAuth } from '@/contexts/AuthContext';
@@ -311,6 +311,11 @@ export function useMyList() {
     [data, userId],
   );
 
+  const savedTitlesRef = useRef(savedTitles);
+  useEffect(() => {
+    savedTitlesRef.current = savedTitles;
+  }, [savedTitles]);
+
   const savedById = useMemo(
     () => new Map(savedTitles.map((item) => [item.id, item])),
     [savedTitles],
@@ -329,7 +334,7 @@ export function useMyList() {
       };
       if (!isMediaTitle(snapshot)) return;
 
-      const currentItems = queryClient.getQueryData<MediaTitle[]>(queryKey) ?? savedTitles;
+      const currentItems = queryClient.getQueryData<MediaTitle[]>(queryKey) ?? savedTitlesRef.current;
       const exists = currentItems.some((item) => item.id === snapshot.id);
       if (exists) {
         deleteMutate(snapshot.id);
@@ -337,7 +342,7 @@ export function useMyList() {
         upsertMutate(snapshot);
       }
     },
-    [deleteMutate, queryClient, queryKey, savedTitles, upsertMutate, userId],
+    [deleteMutate, queryClient, queryKey, upsertMutate, userId],
   );
 
   const removeFromMyList = useCallback(

@@ -42,6 +42,7 @@ export function CastCarousel({ cast }: CastCarouselProps) {
                     contentFit="cover"
                     transition={180}
                     cachePolicy="memory-disk"
+                    recyclingKey={photoUri}
                     accessibilityLabel={member.name}
                   />
                 ) : (

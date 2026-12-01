@@ -6,9 +6,12 @@ const dynamicProviderLogos = new Map<string, string>();
 
 export type TmdbArtworkVariant = 'poster' | 'backdrop';
 
+export const TMDB_CARD_POSTER_SIZE: TmdbImageSize = 'w342';
+export const TMDB_DETAIL_BACKDROP_SIZE: TmdbImageSize = 'w780';
+
 export const TMDB_IMAGE_DEFAULT_SIZES: Record<TmdbArtworkVariant, TmdbImageSize> = {
-  poster: 'w342',
-  backdrop: 'w780',
+  poster: TMDB_CARD_POSTER_SIZE,
+  backdrop: TMDB_DETAIL_BACKDROP_SIZE,
 };
 
 const ALLOWED_TMDB_SIZES = new Set<TmdbImageSize>(['w92', 'w154', 'w342', 'w500', 'w780']);

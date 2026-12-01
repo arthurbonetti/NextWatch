@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from './AppText';
@@ -25,7 +25,7 @@ type ServiceLogoListProps = {
 };
 
 // Logo do streaming (TMDB) com moldura hairline padrão para separar logos claros/escuros da superfície.
-export function ServiceLogo({ name, size }: ServiceLogoProps) {
+export const ServiceLogo = memo(function ServiceLogo({ name, size }: ServiceLogoProps) {
   const styles = useThemedStyles(createStyles);
   const [failedLogoPath, setFailedLogoPath] = useState<string | null>(null);
   const provider = SUBSCRIPTION_PROVIDERS.find((item) => item.name === name);
@@ -44,6 +44,7 @@ export function ServiceLogo({ name, size }: ServiceLogoProps) {
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="memory-disk"
+          recyclingKey={uri}
           accessibilityLabel={name}
           onError={() => setFailedLogoPath(logoPath)}
         />
@@ -56,9 +57,9 @@ export function ServiceLogo({ name, size }: ServiceLogoProps) {
       )}
     </View>
   );
-}
+});
 
-export function ServiceLogoList({
+export const ServiceLogoList = memo(function ServiceLogoList({
   services,
   size,
   maxVisible = 3,
@@ -119,7 +120,7 @@ export function ServiceLogoList({
       )}
     </View>
   );
-}
+});
 
 const createStyles = (theme: Theme) => ({
   frame: {

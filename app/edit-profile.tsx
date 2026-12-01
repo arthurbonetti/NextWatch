@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -21,6 +20,7 @@ import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useThemedStyles } from '@/contexts/ThemeContext';
 import { useProfile } from '@/hooks/useProfile';
+import { pickAvatarAssetFromLibrary } from '@/services/avatarPickerService';
 import {
   isStrongPassword,
   MAX_NAME_LENGTH,
@@ -159,31 +159,16 @@ export default function EditProfileScreen() {
     setIsPickingImage(true);
 
     try {
-      if (Platform.OS !== 'web') {
-        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) {
-          setPickerError(
-            'Permita o acesso à galeria nas configurações do aparelho para enviar uma foto.',
-          );
-          return;
-        }
+      const picked = await pickAvatarAssetFromLibrary();
+      if (picked.status === 'canceled') {
+        return;
       }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: false,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.9,
-        exif: false,
-        base64: true,
-      });
-
-      if (result.canceled || !result.assets?.length) {
+      if (picked.status === 'error') {
+        setPickerError(picked.error);
         return;
       }
 
-      const prepared = await prepareAvatarUpload(result.assets[0]);
+      const prepared = await prepareAvatarUpload(picked.asset);
       if (!prepared.ok) {
         setPickerError(prepared.error);
         return;

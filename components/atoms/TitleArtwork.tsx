@@ -31,6 +31,7 @@ type TitleArtworkProps = {
   posterPath?: string | null;
   backdropPath?: string | null;
   size?: TmdbImageSize;
+  recyclingKey?: string | null;
   priority?: ImageProps['priority'];
   transition?: ImageProps['transition'];
   fallback?: ReactNode;
@@ -43,6 +44,7 @@ export const TitleArtwork = memo(function TitleArtwork({
   posterPath,
   backdropPath,
   size,
+  recyclingKey,
   priority = 'normal',
   transition,
   fallback = null,
@@ -51,6 +53,7 @@ export const TitleArtwork = memo(function TitleArtwork({
   if (!uri) return fallback;
 
   const resolvedTransition = transition ?? (priority === 'high' ? 0 : 200);
+  const resolvedRecyclingKey = recyclingKey === undefined ? uri : recyclingKey;
 
   return (
     <Image
@@ -60,6 +63,7 @@ export const TitleArtwork = memo(function TitleArtwork({
       priority={priority}
       transition={resolvedTransition}
       cachePolicy="memory-disk"
+      recyclingKey={resolvedRecyclingKey}
       accessible={false}
     />
   );

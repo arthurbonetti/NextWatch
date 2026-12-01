@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { memo } from 'react';
+import { memo, useCallback } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -11,12 +11,14 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitleTotalEpisodes } from '@/hooks/useCatalog';
 import type { DrawHistoryEntry } from '@/types/drawHistory';
 import type { MediaTitle } from '@/types/media';
+import { areWatchedTitleCardPropsEqual } from '@/utils/cardMemo';
+import { formatUserRatingOutOfFive, type TitleRatingSummary } from '@/utils/titleRating';
+import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 import {
   countWatchedSeriesEpisodes,
   SeriesProgressMap,
   summarizeWatchedProgress,
 } from '@/utils/watchedProgress';
-import { formatUserRatingOutOfFive, type TitleRatingSummary } from '@/utils/titleRating';
 
 export type WatchedTitleCardProps = {
   id: string;
@@ -69,10 +71,14 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
   );
   const communityRatingText = formatUserRatingOutOfFive(userRatingSummary);
 
+  const handleOpen = useCallback(() => {
+    onOpen(id);
+  }, [id, onOpen]);
+
   return (
     <Pressable
       style={({ pressed }) => [styles.watchedCard, pressed && styles.pressed]}
-      onPress={() => onOpen(id)}
+      onPress={handleOpen}
       accessibilityRole="button"
       accessibilityLabel={`Abrir detalhes de ${displayTitle}, ${summary.completed ? completedLabel : summary.label}${!summary.completed && summary.percent !== null ? `, ${summary.percent}%` : ''}`}>
       <View style={[styles.watchedPoster, { backgroundColor: cardColor }]}>
@@ -80,6 +86,7 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
           <TitleArtwork
             id={id}
             variant="poster"
+            size={TMDB_CARD_POSTER_SIZE}
             posterPath={posterPath}
             backdropPath={backdropPath}
             fallback={
@@ -189,7 +196,7 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
       <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
     </Pressable>
   );
-});
+}, areWatchedTitleCardPropsEqual);
 
 const createStyles = (theme: Theme) => ({
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },

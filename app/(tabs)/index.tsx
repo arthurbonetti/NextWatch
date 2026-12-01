@@ -42,6 +42,7 @@ import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { useTitleRatingSummary } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { formatCount, formatCurrency } from '@/utils/format';
+import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 import type { HomeTourTargetId } from '@/utils/welcomeTour';
 
 export default function HomeScreen() {
@@ -303,6 +304,7 @@ export default function HomeScreen() {
                   <TitleArtwork
                     id={featuredSample.id}
                     variant="poster"
+                    size={TMDB_CARD_POSTER_SIZE}
                     posterPath={featuredSample.tmdbPosterPath}
                     backdropPath={featuredSample.tmdbBackdropPath}
                     priority="high"
@@ -402,6 +404,7 @@ export default function HomeScreen() {
                     <TitleArtwork
                       id={title.id}
                       variant="poster"
+                      size={TMDB_CARD_POSTER_SIZE}
                       posterPath={title.tmdbPosterPath}
                       backdropPath={title.tmdbBackdropPath}
                       priority={index < 2 ? 'high' : 'normal'}

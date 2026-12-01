@@ -173,6 +173,16 @@ export default function MyListScreen() {
   const keyExtractorTitle = useCallback((item: MediaTitle) => item.id, []);
   const keyExtractorId = useCallback((id: string) => id, []);
 
+  const handleOpenFilaTitle = useCallback(
+    (title: MediaTitle) => openTitleById(title.id),
+    [openTitleById],
+  );
+
+  const handleRemoveFilaTitle = useCallback(
+    (title: MediaTitle) => removeFromMyList(title.id),
+    [removeFromMyList],
+  );
+
   const renderFilaItem = useCallback(
     ({ item, index }: { item: MediaTitle; index: number }) => (
       <FadeInBlock delay={Math.min(index + 1, 7) * 30}>
@@ -180,10 +190,10 @@ export default function MyListScreen() {
           title={item}
           duration={getDuration(item)}
           userRatingSummary={getSummary(item.id)}
-          onOpen={() => openTitleById(item.id)}
+          onOpen={handleOpenFilaTitle}
           actionIcon="bookmark"
           actionLabel={`Remover ${item.title} da fila`}
-          onAction={() => removeFromMyList(item.id)}
+          onAction={handleRemoveFilaTitle}
           actionButtonStyle={styles.savedBadgeButton}
           actionIconColor={colors.savedActiveIcon}
         />
@@ -193,8 +203,8 @@ export default function MyListScreen() {
       colors.savedActiveIcon,
       getDuration,
       getSummary,
-      openTitleById,
-      removeFromMyList,
+      handleOpenFilaTitle,
+      handleRemoveFilaTitle,
       styles.savedBadgeButton,
     ],
   );

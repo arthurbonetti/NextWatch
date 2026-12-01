@@ -135,6 +135,10 @@ export default function ProfileTabScreen() {
     setThemeMode(mode);
   };
 
+  const openTitleById = useCallback((id: string) => {
+    router.push({ pathname: '/title/[id]', params: { id } });
+  }, []);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
@@ -330,7 +334,7 @@ export default function ProfileTabScreen() {
                       key={entry.id}
                       entry={entry}
                       resolvedTitle={resolved}
-                      onPress={() => router.push({ pathname: '/title/[id]', params: { id: entry.tmdbId } })}
+                      onPress={openTitleById}
                     />
                   );
                 })}

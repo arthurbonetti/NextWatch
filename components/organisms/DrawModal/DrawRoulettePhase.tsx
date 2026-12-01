@@ -27,6 +27,7 @@ import type { MediaTitle } from '@/types/media';
 import { formatCount } from '@/utils/format';
 import { triggerLightImpactHaptic, triggerSuccessHaptic } from '@/utils/haptics';
 import { shuffleArray } from '@/utils/shuffle';
+import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 
 type DrawRoulettePhaseProps = {
   winner: MediaTitle;
@@ -72,6 +73,7 @@ const ReelPosterItem = memo(function ReelPosterItem({ title, index, scrollX }: R
       <TitleArtwork
         id={title.id}
         variant="poster"
+        size={TMDB_CARD_POSTER_SIZE}
         posterPath={title.tmdbPosterPath}
         backdropPath={title.tmdbBackdropPath}
         fallback={
@@ -269,6 +271,7 @@ export function DrawRoulettePhase({
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             cachePolicy="memory-disk"
+            recyclingKey={backgroundUri}
             accessible={false}
           />
         )}

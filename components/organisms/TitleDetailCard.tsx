@@ -39,6 +39,7 @@ import {
   formatUserRatingOutOfFive,
   type TitleRatingSummary,
 } from '@/utils/titleRating';
+import { TMDB_CARD_POSTER_SIZE, TMDB_DETAIL_BACKDROP_SIZE } from '@/utils/tmdbImage';
 
 type TitleDetailCardProps = {
   title: MediaTitle;
@@ -343,6 +344,7 @@ export function TitleDetailCard({
           <TitleArtwork
             id={title.id}
             variant="backdrop"
+            size={TMDB_DETAIL_BACKDROP_SIZE}
             posterPath={title.tmdbPosterPath}
             backdropPath={title.tmdbBackdropPath}
             fallback={
@@ -369,6 +371,7 @@ export function TitleDetailCard({
               <TitleArtwork
                 id={title.id}
                 variant="poster"
+                size={TMDB_CARD_POSTER_SIZE}
                 posterPath={title.tmdbPosterPath}
                 backdropPath={title.tmdbBackdropPath}
                 fallback={<AppIcon name={title.icon} size={30} color={colors.textOnNavy} />}

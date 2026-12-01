@@ -40,10 +40,9 @@ export function mergeTitleIntoCatalog(
       byId.set(existingId, { ...existing, service: services[0] ?? existing.service, services });
     }
   } else {
-    const entry: MediaTitle = {
-      ...incoming,
-      services: incoming.services ? [...incoming.services] : [incoming.service],
-    };
+    const entry: MediaTitle = incoming.services
+      ? incoming
+      : { ...incoming, services: [incoming.service] };
     byId.set(entry.id, entry);
     byNameKey.set(nameKey, entry.id);
   }
@@ -120,8 +119,14 @@ export async function searchCatalogTitles(
           const providers = await fetchTitleProvidersInBrazil(entry.endpoint, entry.item.id, signal);
           if (signal?.aborted) throw createAbortError();
           if (providers.length > 0) {
-            entry.title = mapMedia(entry.item, entry.endpoint, providers);
-            onBatch?.(snapshot());
+            const previousServices = entry.title.services ?? [entry.title.service];
+            const servicesChanged =
+              providers.length !== previousServices.length ||
+              providers.some((provider, idx) => provider !== previousServices[idx]);
+            if (servicesChanged) {
+              entry.title = mapMedia(entry.item, entry.endpoint, providers);
+              onBatch?.(snapshot());
+            }
           }
         }
       }),

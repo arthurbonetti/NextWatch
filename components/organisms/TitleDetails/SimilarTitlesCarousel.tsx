@@ -8,6 +8,7 @@ import { formatAverageRating } from '@/constants/catalog';
 import type { MediaTitle } from '@/types/media';
 import { Theme, withAlpha } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 
 type SimilarTitlesCarouselProps = {
   titles: MediaTitle[];
@@ -68,6 +69,7 @@ export function SimilarTitlesCarousel({
                   <TitleArtwork
                     id={item.id}
                     variant="poster"
+                    size={TMDB_CARD_POSTER_SIZE}
                     posterPath={item.tmdbPosterPath}
                     backdropPath={item.tmdbBackdropPath}
                     fallback={

@@ -350,12 +350,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Importar os seis pesos pelos módulos específicos e conferir o inventário de fontes exportado. No nativo, avaliar fontes embutidas. Na web, renderizar conteúdo com fallback legível enquanto chegam as fontes e preservar ícones essenciais.
     2. Analisar os módulos da entrada e adiar carregamento de fluxos fora do login com divisão suportada pelo Expo. Reexportar, comparar JS e fontes efetivamente transferidos e medir primeiro conteúdo em cache frio, com fontes lentas e com falha.
 
-26. [ ] **AUD-026 · Evitar cópias grandes de imagens na seleção de avatar**
+26. [x] **AUD-026 · Evitar cópias grandes de imagens na seleção de avatar**
 
     **Otimização · Média**  
-    **Local** — `services/avatarPickerService.ts:26` (pickAvatarAssetFromLibrary) · `hooks/useProfile.ts:37` (prepareAvatarUpload) · `utils/avatarImage.ts:50,112` (decodeBase64ToBytes, validateAvatarBytes)
+    **Local** — `services/avatarPickerService.ts` (`pickAvatarAssetFromLibrary`) · `hooks/useProfile.ts` (`prepareAvatarUpload`) · `utils/avatarImage.ts` (`validateAvatarMetadata`, `readBoundedResponseBytes`, `readAndValidateAvatarAsset`) · `app/edit-profile.tsx` · `app/onboarding/avatar.tsx`
 
     O seletor pede base64, decodifica o conteúdo inteiro em JavaScript e só depois confere o limite de 5 MB. O caminho por URI também lê o arquivo inteiro. Fotos grandes podem consumir múltiplas cópias na memória antes da rejeição.
+
+    **Concluído** — `pickAvatarAssetFromLibrary` (compartilhado por `edit-profile.tsx` e `onboarding/avatar.tsx`) desativou `base64` (`base64: false`), valida tamanho e dimensões antes de manipular e redimensiona via `expo-image-manipulator` para até `384 px` em JPEG antes de ler os bytes. `readAndValidateAvatarAsset` e `readBoundedResponseBytes` validam metadados previamente e aplicam leitura limitada com checagem antecipada dos magic bytes (`12` bytes iniciais) sem alocar cópias em base64. Testes unitários em `__tests__/avatarProfile.test.mts` cobrem pré-validação, redimensionamento, corte antecipado em stream e leitura por `Blob`/URI.
 
     **Como corrigir e verificar**
 

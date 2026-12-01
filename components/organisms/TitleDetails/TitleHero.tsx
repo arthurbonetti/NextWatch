@@ -18,6 +18,7 @@ import { TitleArtwork } from '@/components/atoms/TitleArtwork';
 import type { MediaTitle } from '@/types/media';
 import { Theme, withAlpha } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { TMDB_CARD_POSTER_SIZE, TMDB_DETAIL_BACKDROP_SIZE } from '@/utils/tmdbImage';
 
 type TitleHeroProps = {
   title: MediaTitle;
@@ -116,6 +117,7 @@ export function TitleHero({
           <TitleArtwork
             id={title.id}
             variant="backdrop"
+            size={TMDB_DETAIL_BACKDROP_SIZE}
             posterPath={title.tmdbPosterPath}
             backdropPath={title.tmdbBackdropPath}
             priority="high"
@@ -176,6 +178,7 @@ export function TitleHero({
           <TitleArtwork
             id={title.id}
             variant="poster"
+            size={TMDB_CARD_POSTER_SIZE}
             posterPath={title.tmdbPosterPath}
             backdropPath={title.tmdbBackdropPath}
             priority="high"

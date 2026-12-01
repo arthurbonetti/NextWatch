@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { memo } from 'react';
+import { memo, useCallback } from 'react';
 import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -9,20 +9,22 @@ import { BookmarkIcon } from '@/components/atoms/BookmarkIcon';
 import { ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { TitleArtwork } from '@/components/atoms/TitleArtwork';
 import { formatAverageRating, getTitleServices } from '@/constants/catalog';
-import type { MediaTitle } from '@/types/media';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import type { MediaTitle } from '@/types/media';
+import { areMediaTitleCardPropsEqual } from '@/utils/cardMemo';
 import { formatUserRatingOutOfFive, type TitleRatingSummary } from '@/utils/titleRating';
+import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 
 type MediaTitleCardProps = {
   title: MediaTitle;
   duration?: string;
   userRatingSummary?: TitleRatingSummary | null;
   showUserRating?: boolean;
-  onOpen: () => void;
+  onOpen: (title: MediaTitle) => void;
   actionIcon: MaterialIconName;
   actionLabel: string;
-  onAction: () => void;
+  onAction: (title: MediaTitle) => void;
   actionButtonStyle?: StyleProp<ViewStyle>;
   actionIconColor?: string;
   imagePriority?: 'low' | 'normal' | 'high';
@@ -51,17 +53,26 @@ export const MediaTitleCard = memo(function MediaTitleCard({
   );
   const communityRatingText = formatUserRatingOutOfFive(userRatingSummary);
 
+  const handleOpen = useCallback(() => {
+    onOpen(title);
+  }, [onOpen, title]);
+
+  const handleAction = useCallback(() => {
+    onAction(title);
+  }, [onAction, title]);
+
   return (
     <View style={styles.resultCard}>
       <Pressable
         style={({ pressed }) => [styles.poster, { backgroundColor: title.color }, pressed && styles.pressed]}
-        onPress={onOpen}
+        onPress={handleOpen}
         accessibilityRole="button"
         accessibilityLabel={`Abrir ${title.title}`}>
         <Animated.View sharedTransitionTag={`title-poster-${title.id}`} style={StyleSheet.absoluteFill}>
           <TitleArtwork
             id={title.id}
             variant="poster"
+            size={TMDB_CARD_POSTER_SIZE}
             posterPath={title.tmdbPosterPath}
             backdropPath={title.tmdbBackdropPath}
             priority={imagePriority}
@@ -72,7 +83,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
       </Pressable>
       <Pressable
         style={({ pressed }) => [styles.resultCopy, pressed && styles.pressed]}
-        onPress={onOpen}
+        onPress={handleOpen}
         accessibilityRole="button">
         <AppText peso="forte" style={styles.resultTitle} numberOfLines={2}>
           {title.title}
@@ -124,7 +135,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
       </Pressable>
       <Pressable
         style={({ pressed }) => [styles.actionButton, actionButtonStyle, pressed && styles.pressed]}
-        onPress={onAction}
+        onPress={handleAction}
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={actionLabel}>
@@ -141,7 +152,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
       </Pressable>
     </View>
   );
-});
+}, areMediaTitleCardPropsEqual);
 
 const createStyles = (theme: Theme) => ({
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },

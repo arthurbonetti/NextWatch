@@ -5,6 +5,7 @@ import {
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -61,6 +62,8 @@ export default function ExploreScreen() {
     [],
   );
 
+  const keyExtractor = useCallback((item: MediaTitle) => item.id, []);
+
   const renderTitleItem = useCallback(
     ({ item, index }: { item: MediaTitle; index: number }) => {
       const saved = isSaved(item.id);
@@ -70,10 +73,10 @@ export default function ExploreScreen() {
             title={item}
             duration={getDuration(item)}
             userRatingSummary={getSummary(item.id)}
-            onOpen={() => openTitle(item)}
+            onOpen={openTitle}
             actionIcon={saved ? 'bookmark' : 'bookmark-add'}
             actionLabel={saved ? 'Remover da minha lista' : 'Salvar na minha lista'}
-            onAction={() => toggleSavedTitle(item)}
+            onAction={toggleSavedTitle}
             actionButtonStyle={saved ? styles.savedButtonActive : undefined}
             actionIconColor={saved ? colors.savedActiveIcon : colors.textSecondary}
             imagePriority={index === 0 ? 'high' : 'normal'}
@@ -192,7 +195,7 @@ export default function ExploreScreen() {
       />
       <FlatList
         data={explore.results}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         renderItem={renderTitleItem}
         onScroll={handleScroll}
         scrollEventThrottle={16}
@@ -205,6 +208,7 @@ export default function ExploreScreen() {
         initialNumToRender={12}
         maxToRenderPerBatch={12}
         windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         viewabilityConfig={VIEWABILITY_CONFIG}
         onViewableItemsChanged={explore.handleViewableItemsChanged}
         refreshControl={
