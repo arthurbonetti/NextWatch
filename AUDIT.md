@@ -135,12 +135,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Dar ao painel superior semântica de diálogo modal, nome a partir do título e foco inicial no campo ou título. Suspender a interação com o fundo e com diálogos cobertos.
     2. Conter Tab e Shift+Tab na camada superior. Ao fechar por Escape, gesto ou botão, devolver foco ao disparador. Repetir a sequência nas duas larguras e com leitor de tela.
 
-10. [ ] **AUD-010 · Carregar o catálogo conforme o uso**
+10. [x] **AUD-010 · Carregar o catálogo conforme o uso**
 
     **Otimização · Alta**  
     **Local** — `services/tmdb/constants.ts:3` (MAX_PAGES_PER_ENDPOINT) · `services/tmdb/details.ts:89,136,326` (fetchAllCatalogForProviders) · `hooks/useCatalog.ts:85` (useCatalog)
 
     A entrada agenda até 60 páginas de filmes e 60 de TV por streaming resolvido. Três serviços podem gerar até 360 consultas discover antes de qualquer rolagem, além da resolução de provedores e de retries. Até seis trabalhadores consomem a fila e os lotes substituem o conjunto inteiro em memória.
+
+    **Escopo concluído** — A primeira página de cada provedor e tipo é publicada assim que chega. As demais carregam em segundo plano até o limite de 60 por combinação. O teste com três provedores confirma a primeira publicação antecipada e as 360 páginas ao fim da carga.
 
     **Como corrigir e verificar**
 
@@ -281,24 +283,28 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Usar FlatList ou SectionList com chave estável, cabeçalho e janela de renderização. Buscar dados auxiliares para a aba visível e sua próxima janela. Gerar episódios de fallback ao expandir e indexar assistidos em Set por temporada.
     2. Medir cartões montados, chamadas de detalhes e fluidez da rolagem com 200 itens e uma temporada longa. Conferir que mudar a aba ou marcar episódios preserva a posição e o estado.
 
-22. [ ] **AUD-022 · Entregar resultados de busca antes da consulta às plataformas**
+22. [x] **AUD-022 · Entregar resultados de busca antes da consulta às plataformas**
 
     **Otimização · Média**  
     **Local** — `services/tmdb/search.ts:55,113` (searchCatalogTitles) · `services/tmdb/providers.ts:73` (fetchTitleProvidersInBrazil)
 
     Duas pesquisas, de filmes e TV, são seguidas por até 16 consultas paralelas de disponibilidade. O primeiro resultado remoto aguarda a etapa de enriquecimento.
 
+    **Escopo concluído** — Os títulos de filmes e TV aparecem antes das consultas de disponibilidade. O enriquecimento dos 16 resultados mais relevantes é progressivo, com até seis consultas simultâneas.
+
     **Como corrigir e verificar**
 
     1. Publicar o resultado básico assim que a busca terminar. Consultar provedores por título/região apenas para cartões visíveis, com cache e concorrência limitada.
     2. Simular respostas de provedores lentas e troca rápida de termo. Confirmar que os títulos aparecem primeiro e que os dados antigos não entram na busca atual.
 
-23. [ ] **AUD-023 · Cancelar a requisição real e respeitar o intervalo do servidor**
+23. [x] **AUD-023 · Cancelar a requisição real e respeitar o intervalo do servidor**
 
     **Otimização · Média**  
     **Local** — `hooks/useCatalog.ts:257,274` (useTitleById, useTitleQuickDetails) · `services/tmdb/client.ts:63,142` (raceWithAbort, request) · `utils/http.ts:3` (fetchWithTimeout) · `supabase/functions/tmdb-proxy/index.ts:70,489` (corsHeaders, Deno.serve)
 
     Em vários loaders o cancelamento só encerra a espera do React Query. O HTTP continua, e o helper encerra o timeout ao receber os cabeçalhos, antes da leitura do corpo. O proxy descarta Retry-After e o cliente reduz a espera máxima a três segundos.
+
+    **Escopo concluído** — O cancelamento da busca, do catálogo e dos detalhes chega ao fetch e à leitura do corpo. O proxy expõe Retry-After e o cliente encerra a tentativa quando o prazo informado supera 15 segundos.
 
     **Como corrigir e verificar**
 
@@ -306,7 +312,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     2. Repassar e expor Retry-After na web. Tratar segundos e data HTTP. Se a espera exceder o orçamento da interação, reagendar ou devolver o controle à tela. Usar atraso com variação quando o servidor não der prazo.
     3. Testar navegação rápida, corpo lento e 429 com prazo de 30 segundos. Verificar o encerramento das chamadas e a ausência de nova tentativa antes do prazo.
 
-24. [ ] **AUD-024 · Evitar duplicação de chamadas em cache frio**
+24. [x] **AUD-024 · Evitar duplicação de chamadas em cache frio**
 
     **Otimização · Média**  
     **Local** — `supabase/functions/tmdb-proxy/index.ts:461,467,481` (Deno.serve, readFromL2)

@@ -1,7 +1,7 @@
 import { normalizeSearchText } from '@/utils/catalogSearch';
 import { setDynamicProviderLogo } from '@/utils/tmdbImage';
 
-import { createAbortError, isAbortError, raceWithAbort, request } from './client';
+import { createAbortError, isAbortError, request } from './client';
 import { PROVIDER_ALIASES } from './constants';
 import type {
   MediaEndpoint,
@@ -11,7 +11,7 @@ import type {
   TmdbTitleWatchProvidersResponse,
 } from './types';
 
-let cachedProvidersPromise: Promise<TmdbProvider[]> | null = null;
+let cachedProviders: TmdbProvider[] | null = null;
 
 export function matchCanonicalProviderName(rawProviderName: string): string | null {
   const normalizedRaw = normalizeSearchText(rawProviderName);
@@ -40,34 +40,25 @@ export async function getWatchProviders(signal?: AbortSignal): Promise<TmdbProvi
   if (signal?.aborted) {
     throw createAbortError();
   }
-  if (!cachedProvidersPromise) {
-    cachedProvidersPromise = Promise.all([
-      request<TmdbProviderResponse>('/watch/providers/movie', {
-        watch_region: 'BR',
-        language: 'pt-BR',
-      }),
-      request<TmdbProviderResponse>('/watch/providers/tv', {
-        watch_region: 'BR',
-        language: 'pt-BR',
-      }),
-    ])
-      .then(([movieProviders, tvProviders]) => {
-        const list = [...movieProviders.results, ...tvProviders.results];
-        for (const provider of list) {
-          if (!provider.logo_path) continue;
-          const canonical = matchCanonicalProviderName(provider.provider_name);
-          if (canonical) {
-            setDynamicProviderLogo(canonical, provider.logo_path);
-          }
-        }
-        return list;
-      })
-      .catch((error) => {
-        cachedProvidersPromise = null;
-        throw error;
-      });
+  if (cachedProviders) return cachedProviders;
+
+  const params = { watch_region: 'BR', language: 'pt-BR' };
+  const [movieProviders, tvProviders] = await Promise.all([
+    request<TmdbProviderResponse>('/watch/providers/movie', params, { signal }),
+    request<TmdbProviderResponse>('/watch/providers/tv', params, { signal }),
+  ]);
+  if (signal?.aborted) throw createAbortError();
+
+  const list = [...movieProviders.results, ...tvProviders.results];
+  for (const provider of list) {
+    if (!provider.logo_path) continue;
+    const canonical = matchCanonicalProviderName(provider.provider_name);
+    if (canonical) {
+      setDynamicProviderLogo(canonical, provider.logo_path);
+    }
   }
-  return raceWithAbort(cachedProvidersPromise, signal);
+  cachedProviders = list;
+  return list;
 }
 
 export async function fetchTitleProvidersInBrazil(

@@ -2,7 +2,6 @@ import type { MediaEndpoint } from './types';
 
 export const MAX_PAGES_PER_ENDPOINT = 60;
 export const REQUEST_CONCURRENCY = 6;
-export const FIRST_BATCH_EMIT_THRESHOLD = 4;
 export const PROGRESSIVE_BATCH_EMIT_INTERVAL = 16;
 export const REQUEST_TIMEOUT_MS = 15000;
 export const MAX_SEARCH_QUERY_LENGTH = 100;

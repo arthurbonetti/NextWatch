@@ -7,7 +7,6 @@ import { queryKeys } from '@/services/queryKeys';
 import {
   type CatalogFetchResult,
   fetchAllCatalogForProviders,
-  fetchTitleDuration,
   findCachedRelatedTitle,
   getCachedTitleDuration,
   getCachedTitleTotalEpisodes,
@@ -20,7 +19,6 @@ import {
   loadTitleDuration,
   loadTitleTrailerUrl,
   loadTvSeasonEpisodes,
-  raceWithAbort,
   searchCatalogTitles,
 } from '@/services/tmdb';
 import type { EpisodeSummary, MediaTitle, RichTitleDetails, SeasonSummary } from '@/types/media';
@@ -87,10 +85,12 @@ export function useCatalog() {
         activeProviders,
         (batchTitles) => {
           if (!signal.aborted) {
-            queryClient.setQueryData<CatalogFetchResult>(catalogKey, {
-              titles: batchTitles,
-              source: 'tmdb',
-            });
+            // A cancelled query can keep its last batch in the cache.
+            queryClient.setQueryData<CatalogFetchResult>(
+              catalogKey,
+              { titles: batchTitles, source: 'tmdb' },
+              { updatedAt: 0 },
+            );
           }
         },
         signal,
@@ -220,18 +220,28 @@ export function useCatalogSearch(rawQuery: string, debounceMs = 350) {
       ? debouncedRaw.trim().toLocaleLowerCase()
       : '';
   const isMatch = normalizedCurrent.length >= 2 && normalizedDebounced === normalizedCurrent;
+  const searchKey = queryKeys.catalogSearch(isMatch ? normalizedDebounced : '', providerKey);
 
   const { data, isFetching, isError } = useQuery<MediaTitle[]>({
-    queryKey: queryKeys.catalogSearch(normalizedDebounced, providerKey),
-    enabled: Boolean(hasAuthSession && normalizedDebounced.length >= 2),
+    queryKey: searchKey,
+    enabled: hasAuthSession && isMatch,
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 0,
     queryFn: async ({ signal }) => {
-      const results = await searchCatalogTitles(normalizedDebounced, activeProviders, signal);
-      for (const item of results) {
-        queryClient.setQueryData<MediaTitle>(queryKeys.titleById(item.id), item);
+      const results = await searchCatalogTitles(
+        normalizedDebounced,
+        activeProviders,
+        signal,
+        (batch) => {
+          if (!signal.aborted) queryClient.setQueryData(searchKey, batch, { updatedAt: 0 });
+        },
+      );
+      if (!signal.aborted) {
+        for (const item of results) {
+          queryClient.setQueryData<MediaTitle>(queryKeys.titleById(item.id), item);
+        }
       }
       return results;
     },
@@ -239,7 +249,7 @@ export function useCatalogSearch(rawQuery: string, debounceMs = 350) {
 
   return {
     results: isMatch ? (data ?? EMPTY_TITLES) : EMPTY_TITLES,
-    isSearching: Boolean(hasAuthSession && isMatch && isFetching),
+    isSearching: Boolean(hasAuthSession && isMatch && isFetching && !data),
     isMatch,
     errorMessage: isError ? 'Não foi possível pesquisar no catálogo online. Tente novamente.' : null,
   };
@@ -254,7 +264,7 @@ export function useTitleById(titleId: string, enabled = true) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 0,
-    queryFn: ({ signal }) => raceWithAbort(loadTitleById(titleId), signal),
+    queryFn: ({ signal }) => loadTitleById(titleId, signal),
   });
 }
 
@@ -271,7 +281,7 @@ export function useTitleQuickDetails(title: MediaTitle | null) {
     retry: 0,
     queryFn: async ({ signal }) => {
       if (!title) return '';
-      const resolved = await raceWithAbort(loadTitleDuration(title), signal);
+      const resolved = await loadTitleDuration(title, signal);
       return resolved || title.duration;
     },
   });
@@ -285,7 +295,7 @@ export function useTitleQuickDetails(title: MediaTitle | null) {
     refetchOnReconnect: false,
     retry: 0,
     queryFn: ({ signal }) =>
-      title ? raceWithAbort(loadTitleTrailerUrl(title), signal) : Promise.resolve(null),
+      title ? loadTitleTrailerUrl(title, signal) : Promise.resolve(null),
   });
 
   const duration = title
@@ -329,7 +339,7 @@ export function useTitleDurationPrefetch() {
             queryKey: queryKeys.titleDuration(title.id),
             staleTime: 1000 * 60 * 30,
             gcTime: 1000 * 60 * 60,
-            queryFn: ({ signal }) => raceWithAbort(loadTitleDuration(title), signal),
+            queryFn: ({ signal }) => loadTitleDuration(title, signal),
           })
           .then((resolved) => {
             if (!mountedRef.current || !resolved) return;
@@ -374,7 +384,7 @@ export function useTitlesDurations(titles: readonly MediaTitle[]) {
       refetchOnWindowFocus: false,
       retry: 0,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        raceWithAbort(loadTitleDuration(title), signal),
+        loadTitleDuration(title, signal),
     })),
   });
 
@@ -402,20 +412,16 @@ export function useTitlesDurations(titles: readonly MediaTitle[]) {
 
 export function useTitleTotalEpisodes(title: MediaTitle | undefined, enabled: boolean) {
   const cachedTotal = title ? getCachedTitleTotalEpisodes(title.id) : null;
-  const { data: queriedTotal } = useQuery<number | null>({
-    queryKey: queryKeys.titleTotalEpisodes(title?.id ?? ''),
+  useQuery<string>({
+    queryKey: queryKeys.titleDuration(title?.id ?? ''),
     enabled: Boolean(title && enabled && cachedTotal === null),
     staleTime: 1000 * 60 * 30,
     refetchOnWindowFocus: false,
     retry: 0,
-    queryFn: async ({ signal }) => {
-      if (!title) return null;
-      await fetchTitleDuration(title, signal);
-      return getCachedTitleTotalEpisodes(title.id);
-    },
+    queryFn: ({ signal }) => title ? loadTitleDuration(title, signal) : Promise.resolve(''),
   });
 
-  return cachedTotal ?? queriedTotal ?? null;
+  return cachedTotal;
 }
 
 export function useTitlesByIds(
@@ -447,7 +453,7 @@ export function useTitlesByIds(
       gcTime: 1000 * 60 * 60,
       refetchOnWindowFocus: false,
       retry: 0,
-      queryFn: ({ signal }: { signal: AbortSignal }) => raceWithAbort(loadTitleById(id), signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => loadTitleById(id, signal),
     })),
   });
 
@@ -488,7 +494,7 @@ export function useTitleDetails(title: MediaTitle | undefined) {
     retry: 0,
     queryFn: ({ signal }) =>
       title
-        ? raceWithAbort(loadRichTitleDetails(title, { throwOnError: true }), signal)
+        ? loadRichTitleDetails(title, { throwOnError: true, signal })
         : Promise.resolve(null),
   });
 
@@ -527,7 +533,7 @@ export function useSeasonEpisodes(
     refetchOnReconnect: false,
     retry: 0,
     queryFn: ({ signal }) =>
-      raceWithAbort(loadTvSeasonEpisodes(titleId, validSeason, { throwOnError: true }), signal),
+      loadTvSeasonEpisodes(titleId, validSeason, { throwOnError: true, signal }),
   });
 
   const episodes = query.data ?? EMPTY_EPISODES;

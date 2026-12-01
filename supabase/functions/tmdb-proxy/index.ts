@@ -32,6 +32,7 @@ const ALLOWED_PARAMS = new Set([
 
 const MAX_DISCOVER_PAGES = 60;
 const MAX_L1_ENTRIES = 250;
+const MAX_IN_FLIGHT_REQUESTS = 64;
 const MAX_CACHE_KEY_LENGTH = 512;
 const SEARCH_OR_DISCOVER_TTL_SECONDS = 12 * 60 * 60;
 const DETAIL_TTL_SECONDS = 24 * 60 * 60;
@@ -45,7 +46,16 @@ type L1CacheEntry = {
   expiresAtMs: number;
 };
 
+type ProxyResult = {
+  payloadText: string;
+  statusCode: number;
+  cacheState: 'HIT-L1' | 'HIT-L2' | 'MISS' | 'BYPASS';
+  expiresAtMs?: number;
+  retryAfter?: string | null;
+};
+
 const l1Cache = new Map<string, L1CacheEntry>();
+const inFlightRequests = new Map<string, Promise<ProxyResult>>();
 const validatedPublishableKeys = new Map<string, number>();
 const pendingPublishableKeyChecks = new Map<string, Promise<boolean>>();
 
@@ -67,7 +77,7 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Expose-Headers': 'X-Cache, Cache-Control',
+  'Access-Control-Expose-Headers': 'X-Cache, Cache-Control, Retry-After',
 };
 
 function jsonResponse(
@@ -85,23 +95,22 @@ function jsonResponse(
   });
 }
 
-function cachedPayloadResponse(
-  payloadText: string,
-  status: number,
-  cacheState: 'HIT-L1' | 'HIT-L2' | 'MISS' | 'BYPASS',
-  maxAgeSeconds: number,
-): Response {
+function cachedPayloadResponse(result: ProxyResult): Response {
+  const { payloadText, statusCode, cacheState, expiresAtMs, retryAfter } = result;
+  const maxAgeSeconds = Math.max(1, Math.floor(((expiresAtMs ?? 0) - Date.now()) / 1000));
   const cacheControl =
     cacheState === 'BYPASS'
       ? 'no-store'
-      : `public, max-age=${Math.max(1, Math.floor(maxAgeSeconds))}, stale-while-revalidate=3600`;
-  return new Response(payloadText, {
-    status,
+      : `public, max-age=${maxAgeSeconds}, stale-while-revalidate=3600`;
+  const body = [204, 205, 304].includes(statusCode) ? null : payloadText;
+  return new Response(body, {
+    status: statusCode,
     headers: {
       ...corsHeaders,
       'Content-Type': 'application/json',
       'X-Cache': cacheState,
       'Cache-Control': cacheControl,
+      ...(retryAfter ? { 'Retry-After': retryAfter } : {}),
     },
   });
 }
@@ -460,14 +469,35 @@ Deno.serve(async (req: Request) => {
 
   const l1Hit = getFromL1(cacheKey);
   if (l1Hit) {
-    const remainingSeconds = Math.max(1, Math.floor((l1Hit.expiresAtMs - Date.now()) / 1000));
-    return cachedPayloadResponse(l1Hit.payloadText, l1Hit.statusCode, 'HIT-L1', remainingSeconds);
+    return cachedPayloadResponse({ ...l1Hit, cacheState: 'HIT-L1' });
   }
 
+  let pending = inFlightRequests.get(cacheKey);
+  if (!pending) {
+    if (inFlightRequests.size >= MAX_IN_FLIGHT_REQUESTS) {
+      return jsonResponse(
+        { error: 'Too many catalog requests' },
+        429,
+        { 'Retry-After': '1', 'Cache-Control': 'no-store', 'X-Cache': 'BYPASS' },
+      );
+    }
+    pending = loadCatalogPayload(cacheKey, upstreamUrl, ttlSeconds).finally(() => {
+      inFlightRequests.delete(cacheKey);
+    });
+    inFlightRequests.set(cacheKey, pending);
+  }
+
+  return cachedPayloadResponse(await pending);
+});
+
+async function loadCatalogPayload(
+  cacheKey: string,
+  upstreamUrl: URL,
+  ttlSeconds: number,
+): Promise<ProxyResult> {
   const l2Hit = await readFromL2(cacheKey);
   if (l2Hit) {
-    const remainingSeconds = Math.max(1, Math.floor((l2Hit.expiresAtMs - Date.now()) / 1000));
-    return cachedPayloadResponse(l2Hit.payloadText, l2Hit.statusCode, 'HIT-L2', remainingSeconds);
+    return { ...l2Hit, cacheState: 'HIT-L2' };
   }
 
   const isBearer = TMDB_TOKEN.startsWith('eyJ');
@@ -488,33 +518,36 @@ Deno.serve(async (req: Request) => {
 
     const payloadText = await upstreamRes.text();
     if (!upstreamRes.ok) {
-      return cachedPayloadResponse(payloadText, upstreamRes.status, 'BYPASS', 0);
+      return {
+        payloadText,
+        statusCode: upstreamRes.status,
+        cacheState: 'BYPASS',
+        retryAfter: upstreamRes.headers.get('Retry-After'),
+      };
     }
 
     let parsedPayload: unknown;
     try {
       parsedPayload = JSON.parse(payloadText);
     } catch {
-      return cachedPayloadResponse(payloadText, upstreamRes.status, 'BYPASS', 0);
+      return { payloadText, statusCode: upstreamRes.status, cacheState: 'BYPASS' };
     }
 
     const expiresAtMs = Date.now() + ttlSeconds * 1000;
-    const expiresAtIso = new Date(expiresAtMs).toISOString();
-    setInL1(cacheKey, {
-      payloadText,
-      statusCode: upstreamRes.status,
-      expiresAtMs,
-    });
-    runInBackground(writeToL2(cacheKey, parsedPayload, upstreamRes.status, expiresAtIso));
-
-    return cachedPayloadResponse(payloadText, upstreamRes.status, 'MISS', ttlSeconds);
-  } catch {
-    return jsonResponse(
-      { error: 'Upstream catalog request failed' },
-      502,
-      { 'X-Cache': 'BYPASS', 'Cache-Control': 'no-store' },
+    const entry = { payloadText, statusCode: upstreamRes.status, expiresAtMs };
+    setInL1(cacheKey, entry);
+    runInBackground(
+      writeToL2(cacheKey, parsedPayload, upstreamRes.status, new Date(expiresAtMs).toISOString()),
     );
+
+    return { ...entry, cacheState: 'MISS' };
+  } catch {
+    return {
+      payloadText: JSON.stringify({ error: 'Upstream catalog request failed' }),
+      statusCode: 502,
+      cacheState: 'BYPASS',
+    };
   } finally {
     clearTimeout(timer);
   }
-});
+}

@@ -1,5 +1,5 @@
 import { getSupabaseAnonKey, getSupabaseUrl, hasSupabaseConfig } from '@/services/supabase';
-import { fetchWithTimeout } from '@/utils/http';
+import { withRequestTimeout } from '@/utils/http';
 
 import { REQUEST_TIMEOUT_MS } from './constants';
 import { CatalogBackendNotConfiguredError } from './types';
@@ -103,29 +103,34 @@ export async function request<T>(
     await sleepWithSignal(delayMs, signal);
     return request<T>(endpoint, params, { retries: retries - 1, signal });
   };
+  const retryDelayMs = () => 500 * (4 - Math.min(retries, 3)) + Math.random() * 250;
 
-  let response: Response;
+  let result: { data: T } | { response: Response };
   try {
-    response = await fetchWithTimeout(
-      `${baseUrl}/functions/v1/tmdb-proxy`,
-      {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          apikey: anonKey,
-        },
-        body: JSON.stringify({ endpoint, params }),
-        signal,
+    result = await withRequestTimeout(
+      async (requestSignal) => {
+        const response = await fetch(`${baseUrl}/functions/v1/tmdb-proxy`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            apikey: anonKey,
+          },
+          body: JSON.stringify({ endpoint, params }),
+          signal: requestSignal,
+        });
+        if (response.ok) return { data: (await response.json()) as T };
+        return { response };
       },
+      signal,
       REQUEST_TIMEOUT_MS,
     );
   } catch (error) {
     if (signal?.aborted || isAbortError(error)) {
       throw createAbortError();
     }
-    if (retries > 0) {
-      return retryRequest(500 * (4 - Math.min(retries, 3)));
+    if (retries > 0 && !(error instanceof SyntaxError)) {
+      return retryRequest(retryDelayMs());
     }
     throw error;
   }
@@ -134,23 +139,24 @@ export async function request<T>(
     throw createAbortError();
   }
 
-  if (response.status === 503) {
+  if ('data' in result) return result.data;
+  const { response } = result;
+
+  if (response.status === 503 && response.headers.get('X-Cache') !== 'BYPASS') {
     upstreamUnavailable = true;
     throw new CatalogBackendNotConfiguredError();
   }
 
   if ((response.status === 429 || response.status >= 500) && retries > 0) {
-    const retryAfterHeader = response.status === 429 ? response.headers.get('Retry-After') : null;
-    const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : Number.NaN;
-    const delayMs =
-      Number.isFinite(retryAfterSec) && retryAfterSec > 0
-        ? Math.min(retryAfterSec * 1000, 3000)
-        : 500 * (4 - Math.min(retries, 3));
-    return retryRequest(delayMs);
+    const retryAfter = response.headers.get('Retry-After')?.trim();
+    const serverDelayMs = retryAfter
+      ? /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) * 1000
+        : Date.parse(retryAfter) - Date.now()
+      : Number.NaN;
+    const delayMs = Number.isNaN(serverDelayMs) ? retryDelayMs() : Math.max(0, serverDelayMs);
+    if (delayMs <= REQUEST_TIMEOUT_MS) return retryRequest(delayMs);
   }
 
-  if (!response.ok) {
-    throw new Error(`Serviço de catálogo respondeu com erro ${response.status}. Tente novamente.`);
-  }
-  return response.json() as Promise<T>;
+  throw new Error(`Serviço de catálogo respondeu com erro ${response.status}. Tente novamente.`);
 }

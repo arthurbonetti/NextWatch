@@ -24,7 +24,6 @@ import {
   setUpstreamUnavailable,
 } from './client';
 import {
-  FIRST_BATCH_EMIT_THRESHOLD,
   MAX_PAGES_PER_ENDPOINT,
   PROGRESSIVE_BATCH_EMIT_INTERVAL,
   REQUEST_CONCURRENCY,
@@ -161,114 +160,59 @@ export async function fetchAllCatalogForProviders(
     };
 
     const pageStreams: PageStreamDescriptor[] = [];
-    const pendingFirstBatchItems: MediaTitle[] = [];
-    let firstPagesSettled = 0;
     let firstPagesSucceeded = 0;
     let firstPageError: unknown = null;
     let firstBatchEmitted = false;
-    let hasUnemittedFirstPageItems = false;
     let firstPageIndex = 0;
-    const initialEmitTarget = Math.min(FIRST_BATCH_EMIT_THRESHOLD, firstPageDescriptors.length);
 
-    const firstPageWorkers = Array.from(
-      { length: Math.min(REQUEST_CONCURRENCY, firstPageDescriptors.length) },
-      async () => {
-        while (firstPageIndex < firstPageDescriptors.length) {
-          if (signal?.aborted) return;
-          const descriptor = firstPageDescriptors[firstPageIndex++];
-          if (!descriptor) break;
+    await Promise.all(
+      Array.from(
+        { length: Math.min(REQUEST_CONCURRENCY, firstPageDescriptors.length) },
+        async () => {
+          while (!signal?.aborted && firstPageIndex < firstPageDescriptors.length) {
+            const descriptor = firstPageDescriptors[firstPageIndex++];
+            try {
+              const response = await request<TmdbMediaResponse>(
+                `/discover/${descriptor.endpoint}`,
+                { ...descriptor.params, page: '1' },
+                { signal },
+              );
+              if (signal?.aborted) throw createAbortError();
 
-          try {
-            const response = await request<TmdbMediaResponse>(
-              `/discover/${descriptor.endpoint}`,
-              { ...descriptor.params, page: '1' },
-              { signal },
-            );
-            if (signal?.aborted) return;
-
-            firstPagesSucceeded += 1;
-            const mapped = response.results.map((item) =>
-              mapMedia(item, descriptor.endpoint, [descriptor.providerName]),
-            );
-            const maxPages = Math.min(response.total_pages, MAX_PAGES_PER_ENDPOINT);
-            if (maxPages >= 2) {
-              pageStreams.push({
-                endpoint: descriptor.endpoint,
-                providerName: descriptor.providerName,
-                params: descriptor.params,
-                maxPages,
-              });
-            }
-
-            if (!firstBatchEmitted) {
-              pendingFirstBatchItems.push(...mapped);
-            } else {
-              for (const title of shuffleArray(mapped)) {
-                mergeTitleIntoCatalog(catalogById, idByNameKey, title);
+              const maxPages = Math.min(response.total_pages, MAX_PAGES_PER_ENDPOINT);
+              if (maxPages >= 2) {
+                pageStreams.push({ ...descriptor, maxPages });
               }
-              hasUnemittedFirstPageItems = true;
-            }
-          } catch (error) {
-            if (signal?.aborted || isAbortError(error)) {
-              throw createAbortError();
-            }
-            if (firstPageError === null) {
-              firstPageError = error;
-            }
-          } finally {
-            firstPagesSettled += 1;
-            if (
-              !signal?.aborted &&
-              !firstBatchEmitted &&
-              firstPagesSettled >= initialEmitTarget &&
-              pendingFirstBatchItems.length > 0
-            ) {
-              firstBatchEmitted = true;
-              const itemsToMerge = pendingFirstBatchItems.splice(0, pendingFirstBatchItems.length);
-              for (const title of shuffleArray(itemsToMerge)) {
+
+              const titles = response.results.map((item) =>
+                mapMedia(item, descriptor.endpoint, [descriptor.providerName]),
+              );
+              firstPagesSucceeded += 1;
+              if (titles.length === 0) continue;
+              for (const title of shuffleArray(titles)) {
                 mergeTitleIntoCatalog(catalogById, idByNameKey, title);
               }
               const snapshot = Array.from(catalogById.values());
               onBatch?.(snapshot);
-              if (isDevRuntime) {
+              if (!firstBatchEmitted && isDevRuntime) {
                 console.info(
                   `[CatalogPerf] fetchAllCatalogForProviders #${runId} firstBatch emitted in ${Math.round(nowMs() - startedAt)}ms (titles=${snapshot.length})`,
                 );
               }
+              firstBatchEmitted = true;
+            } catch (error) {
+              if (signal?.aborted || isAbortError(error)) {
+                throw createAbortError();
+              }
+              firstPageError ??= error;
             }
           }
-        }
-      },
+        },
+      ),
     );
 
-    await Promise.all(firstPageWorkers);
-
-    if (signal?.aborted) {
-      throw createAbortError();
-    }
-
-    if (firstPagesSucceeded === 0 && firstPageError !== null) {
-      throw firstPageError;
-    }
-
-    if (pendingFirstBatchItems.length > 0) {
-      for (const title of shuffleArray(pendingFirstBatchItems)) {
-        mergeTitleIntoCatalog(catalogById, idByNameKey, title);
-      }
-      pendingFirstBatchItems.length = 0;
-      hasUnemittedFirstPageItems = true;
-    }
-
-    if (!firstBatchEmitted || hasUnemittedFirstPageItems) {
-      const snapshot = Array.from(catalogById.values());
-      onBatch?.(snapshot);
-      if (!firstBatchEmitted && isDevRuntime) {
-        console.info(
-          `[CatalogPerf] fetchAllCatalogForProviders #${runId} firstBatch emitted in ${Math.round(nowMs() - startedAt)}ms (titles=${snapshot.length})`,
-        );
-      }
-      firstBatchEmitted = true;
-    }
+    if (signal?.aborted) throw createAbortError();
+    if (firstPagesSucceeded === 0 && firstPageError !== null) throw firstPageError;
 
     const highestMaxPage = pageStreams.reduce(
       (max, stream) => Math.max(max, stream.maxPages),
@@ -369,16 +313,18 @@ export async function fetchAllCatalogForProviders(
   }
 }
 
-export async function loadTitleDuration(title: MediaTitle): Promise<string> {
+export async function loadTitleDuration(title: MediaTitle, signal?: AbortSignal): Promise<string> {
   const target = resolveTmdbEndpointAndId(title.id);
   if (!target || !hasCatalogBackend() || isUpstreamUnavailable()) {
     return title.duration;
   }
 
   try {
-    const details = await request<TmdbMediaDetails>(`/${target.endpoint}/${target.tmdbId}`, {
-      language: 'pt-BR',
-    });
+    const details = await request<TmdbMediaDetails>(
+      `/${target.endpoint}/${target.tmdbId}`,
+      { language: 'pt-BR' },
+      { signal },
+    );
     let formatted = title.duration;
     if (target.endpoint === 'movie') {
       if (details.runtime && details.runtime > 0) {
@@ -390,7 +336,8 @@ export async function loadTitleDuration(title: MediaTitle): Promise<string> {
       formatted = resolveTvDuration(title, details, regularSeasons);
     }
     return formatted;
-  } catch {
+  } catch (error) {
+    if (signal?.aborted || isAbortError(error)) throw createAbortError();
     return title.duration;
   }
 }
@@ -417,7 +364,7 @@ export async function fetchTitleDuration(
       queryKey: queryKeys.titleDuration(title.id),
       staleTime: TMDB_CACHE_STALE_TIME,
       gcTime: TMDB_CACHE_GC_TIME,
-      queryFn: () => loadTitleDuration(title),
+      queryFn: ({ signal: querySignal }) => loadTitleDuration(title, querySignal),
     }),
     signal,
   );
@@ -427,32 +374,29 @@ export function getCachedTitleTrailerUrl(title: MediaTitle): string | null {
   return queryClient.getQueryData<string | null>(queryKeys.titleTrailerUrl(title.id)) ?? null;
 }
 
-export async function loadTitleTrailerUrl(title: MediaTitle): Promise<string | null> {
+export async function loadTitleTrailerUrl(
+  title: MediaTitle,
+  signal?: AbortSignal,
+): Promise<string | null> {
   const target = resolveTmdbEndpointAndId(title.id);
   if (!target || !hasCatalogBackend() || isUpstreamUnavailable()) {
     return null;
   }
 
-  try {
-    const ptRes = await request<TmdbVideosResponse>(`/${target.endpoint}/${target.tmdbId}/videos`, {
-      language: 'pt-BR',
-    }).catch(() => null);
-    let videoKey = pickYoutubeTrailerKey(ptRes?.results);
-
-    if (!videoKey) {
-      const enRes = await request<TmdbVideosResponse>(
-        `/${target.endpoint}/${target.tmdbId}/videos`,
-        {
-          language: 'en-US',
-        },
-      ).catch(() => null);
-      videoKey = pickYoutubeTrailerKey(enRes?.results);
-    }
-
-    return videoKey ? `https://www.youtube.com/watch?v=${videoKey}` : null;
-  } catch {
-    return null;
-  }
+  const loadVideos = (language: string) =>
+    request<TmdbVideosResponse>(
+      `/${target.endpoint}/${target.tmdbId}/videos`,
+      { language },
+      { signal },
+    ).catch((error) => {
+      if (signal?.aborted || isAbortError(error)) throw createAbortError();
+      return null;
+    });
+  const ptRes = await loadVideos('pt-BR');
+  const videoKey =
+    pickYoutubeTrailerKey(ptRes?.results) ??
+    pickYoutubeTrailerKey((await loadVideos('en-US'))?.results);
+  return videoKey ? `https://www.youtube.com/watch?v=${videoKey}` : null;
 }
 
 export async function fetchTitleTrailerUrl(
@@ -477,7 +421,7 @@ export async function fetchTitleTrailerUrl(
       queryKey,
       staleTime: TMDB_CACHE_STALE_TIME,
       gcTime: TMDB_CACHE_GC_TIME,
-      queryFn: () => loadTitleTrailerUrl(title),
+      queryFn: ({ signal: querySignal }) => loadTitleTrailerUrl(title, querySignal),
     }),
     signal,
   );
@@ -490,7 +434,7 @@ export function findCachedRelatedTitle(id: string): MediaTitle | undefined {
   );
 }
 
-export async function loadTitleById(titleId: string): Promise<MediaTitle | null> {
+export async function loadTitleById(titleId: string, signal?: AbortSignal): Promise<MediaTitle | null> {
   const cachedRelated = queryClient.getQueryData<MediaTitle>(queryKeys.relatedTitle(titleId));
   if (cachedRelated) return cachedRelated;
 
@@ -501,10 +445,11 @@ export async function loadTitleById(titleId: string): Promise<MediaTitle | null>
   }
 
   try {
-    const details = await request<TmdbMediaDetails>(`/${target.endpoint}/${target.tmdbId}`, {
-      language: 'pt-BR',
-      append_to_response: 'watch/providers',
-    });
+    const details = await request<TmdbMediaDetails>(
+      `/${target.endpoint}/${target.tmdbId}`,
+      { language: 'pt-BR', append_to_response: 'watch/providers' },
+      { signal },
+    );
     if (target.endpoint === 'movie') {
       if (details.runtime && details.runtime > 0) {
         queryClient.setQueryData<string>(
@@ -532,7 +477,8 @@ export async function loadTitleById(titleId: string): Promise<MediaTitle | null>
     const resolved = mapped.id === titleId ? mapped : { ...mapped, id: titleId };
     queryClient.setQueryData<MediaTitle>(queryKeys.relatedTitle(titleId), resolved);
     return resolved;
-  } catch {
+  } catch (error) {
+    if (signal?.aborted || isAbortError(error)) throw createAbortError();
     return staticMatch;
   }
 }
@@ -558,7 +504,7 @@ export async function fetchTitleById(
       queryKey: queryKeys.titleById(titleId),
       staleTime: TMDB_CACHE_STALE_TIME,
       gcTime: TMDB_CACHE_GC_TIME,
-      queryFn: () => loadTitleById(titleId),
+      queryFn: ({ signal: querySignal }) => loadTitleById(titleId, querySignal),
     }),
     signal,
   );
@@ -570,7 +516,7 @@ export function getCachedRichTitleDetails(titleId: string): RichTitleDetails | n
 
 export async function loadRichTitleDetails(
   title: MediaTitle,
-  options?: { throwOnError?: boolean },
+  options?: { throwOnError?: boolean; signal?: AbortSignal },
 ): Promise<RichTitleDetails | null> {
   const target = resolveTmdbEndpointAndId(title.id);
   if (!target || !hasCatalogBackend() || isUpstreamUnavailable()) {
@@ -583,10 +529,11 @@ export async function loadRichTitleDetails(
         ? 'videos,credits,recommendations,similar,content_ratings,watch/providers'
         : 'videos,credits,recommendations,similar,release_dates,watch/providers';
 
-    const details = await request<TmdbMediaDetails>(`/${target.endpoint}/${target.tmdbId}`, {
-      language: 'pt-BR',
-      append_to_response: append,
-    });
+    const details = await request<TmdbMediaDetails>(
+      `/${target.endpoint}/${target.tmdbId}`,
+      { language: 'pt-BR', append_to_response: append },
+      { signal: options?.signal },
+    );
 
     const regularSeasons =
       target.endpoint === 'tv' ? extractRegularTmdbSeasons(details) : [];
@@ -673,6 +620,7 @@ export async function loadRichTitleDetails(
       similarTitles,
     };
   } catch (error) {
+    if (options?.signal?.aborted || isAbortError(error)) throw createAbortError();
     if (options?.throwOnError) {
       throw error;
     }
@@ -700,7 +648,7 @@ export async function fetchRichTitleDetails(
       queryKey: queryKeys.titleDetails(title.id),
       staleTime: TMDB_CACHE_STALE_TIME,
       gcTime: TMDB_CACHE_GC_TIME,
-      queryFn: () => loadRichTitleDetails(title, options),
+      queryFn: ({ signal }) => loadRichTitleDetails(title, { ...options, signal }),
     }),
     options?.signal,
   );
@@ -719,7 +667,7 @@ export function getCachedTvSeasonEpisodes(
 export async function loadTvSeasonEpisodes(
   titleId: string,
   seasonNumber: number,
-  options?: { throwOnError?: boolean },
+  options?: { throwOnError?: boolean; signal?: AbortSignal },
 ): Promise<EpisodeSummary[]> {
   const target = resolveTmdbEndpointAndId(titleId);
   if (!target || target.endpoint !== 'tv' || !hasCatalogBackend() || isUpstreamUnavailable()) {
@@ -730,6 +678,7 @@ export async function loadTvSeasonEpisodes(
     const res = await request<TmdbSeasonDetailsResponse>(
       `/tv/${target.tmdbId}/season/${seasonNumber}`,
       { language: 'pt-BR' },
+      { signal: options?.signal },
     );
     return (res.episodes ?? [])
       .filter((ep) => typeof ep.episode_number === 'number' && ep.episode_number > 0)
@@ -744,6 +693,7 @@ export async function loadTvSeasonEpisodes(
             : null,
       }));
   } catch (error) {
+    if (options?.signal?.aborted || isAbortError(error)) throw createAbortError();
     if (options?.throwOnError) {
       throw error;
     }
@@ -772,7 +722,7 @@ export async function fetchTvSeasonEpisodes(
       queryKey: queryKeys.seasonEpisodes(titleId, seasonNumber),
       staleTime: TMDB_CACHE_STALE_TIME,
       gcTime: TMDB_CACHE_GC_TIME,
-      queryFn: () => loadTvSeasonEpisodes(titleId, seasonNumber, options),
+      queryFn: ({ signal }) => loadTvSeasonEpisodes(titleId, seasonNumber, { ...options, signal }),
     }),
     options?.signal,
   );

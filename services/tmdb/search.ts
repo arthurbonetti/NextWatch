@@ -14,7 +14,7 @@ import {
   isUpstreamUnavailable,
   request,
 } from './client';
-import { MAX_SEARCH_QUERY_LENGTH } from './constants';
+import { MAX_SEARCH_QUERY_LENGTH, REQUEST_CONCURRENCY } from './constants';
 import { mapMedia } from './mappers';
 import { fetchTitleProvidersInBrazil } from './providers';
 import type { MediaEndpoint, TmdbMediaResponse, TmdbMediaResult } from './types';
@@ -33,15 +33,12 @@ export function mergeTitleIntoCatalog(
   const existingId = byId.has(incoming.id) ? incoming.id : byNameKey.get(nameKey);
   const existing = existingId ? byId.get(existingId) : undefined;
 
-  if (existing) {
-    const currentServices = existing.services ?? [existing.service];
-    for (const service of incoming.services ?? [incoming.service]) {
-      if (!currentServices.includes(service)) {
-        currentServices.push(service);
-      }
+  if (existingId && existing) {
+    const previousServices = existing.services ?? [existing.service];
+    const services = [...new Set([...previousServices, ...(incoming.services ?? [incoming.service])])];
+    if (services.length !== previousServices.length) {
+      byId.set(existingId, { ...existing, service: services[0] ?? existing.service, services });
     }
-    existing.services = [...currentServices];
-    existing.service = currentServices[0] ?? existing.service;
   } else {
     const entry: MediaTitle = {
       ...incoming,
@@ -56,6 +53,7 @@ export async function searchCatalogTitles(
   query: string,
   fallbackProviders: string[] = [],
   signal?: AbortSignal,
+  onBatch?: (titles: MediaTitle[]) => void,
 ): Promise<MediaTitle[]> {
   if (signal?.aborted) {
     throw createAbortError();
@@ -95,44 +93,43 @@ export async function searchCatalogTitles(
       throw createAbortError();
     }
 
-    const rawItems: { item: TmdbMediaResult; endpoint: MediaEndpoint; preliminaryScore: number }[] = [
-      ...movies.results.map((item) => ({
-        item,
-        endpoint: 'movie' as const,
-        preliminaryScore: getSearchRelevanceScore(
-          mapMedia(item, 'movie', fallbackProviders),
-          encodedQuery,
-        ),
-      })),
-      ...shows.results.map((item) => ({
-        item,
-        endpoint: 'tv' as const,
-        preliminaryScore: getSearchRelevanceScore(
-          mapMedia(item, 'tv', fallbackProviders),
-          encodedQuery,
-        ),
-      })),
-    ].sort((a, b) => b.preliminaryScore - a.preliminaryScore);
+    const makeEntry = (item: TmdbMediaResult, endpoint: MediaEndpoint) => {
+      const title = mapMedia(item, endpoint, fallbackProviders);
+      return { item, endpoint, title, score: getSearchRelevanceScore(title, encodedQuery) };
+    };
+    const entries = [
+      ...movies.results.map((item) => makeEntry(item, 'movie')),
+      ...shows.results.map((item) => makeEntry(item, 'tv')),
+    ].sort((a, b) => b.score - a.score);
 
-    const mappedTitles = await Promise.all(
-      rawItems.map(async ({ item, endpoint }, index) => {
-        const providers =
-          index < 16 ? await fetchTitleProvidersInBrazil(endpoint, item.id, signal) : [];
-        const services = providers.length > 0 ? providers : fallbackProviders;
-        return mapMedia(item, endpoint, services);
+    const snapshot = () => {
+      const deduplicated = new Map<string, MediaTitle>();
+      const idByNameKey = new Map<string, string>();
+      for (const { title } of entries) {
+        mergeTitleIntoCatalog(deduplicated, idByNameKey, title);
+      }
+      return rankTitlesBySearchRelevance(Array.from(deduplicated.values()), encodedQuery);
+    };
+
+    onBatch?.(snapshot());
+
+    const enrichmentLimit = Math.min(16, entries.length);
+    let nextEntry = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(REQUEST_CONCURRENCY, enrichmentLimit) }, async () => {
+        while (!signal?.aborted && nextEntry < enrichmentLimit) {
+          const entry = entries[nextEntry++];
+          const providers = await fetchTitleProvidersInBrazil(entry.endpoint, entry.item.id, signal);
+          if (signal?.aborted) throw createAbortError();
+          if (providers.length > 0) {
+            entry.title = mapMedia(entry.item, entry.endpoint, providers);
+            onBatch?.(snapshot());
+          }
+        }
       }),
     );
-
-    if (signal?.aborted) {
-      throw createAbortError();
-    }
-
-    const deduplicated = new Map<string, MediaTitle>();
-    const idByNameKey = new Map<string, string>();
-    for (const title of mappedTitles) {
-      mergeTitleIntoCatalog(deduplicated, idByNameKey, title);
-    }
-    return rankTitlesBySearchRelevance(Array.from(deduplicated.values()), encodedQuery);
+    if (signal?.aborted) throw createAbortError();
+    return snapshot();
   } catch (error) {
     if (signal?.aborted || isAbortError(error)) {
       throw createAbortError();
