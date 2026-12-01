@@ -138,7 +138,7 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       setIsScreenFocused(true);
-      void refreshProgressIds();
+      void refreshProgressIds({ minIntervalMs: 3000 });
       return () => {
         setIsScreenFocused(false);
       };

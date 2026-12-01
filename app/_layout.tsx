@@ -1,13 +1,12 @@
-import { Fraunces_600SemiBold, Fraunces_700Bold } from '@expo-google-fonts/fraunces';
-import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
-} from '@expo-google-fonts/plus-jakarta-sans';
+import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
+import { Fraunces_700Bold } from '@expo-google-fonts/fraunces/700Bold';
+import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
+import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useFonts } from 'expo-font';
+import { FontDisplay, useFonts } from 'expo-font';
 import * as Linking from 'expo-linking';
 import { router, Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -29,7 +28,19 @@ import {
 } from '@/utils/recoveryUrl';
 
 patchWebScrollViewRejectionWarning();
-void SplashScreen.preventAutoHideAsync().catch(() => {});
+if (Platform.OS !== 'web') {
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
+}
+
+const APP_FONTS = {
+  ...MaterialIcons.font,
+  Fraunces_600SemiBold: { uri: Fraunces_600SemiBold, display: FontDisplay.SWAP },
+  Fraunces_700Bold: { uri: Fraunces_700Bold, display: FontDisplay.SWAP },
+  PlusJakartaSans_400Regular: { uri: PlusJakartaSans_400Regular, display: FontDisplay.SWAP },
+  PlusJakartaSans_500Medium: { uri: PlusJakartaSans_500Medium, display: FontDisplay.SWAP },
+  PlusJakartaSans_600SemiBold: { uri: PlusJakartaSans_600SemiBold, display: FontDisplay.SWAP },
+  PlusJakartaSans_700Bold: { uri: PlusJakartaSans_700Bold, display: FontDisplay.SWAP },
+};
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -68,21 +79,14 @@ function RecoveryLinkGuard() {
 
 function RootLayoutShell() {
   const { colors, isDark, themeReady } = useTheme();
-  const [fontsLoaded, fontError] = useFonts({
-    ...MaterialIcons.font,
-    Fraunces_600SemiBold,
-    Fraunces_700Bold,
-    PlusJakartaSans_400Regular,
-    PlusJakartaSans_500Medium,
-    PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
-  });
+  const isWeb = Platform.OS === 'web';
+  const [fontsLoaded, fontError] = useFonts(APP_FONTS);
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && themeReady) {
+    if (!isWeb && (fontsLoaded || fontError) && themeReady) {
       void SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontError, themeReady]);
+  }, [fontsLoaded, fontError, isWeb, themeReady]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -118,7 +122,7 @@ function RootLayoutShell() {
     }
   }, []);
 
-  if ((!fontsLoaded && !fontError) || !themeReady) {
+  if (!isWeb && ((!fontsLoaded && !fontError) || !themeReady)) {
     return null;
   }
 

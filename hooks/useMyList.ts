@@ -21,6 +21,7 @@ import { hasSupabaseConfig } from '@/services/supabase';
 import { getCachedTitleDuration } from '@/services/tmdb';
 import type { MutationOutcome, RefreshOptions } from '@/types/common';
 import type { MediaTitle } from '@/types/media';
+import { reconcilePaginatedItems } from '@/utils/paginatedCollection';
 
 const BASE_STORAGE_KEY = '@nextwatch/my-list';
 const SYNCED_FLAG_PREFIX = '@nextwatch/my-list-synced';
@@ -139,11 +140,23 @@ export function useMyList() {
         return applyPendingOps(localCached, remainingPending);
       }
 
-      const fetchedTitles = await fetchMyList(userId);
-      if (signal.aborted || fetchedTitles === null) {
+      const fetchedResult = await fetchMyList(userId, { signal });
+      if (signal.aborted || fetchedResult === null) {
         return applyPendingOps(localCached, remainingPending);
       }
-      let remoteTitles = fetchedTitles;
+
+      if (!fetchedResult.complete) {
+        const latestPending = await myListPendingStore.read(pendingKey);
+        const reconciled = reconcilePaginatedItems({
+          localCached,
+          remoteItems: fetchedResult.items,
+          remoteComplete: false,
+          getId: (item) => item.id,
+        });
+        return applyPendingOps(reconciled, latestPending);
+      }
+
+      let remoteTitles = fetchedResult.items;
 
       // Migra títulos que existiam apenas no cache local antes da sincronização na nuvem
       if (!syncedFlag) {

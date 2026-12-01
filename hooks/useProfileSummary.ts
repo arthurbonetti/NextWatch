@@ -5,7 +5,7 @@ import { useCatalog } from '@/hooks/useCatalog';
 import { useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { useProfile } from '@/hooks/useProfile';
-import { useWatchedProgressIds } from '@/hooks/useSeriesProgress';
+import { useWatchedProgressSummary } from '@/hooks/useSeriesProgress';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import type { MediaTitle } from '@/types/media';
 import { buildWatchedTitleIdsOrdered, computeMyListsCounts } from '@/utils/watchedProgress';
@@ -30,7 +30,7 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
   const { subscriptions } = useSubscriptions();
   const { savedTitles, findSavedTitle, refreshMyList } = useMyList();
   const { history, refreshDrawHistory } = useDrawHistory();
-  const { progressTitleIds, refreshProgressIds } = useWatchedProgressIds(user?.id ?? null, token);
+  const { progressTitleIds, refreshProgressIds } = useWatchedProgressSummary(user?.id ?? null, token);
   const { titles, status, isFetchingCatalog, errorMessage, findTitle, refreshCatalog } = useCatalog();
 
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
@@ -69,7 +69,7 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     void refreshProfile();
     void refreshMyList({ minIntervalMs: FOCUS_REFRESH_MIN_INTERVAL_MS });
     void refreshDrawHistory({ minIntervalMs: FOCUS_REFRESH_MIN_INTERVAL_MS });
-    void refreshProgressIds();
+    void refreshProgressIds({ minIntervalMs: FOCUS_REFRESH_MIN_INTERVAL_MS });
   }, [refreshDrawHistory, refreshMyList, refreshProfile, refreshProgressIds]);
 
   const activeSubscriptions = useMemo(

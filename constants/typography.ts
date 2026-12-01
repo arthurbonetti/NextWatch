@@ -1,15 +1,22 @@
-import { TextStyle } from 'react-native';
+import { Platform, TextStyle } from 'react-native';
+
+const DISPLAY_FALLBACK = 'Georgia, "Times New Roman", serif';
+const SANS_FALLBACK = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+function withWebFallback(fontName: string, fallback: string): string {
+  return Platform.OS === 'web' ? `"${fontName}", ${fallback}` : fontName;
+}
 
 export const FONT_FAMILIES = {
   display: {
-    semibold: 'Fraunces_600SemiBold',
-    bold: 'Fraunces_700Bold',
+    semibold: withWebFallback('Fraunces_600SemiBold', DISPLAY_FALLBACK),
+    bold: withWebFallback('Fraunces_700Bold', DISPLAY_FALLBACK),
   },
   sans: {
-    regular: 'PlusJakartaSans_400Regular',
-    medium: 'PlusJakartaSans_500Medium',
-    semibold: 'PlusJakartaSans_600SemiBold',
-    bold: 'PlusJakartaSans_700Bold',
+    regular: withWebFallback('PlusJakartaSans_400Regular', SANS_FALLBACK),
+    medium: withWebFallback('PlusJakartaSans_500Medium', SANS_FALLBACK),
+    semibold: withWebFallback('PlusJakartaSans_600SemiBold', SANS_FALLBACK),
+    bold: withWebFallback('PlusJakartaSans_700Bold', SANS_FALLBACK),
   },
 } as const;
 

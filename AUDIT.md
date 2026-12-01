@@ -251,24 +251,28 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Confrontar configurações de Auth em homologação com os requisitos da interface, incluindo confirmação de e-mail, redirects, proteção das trocas de senha e limites por operação.
     2. Versionar as opções suportadas pela CLI, documentar as que dependem do painel e testar as regras diretamente pelo SDK em ambiente isolado. Alinhar as mensagens de validação aos requisitos efetivos.
 
-19. [ ] **AUD-019 · Paginar coleções pessoais sem perder itens no cache**
+19. [x] **AUD-019 · Paginar coleções pessoais sem perder itens no cache**
 
     **Otimização · Média**  
-    **Local** — `services/repositories/myListRepo.ts:129` (fetchMyList) · `services/repositories/progressRepo.ts:64` (fetchAllWatchedProgress) · `hooks/useMyList.ts:142,176` (useMyList)
+    **Local** — `services/repositories/myListRepo.ts` (`fetchMyListPage`, `fetchMyList`) · `services/repositories/progressRepo.ts` (`fetchWatchedProgressPage`, `fetchAllWatchedProgress`, `fetchWatchedProgressIdsPage`, `fetchAllWatchedProgressIds`) · `utils/paginatedCollection.ts` (`collectPaginatedPages`, `reconcilePaginatedItems`) · `hooks/useMyList.ts` (`useMyList`)
 
     As consultas tratam a primeira resposta como coleção completa. Quando a conta ultrapassa o limite de linhas da Data API, itens antigos somem da interface e a sincronização pode substituir o cache local por dados parciais.
+
+    **Concluído** — `myListRepo` e `progressRepo` paginam todas as páginas com cursor estável keyset `(created_at DESC, title_id DESC)` / `(updated_at DESC, title_id DESC)` e propagação de `AbortSignal`. Quando uma página intermediária falha ou é abortada (`complete: false`), `useMyList` e o índice de progresso preservam o cache local e itens antigos via `reconcilePaginatedItems` sem sobrescrever o armazenamento persistido nem disparar migração parcial. Testes em `__tests__/paginatedCollections.test.mts` cobrem empates de data na fronteira de página, falha parcial, cancelamento e reconciliação.
 
     **Como corrigir e verificar**
 
     1. Usar páginas ordenadas com cursor estável por data e title_id, filtrando por usuário. Preservar páginas existentes e operações locais até completar a reconciliação.
     2. Usar um limite de página pequeno em homologação, incluir datas empatadas e verificar a última página e o retorno offline. Conferir o plano com EXPLAIN (ANALYZE, BUFFERS) antes de adicionar índice composto.
 
-20. [ ] **AUD-020 · Reduzir leituras completas do progresso após marcar um episódio**
+20. [x] **AUD-020 · Reduzir leituras completas do progresso após marcar um episódio**
 
     **Otimização · Média**  
-    **Local** — `hooks/useSeriesProgress.ts:102,251,349` (readLocalWatchedProgress, useSeriesProgress) · `services/repositories/progressRepo.ts:64` (fetchAllWatchedProgress) · `hooks/useProfileSummary.ts:68` (useProfileSummary)
+    **Local** — `utils/progressIndexStore.ts` (`createProgressIndexStore`) · `hooks/useSeriesProgress.ts` (`useSeriesProgress`, `useWatchedProgressIds`, `useWatchedProgressSummary`) · `services/repositories/progressRepo.ts` (`fetchAllWatchedProgressIds`) · `hooks/useProfileSummary.ts` (`useProfileSummary`) · `hooks/useRouletteFlow.ts` (`useRouletteFlow`)
 
     O resumo percorre as chaves de todo o AsyncStorage e lê os mapas de progresso da conta. Foco e invalidações após mudanças pequenas repetem o trabalho, embora a mutação já atualize o cache do título.
+
+    **Concluído** — `createProgressIndexStore` mantém um índice local por usuário (`@nextwatch/series-progress-index:<scope>`) populado uma única vez a partir das chaves legadas e atualizado junto à mutação de episódio/temporada, evitando novas chamadas a `AsyncStorage.getAllKeys()`. `useSeriesProgress` atualiza diretamente o cache individual, a lista completa e o resumo (`watchedProgressSummary`) sem revalidar a coleção inteira em `onSettled`. `useProfileSummary` e `useRouletteFlow` usam `useWatchedProgressSummary` (índice de 1 chave + consulta paginada leve `title_id,updated_at` sem JSONB `progress` e com `minIntervalMs` no foco). Testes em `__tests__/progressIndexStore.test.mts` verificam bootstrap único, leitura indexada, pendências e reconciliação parcial/completa.
 
     **Como corrigir e verificar**
 
@@ -332,12 +336,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Registrar no isolate uma promessa em andamento por chave canônica ao iniciar a leitura do L2. Compartilhar o resultado serializado entre os solicitantes e criar uma Response por consumidor.
     2. Remover a entrada ao concluir ou falhar e limitar o número em andamento. Com fetch simulado, verificar uma leitura por chave concorrente e recuperação após erro.
 
-25. [ ] **AUD-025 · Desbloquear a primeira tela e reduzir os arquivos exportados**
+25. [x] **AUD-025 · Desbloquear a primeira tela e reduzir os arquivos exportados**
 
     **Otimização · Média**  
-    **Local** — `app/_layout.tsx:1,71,121` (RootLayoutShell) · `metro.config.js:5` (configuração do Metro) · `components/atoms/AppIcon.tsx:16` (AppIcon)
+    **Local** — `app/_layout.tsx` (`RootLayoutShell`, `APP_FONTS`) · `constants/typography.ts` (`FONT_FAMILIES`) · `components/atoms/AppIcon.tsx` (`AppIcon`) · `utils/iconFallback.ts` (`getFallbackIconGlyph`)
 
     A exportação web produziu um único JS de 3.511.625 bytes (880.145 com gzip local) e 33 TTF somando 3.128.252 bytes. O layout espera tema e sete fontes, que somam 881.008 bytes em disco, antes de montar a árvore. O volume exportado inclui pesos que o login não solicita.
+
+    **Concluído** — `app/_layout.tsx` importa diretamente apenas os seis pesos de fonte usados por submódulo e configura `FontDisplay.SWAP`, reduzindo os arquivos `.ttf` na exportação web de **33 (3.128.252 bytes)** para **7 (881.008 bytes)**. Na web, `RootLayoutShell` não bloqueia a montagem da árvore aguardando `useFonts` ou `themeReady`, exibindo imediatamente fallbacks tipográficos legíveis definidos em `constants/typography.ts` e glifos de fallback na mesma caixa fixa em `AppIcon` enquanto `MaterialIcons` carrega ou em caso de falha.
 
     **Como corrigir e verificar**
 
@@ -598,12 +604,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Remover o alias EXPO_PUBLIC_TMDB_API_KEY e ajustar a mensagem do script para TMDB_API_KEY. Cobrir .env.* no Git, mantendo exceção explícita para .env.example e eventuais modelos inofensivos.
     2. Validar os nomes de arquivo com git check-ignore e testar o script com configuração exclusivamente local. Conferir os artefatos do cliente sem imprimir segredos.
 
-47. [ ] **AUD-047 · Dimensionar o logotipo para o tamanho exibido**
+47. [x] **AUD-047 · Dimensionar o logotipo para o tamanho exibido**
 
     **Otimização · Baixa**  
-    **Local** — `components/atoms/NextWatchLogo.tsx:7` (LOGO_SOURCE, NextWatchLogo) · `components/organisms/AuthBrandHeader.tsx:20` (AuthBrandHeader) · `assets/images/nextwatch-logo.png` (imagem da marca)
+    **Local** — `components/atoms/NextWatchLogo.tsx` (`LOGO_SOURCE`, `NextWatchLogo`) · `components/organisms/AuthBrandHeader.tsx` (`AuthBrandHeader`) · `assets/images/nextwatch-logo-sm.png` (variante 168×168) · `assets/images/nextwatch-logo.png` (original preservado)
 
     A tela de entrada usa um PNG de 1024 × 1024 e 715.235 bytes para um logotipo de 42 unidades. O mesmo componente aparece com 36–38 unidades em outras telas.
+
+    **Concluído** — Gerada a variante `assets/images/nextwatch-logo-sm.png` (168 × 168, **23.379 bytes**, redução de ~96,7%, suficiente para densidade 4× em 42px) e referenciada em `NextWatchLogo`, mantendo `assets/images/nextwatch-logo.png` (1024 × 1024, 715.235 bytes) intacto. A exportação web confirma que apenas a variante otimizada de 23.379 bytes é empacotada.
 
     **Como corrigir e verificar**
 

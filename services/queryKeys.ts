@@ -8,6 +8,8 @@ export const queryKeys = {
   seriesProgressGuest: (titleId: string) => ['seriesProgress', 'guest', titleId] as const,
   watchedProgressIds: (userId: string | null) => ['watchedProgressIds', userId] as const,
   watchedProgressIdsGuest: () => ['watchedProgressIds', 'guest'] as const,
+  watchedProgressSummary: (userId: string | null) => ['watchedProgressSummary', userId] as const,
+  watchedProgressSummaryGuest: () => ['watchedProgressSummary', 'guest'] as const,
   catalog: (providerKey: string) => ['catalog', providerKey] as const,
   catalogSearch: (normalizedQuery: string, providerKey: string) =>
     ['catalogSearch', normalizedQuery, providerKey] as const,

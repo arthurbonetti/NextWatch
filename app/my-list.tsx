@@ -68,8 +68,8 @@ export default function MyListScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void refreshMyList();
-      void refreshProgressIds();
+      void refreshMyList({ minIntervalMs: 3000 });
+      void refreshProgressIds({ minIntervalMs: 3000 });
       void refreshDrawHistory({ minIntervalMs: 3000 });
     }, [refreshDrawHistory, refreshMyList, refreshProgressIds]),
   );

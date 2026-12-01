@@ -5,6 +5,16 @@ import {
   withSupabaseClient,
 } from '@/services/supabase';
 import type { MediaTitle } from '@/types/media';
+import {
+  buildKeysetCursorFilter,
+  collectPaginatedPages,
+  type CollectionCursor,
+  type CollectionPageResult,
+  normalizePageSize,
+  type PageFetchOptions,
+  type PaginatedFetchOptions,
+  type PaginatedFetchResult,
+} from '@/utils/paginatedCollection';
 
 const TABLE_NAME = 'user_my_list';
 
@@ -126,22 +136,83 @@ export function mapMediaTitleToDbRow(
   };
 }
 
-export async function fetchMyList(userId: string): Promise<MediaTitle[] | null> {
-  if (!userId) return null;
+export async function fetchMyListPage(
+  userId: string,
+  options?: PageFetchOptions,
+): Promise<CollectionPageResult<MediaTitle> | null> {
+  const signal = options?.signal;
+  if (!userId || signal?.aborted) return null;
 
-  return withSupabaseClient<MediaTitle[] | null>(null, async (client) => {
-    const { data, error } = await client
+  const pageSize = normalizePageSize(options?.pageSize);
+  const cursor = options?.cursor ?? null;
+
+  return withSupabaseClient<CollectionPageResult<MediaTitle> | null>(null, async (client) => {
+    if (signal?.aborted) return null;
+
+    let query = client
       .from(TABLE_NAME)
       .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
+      .eq('user_id', userId);
 
-    if (error || !Array.isArray(data)) return null;
+    if (cursor) {
+      query = query.or(buildKeysetCursorFilter('created_at', cursor));
+    }
 
-    return (data as Partial<DbMyListRow>[])
+    query = query
+      .order('created_at', { ascending: false })
+      .order('title_id', { ascending: false })
+      .limit(pageSize + 1);
+
+    const requestQuery = signal ? query.abortSignal(signal) : query;
+    const { data, error } = await requestQuery;
+
+    if (signal?.aborted || error || !Array.isArray(data)) return null;
+
+    const rawRows = data as Partial<DbMyListRow>[];
+    const hasMore = rawRows.length > pageSize;
+    const pageRows = hasMore ? rawRows.slice(0, pageSize) : rawRows;
+
+    const items = pageRows
       .map(mapRowToMediaTitle)
       .filter((item): item is MediaTitle => item !== null);
+
+    let nextCursor: CollectionCursor | null = null;
+    if (hasMore && pageRows.length > 0) {
+      const lastRow = pageRows[pageRows.length - 1];
+      if (
+        typeof lastRow?.created_at === 'string' &&
+        lastRow.created_at.length > 0 &&
+        typeof lastRow?.title_id === 'string' &&
+        lastRow.title_id.length > 0
+      ) {
+        nextCursor = {
+          timestamp: lastRow.created_at,
+          titleId: lastRow.title_id,
+        };
+      }
+    }
+
+    return {
+      items,
+      nextCursor,
+      hasMore: Boolean(hasMore && nextCursor),
+    };
   });
+}
+
+export async function fetchMyList(
+  userId: string,
+  options?: PaginatedFetchOptions,
+): Promise<PaginatedFetchResult<MediaTitle> | null> {
+  if (!userId || options?.signal?.aborted) return null;
+
+  return collectPaginatedPages<MediaTitle>(
+    (cursor, pageSize, signal) => fetchMyListPage(userId, { cursor, pageSize, signal }),
+    {
+      ...options,
+      getId: (item) => item.id,
+    },
+  );
 }
 
 export async function upsertMyListBatch(

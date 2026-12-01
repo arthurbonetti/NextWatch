@@ -153,6 +153,38 @@ export function mergeWatchedProgress(
   return { ids, byTitleId };
 }
 
+/** Mescla apenas IDs de títulos assistidos priorizando pendências locais e evitando perder registros em cargas parciais. */
+export function mergeWatchedTitleIds(
+  localTitleIds: readonly string[],
+  remoteTitleIds: readonly string[],
+  pendingIds: ReadonlySet<string>,
+): string[] {
+  const localSet = new Set(localTitleIds);
+  const seen = new Set<string>();
+  const ids: string[] = [];
+
+  for (const titleId of pendingIds) {
+    seen.add(titleId);
+    if (localSet.has(titleId)) {
+      ids.push(titleId);
+    }
+  }
+
+  for (const titleId of remoteTitleIds) {
+    if (seen.has(titleId)) continue;
+    seen.add(titleId);
+    ids.push(titleId);
+  }
+
+  for (const titleId of localTitleIds) {
+    if (seen.has(titleId)) continue;
+    seen.add(titleId);
+    ids.push(titleId);
+  }
+
+  return ids;
+}
+
 export function countWatchedSeriesEpisodes(progressMap: SeriesProgressMap | undefined): number {
   if (!progressMap) return 0;
   let total = 0;

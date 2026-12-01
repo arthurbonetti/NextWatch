@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Theme } from '@/constants/theme';
 import { useThemedStyles } from '@/contexts/ThemeContext';
 
-const LOGO_SOURCE = require('@/assets/images/nextwatch-logo.png');
+const LOGO_SOURCE = require('@/assets/images/nextwatch-logo-sm.png');
 
 type NextWatchLogoProps = {
   size?: number;

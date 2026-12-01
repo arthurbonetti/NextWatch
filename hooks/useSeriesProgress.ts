@@ -13,20 +13,26 @@ import { queryKeys } from '@/services/queryKeys';
 import {
   deleteSeriesProgress,
   fetchAllWatchedProgress,
+  fetchAllWatchedProgressIds,
   fetchSeriesProgress,
   sanitizeProgressObject,
   upsertSeriesProgress,
 } from '@/services/repositories/progressRepo';
 import { hasSupabaseConfig } from '@/services/supabase';
+import type { RefreshOptions } from '@/types/common';
+import { createProgressIndexStore } from '@/utils/progressIndexStore';
 import {
   applyEpisodeToggle,
   applySeasonToggle,
   mergeWatchedProgress,
+  mergeWatchedTitleIds,
   type SeriesProgressMap,
 } from '@/utils/watchedProgress';
 
 const BASE_STORAGE_KEY = '@nextwatch/series-progress';
 const PENDING_SYNC_PREFIX = '@nextwatch/series-progress-pending';
+const INDEX_STORAGE_PREFIX = '@nextwatch/series-progress-index';
+const WATCHED_PROGRESS_STALE_MS = 30_000;
 const EMPTY_MAP: SeriesProgressMap = {};
 const EMPTY_IDS: string[] = [];
 const EMPTY_BY_TITLE: Record<string, SeriesProgressMap> = {};
@@ -35,6 +41,14 @@ const seriesProgressStorage = createVersionedStorage<SeriesProgressMap>({
   version: 1,
   fallback: EMPTY_MAP,
   parse: sanitizeProgressObject,
+});
+
+const progressIndexStore = createProgressIndexStore({
+  storage: AsyncStorage,
+  indexPrefix: INDEX_STORAGE_PREFIX,
+  progressPrefix: BASE_STORAGE_KEY,
+  pendingPrefix: PENDING_SYNC_PREFIX,
+  parseProgress: (raw) => parseVersionedPayload(raw, 1, sanitizeProgressObject, EMPTY_MAP),
 });
 
 type WatchedProgressData = {
@@ -75,6 +89,7 @@ async function syncSeriesProgressEntry(
 
     if (!signal.aborted && (outcome === 'ok' || outcome === 'drop')) {
       await writeStorageFlag(pendingKey, false);
+      await progressIndexStore.setPendingState(userId, titleId, false);
     }
     return localMap;
   }
@@ -86,6 +101,10 @@ async function syncSeriesProgressEntry(
 
   if (remote.found) {
     await seriesProgressStorage.write(storageKey, remote.map);
+    await progressIndexStore.recordTitleState(userId, titleId, {
+      hasProgress: Object.keys(remote.map).length > 0,
+      isPending: false,
+    });
     return remote.map;
   }
 
@@ -94,6 +113,7 @@ async function syncSeriesProgressEntry(
     const outcome = await upsertSeriesProgress(userId, titleId, localMap);
     if (outcome === 'retry') {
       await writeStorageFlag(pendingKey, true);
+      await progressIndexStore.setPendingState(userId, titleId, true);
     }
   }
   return localMap;
@@ -103,38 +123,21 @@ async function readLocalWatchedProgress(scope: string): Promise<{
   localById: Record<string, SeriesProgressMap>;
   pendingIds: Set<string>;
 }> {
-  const localPrefix = `${BASE_STORAGE_KEY}:${scope}:`;
-  const pendingPrefix = `${PENDING_SYNC_PREFIX}:${scope}:`;
-  const localById: Record<string, SeriesProgressMap> = {};
-  const pendingIds = new Set<string>();
-
-  try {
-    const allKeys = await AsyncStorage.getAllKeys();
-    const relevantKeys = allKeys.filter(
-      (key) => key.startsWith(localPrefix) || key.startsWith(pendingPrefix),
-    );
-    if (relevantKeys.length > 0) {
-      const entries = await AsyncStorage.multiGet(relevantKeys);
-      for (const [key, raw] of entries) {
-        if (key.startsWith(pendingPrefix)) {
-          if (raw === '1') {
-            pendingIds.add(key.slice(pendingPrefix.length));
-          }
-        } else if (key.startsWith(localPrefix)) {
-          localById[key.slice(localPrefix.length)] = parseVersionedPayload(
-            raw,
-            1,
-            sanitizeProgressObject,
-            EMPTY_MAP,
-          );
-        }
-      }
-    }
-  } catch {
-    // ignora erro de leitura local
-  }
-
+  const { localById, pendingIds } = await progressIndexStore.readIndexedProgressMaps(scope);
   return { localById, pendingIds };
+}
+
+function updateWatchedSummaryEntry(
+  current: string[] | undefined,
+  titleId: string,
+  nextMap: SeriesProgressMap,
+): string[] | undefined {
+  if (!current) return current;
+  const hasEntries = Object.keys(nextMap).length > 0;
+  if (hasEntries) {
+    return current.includes(titleId) ? current : [titleId, ...current];
+  }
+  return current.includes(titleId) ? current.filter((id) => id !== titleId) : current;
 }
 
 function updateWatchedCacheEntry(
@@ -184,11 +187,15 @@ export function useSeriesProgress(
     () => (userId ? queryKeys.watchedProgressIds(userId) : queryKeys.watchedProgressIdsGuest()),
     [userId],
   );
+  const watchedSummaryQueryKey = useMemo(
+    () => (userId ? queryKeys.watchedProgressSummary(userId) : queryKeys.watchedProgressSummaryGuest()),
+    [userId],
+  );
 
   const authQuery = useQuery<SeriesProgressMap>({
     queryKey: authQueryKey,
     enabled: Boolean(userId && titleId),
-    staleTime: 30_000,
+    staleTime: WATCHED_PROGRESS_STALE_MS,
     queryFn: ({ signal }) =>
       syncSeriesProgressEntry(userId!, titleId, storageKey, pendingKey, hasToken, signal),
   });
@@ -210,6 +217,7 @@ export function useSeriesProgress(
     {
       previous: SeriesProgressMap | undefined;
       previousWatched: WatchedProgressData | undefined;
+      previousSummary: string[] | undefined;
       seq: number;
     }
   >({
@@ -229,12 +237,14 @@ export function useSeriesProgress(
       if (outcome === 'drop') {
         if (sequencerRef.current.isCurrent(storageKey, seq)) {
           await writeStorageFlag(pendingKey, false);
+          await progressIndexStore.setPendingState(scope, titleId, false);
         }
         throw new Error('Não foi possível salvar o progresso da série.');
       }
 
       if (outcome === 'ok' && sequencerRef.current.isCurrent(storageKey, seq)) {
         await writeStorageFlag(pendingKey, false);
+        await progressIndexStore.setPendingState(scope, titleId, false);
       }
       return outcome;
     },
@@ -242,6 +252,7 @@ export function useSeriesProgress(
       await queryClient.cancelQueries({ queryKey: activeQueryKey });
       const previous = queryClient.getQueryData<SeriesProgressMap>(activeQueryKey);
       const previousWatched = queryClient.getQueryData<WatchedProgressData>(watchedQueryKey);
+      const previousSummary = queryClient.getQueryData<string[]>(watchedSummaryQueryKey);
       const nextMap = input.updater(previous ?? EMPTY_MAP);
       const seq = sequencerRef.current.next(storageKey);
       input.resolvedMap = nextMap;
@@ -251,26 +262,39 @@ export function useSeriesProgress(
       queryClient.setQueryData<WatchedProgressData | undefined>(watchedQueryKey, (current) =>
         updateWatchedCacheEntry(current, titleId, nextMap),
       );
+      queryClient.setQueryData<string[] | undefined>(watchedSummaryQueryKey, (current) =>
+        updateWatchedSummaryEntry(current, titleId, nextMap),
+      );
       void seriesProgressStorage.write(storageKey, nextMap);
       if (userId) {
         void writeStorageFlag(pendingKey, true);
       }
+      void progressIndexStore.recordTitleState(scope, titleId, {
+        hasProgress: Object.keys(nextMap).length > 0,
+        isPending: Boolean(userId),
+      });
 
-      return { previous, previousWatched, seq };
+      return { previous, previousWatched, previousSummary, seq };
     },
     onError: (_error, _input, context) => {
       if (context?.previous !== undefined) {
         queryClient.setQueryData<SeriesProgressMap>(activeQueryKey, context.previous);
         void seriesProgressStorage.write(storageKey, context.previous);
+        void progressIndexStore.recordTitleState(scope, titleId, {
+          hasProgress: Object.keys(context.previous).length > 0,
+          isPending: false,
+        });
       }
       if (context?.previousWatched !== undefined) {
         queryClient.setQueryData<WatchedProgressData>(watchedQueryKey, context.previousWatched);
+      }
+      if (context?.previousSummary !== undefined) {
+        queryClient.setQueryData<string[]>(watchedSummaryQueryKey, context.previousSummary);
       }
     },
     onSettled: (outcome) => {
       if (outcome === 'ok' && userId && hasToken) {
         void queryClient.invalidateQueries({ queryKey: activeQueryKey });
-        void queryClient.invalidateQueries({ queryKey: watchedQueryKey });
       }
     },
   });
@@ -356,25 +380,38 @@ export function useSeriesProgress(
 /** Lista IDs e mapas de progresso de obras com registros marcados (local + nuvem). */
 export function useWatchedProgressIds(userId: string | null, token: string | null) {
   const hasToken = Boolean(token);
+  const scope = userId ?? 'guest';
   const queryClient = useQueryClient();
   const authQueryKey = useMemo(() => queryKeys.watchedProgressIds(userId), [userId]);
   const guestQueryKey = useMemo(() => queryKeys.watchedProgressIdsGuest(), []);
+  const summaryQueryKey = useMemo(
+    () => (userId ? queryKeys.watchedProgressSummary(userId) : queryKeys.watchedProgressSummaryGuest()),
+    [userId],
+  );
   const activeKey = userId ? authQueryKey : guestQueryKey;
 
   const authQuery = useQuery<WatchedProgressData>({
     queryKey: authQueryKey,
     enabled: Boolean(userId),
-    staleTime: 30_000,
+    staleTime: WATCHED_PROGRESS_STALE_MS,
     queryFn: async ({ signal }) => {
       const { localById, pendingIds } = await readLocalWatchedProgress(userId!);
       if (!hasToken || !hasSupabaseConfig() || signal.aborted) {
         return mergeWatchedProgress(localById, [], pendingIds);
       }
-      const remoteRows = (await fetchAllWatchedProgress(userId!)) ?? [];
-      if (signal.aborted) {
+      const remoteResult = await fetchAllWatchedProgress(userId!, { signal });
+      if (signal.aborted || !remoteResult) {
         return mergeWatchedProgress(localById, [], pendingIds);
       }
-      return mergeWatchedProgress(localById, remoteRows, pendingIds);
+
+      const merged = mergeWatchedProgress(localById, remoteResult.items, pendingIds);
+      queryClient.setQueryData<string[]>(summaryQueryKey, merged.ids);
+      void progressIndexStore.reconcileRemoteIds(
+        userId!,
+        remoteResult.items.map((entry) => entry.titleId),
+        { complete: remoteResult.complete },
+      );
+      return merged;
     },
   });
 
@@ -390,13 +427,106 @@ export function useWatchedProgressIds(userId: string | null, token: string | nul
 
   const activeQuery = userId ? authQuery : guestQuery;
 
-  const refreshProgressIds = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: activeKey });
-  }, [activeKey, queryClient]);
+  const refreshProgressIds = useCallback(
+    async (options?: RefreshOptions) => {
+      if (options?.minIntervalMs !== undefined) {
+        const state = queryClient.getQueryState(activeKey);
+        const lastUpdated = state?.dataUpdatedAt ?? 0;
+        if (Date.now() - lastUpdated < options.minIntervalMs) {
+          const hasPending = await progressIndexStore.hasPending(scope);
+          if (!hasPending) {
+            return;
+          }
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: activeKey });
+    },
+    [activeKey, queryClient, scope],
+  );
 
   return {
     progressTitleIds: activeQuery.data?.ids ?? EMPTY_IDS,
     progressByTitleId: activeQuery.data?.byTitleId ?? EMPTY_BY_TITLE,
+    progressReady: !activeQuery.isLoading,
+    refreshProgressIds,
+  };
+}
+
+/** Lê apenas os IDs assistidos via índice local leve e consulta paginada sem JSONB completo. */
+export function useWatchedProgressSummary(userId: string | null, token: string | null) {
+  const hasToken = Boolean(token);
+  const scope = userId ?? 'guest';
+  const queryClient = useQueryClient();
+  const authSummaryKey = useMemo(() => queryKeys.watchedProgressSummary(userId), [userId]);
+  const guestSummaryKey = useMemo(() => queryKeys.watchedProgressSummaryGuest(), []);
+  const fullProgressKey = useMemo(() => queryKeys.watchedProgressIds(userId), [userId]);
+  const activeKey = userId ? authSummaryKey : guestSummaryKey;
+
+  const authQuery = useQuery<string[]>({
+    queryKey: authSummaryKey,
+    enabled: Boolean(userId),
+    staleTime: WATCHED_PROGRESS_STALE_MS,
+    queryFn: async ({ signal }) => {
+      const index = await progressIndexStore.readIndex(userId!);
+      const pendingSet = new Set(index.pendingIds);
+
+      if (!hasToken || !hasSupabaseConfig() || signal.aborted) {
+        return mergeWatchedTitleIds(index.titleIds, [], pendingSet);
+      }
+
+      const fullState = queryClient.getQueryState<WatchedProgressData>(fullProgressKey);
+      if (
+        fullState?.data &&
+        Date.now() - fullState.dataUpdatedAt < WATCHED_PROGRESS_STALE_MS &&
+        index.pendingIds.length === 0
+      ) {
+        return fullState.data.ids;
+      }
+
+      const remoteResult = await fetchAllWatchedProgressIds(userId!, { signal });
+      if (signal.aborted || !remoteResult) {
+        return mergeWatchedTitleIds(index.titleIds, [], pendingSet);
+      }
+
+      void progressIndexStore.reconcileRemoteIds(userId!, remoteResult.items, {
+        complete: remoteResult.complete,
+      });
+
+      return mergeWatchedTitleIds(index.titleIds, remoteResult.items, pendingSet);
+    },
+  });
+
+  const guestQuery = useQuery<string[]>({
+    queryKey: guestSummaryKey,
+    enabled: !userId,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const index = await progressIndexStore.readIndex('guest');
+      return index.titleIds;
+    },
+  });
+
+  const activeQuery = userId ? authQuery : guestQuery;
+
+  const refreshProgressIds = useCallback(
+    async (options?: RefreshOptions) => {
+      if (options?.minIntervalMs !== undefined) {
+        const state = queryClient.getQueryState(activeKey);
+        const lastUpdated = state?.dataUpdatedAt ?? 0;
+        if (Date.now() - lastUpdated < options.minIntervalMs) {
+          const hasPending = await progressIndexStore.hasPending(scope);
+          if (!hasPending) {
+            return;
+          }
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: activeKey });
+    },
+    [activeKey, queryClient, scope],
+  );
+
+  return {
+    progressTitleIds: activeQuery.data ?? EMPTY_IDS,
     progressReady: !activeQuery.isLoading,
     refreshProgressIds,
   };

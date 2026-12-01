@@ -7,7 +7,7 @@ import { useCatalog, useTitleQuickDetails } from '@/hooks/useCatalog';
 import { useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { usePersistedDrawFilters } from '@/hooks/usePersistedDrawFilters';
-import { useWatchedProgressIds } from '@/hooks/useSeriesProgress';
+import { useWatchedProgressSummary } from '@/hooks/useSeriesProgress';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import type { DrawAction } from '@/types/drawHistory';
 import type { MediaTitle } from '@/types/media';
@@ -45,7 +45,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   const { subscriptions, storageReady } = useSubscriptions();
   const { history, recordDrawAction, updateDrawAction } = useDrawHistory();
   const { isSaved, toggleSavedTitle, removeFromMyList } = useMyList();
-  const { progressTitleIds, refreshProgressIds } = useWatchedProgressIds(
+  const { progressTitleIds, refreshProgressIds } = useWatchedProgressSummary(
     user?.id ?? null,
     token,
   );
