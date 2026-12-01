@@ -197,7 +197,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Exigir JSON e limitar os bytes efetivamente lidos, inclusive sem Content-Length. Validar objeto não nulo, tipos, endpoint e parâmetros esperados por rota, com limites de tamanho, faixas e enumerações.
     2. Devolver 400, 413 ou 415 conforme o caso antes da leitura do cache. Cobrir com testes unitários de fronteira e verificar que entradas equivalentes têm a mesma chave canônica.
 
-15. [ ] **AUD-015 · Declarar privilégios mínimos para progresso e notas**
+15. [x] **AUD-015 · Declarar privilégios mínimos para progresso e notas**
 
     **Segurança · Média**  
     **Local** — `supabase/migrations/20261118000000_create_user_series_progress.sql:13` (user_series_progress) · `supabase/migrations/20261123000000_create_user_title_ratings.sql:13` (user_title_ratings) · `supabase/migrations/20261126000000_add_title_rating_stats_and_indexes.sql:25,33` (title_rating_stats, private.apply_title_rating_delta, private.sync_title_rating_stats)
