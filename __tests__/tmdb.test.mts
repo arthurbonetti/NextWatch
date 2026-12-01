@@ -50,19 +50,24 @@ function rejectOnAbort(signal: AbortSignal) {
 }
 
 test('search publishes both media types before progressively enriching providers', { timeout: 2000 }, async (t) => {
+  const releaseTvSearch = Promise.withResolvers<void>();
   const releaseMovies = Promise.withResolvers<void>();
   const movieEnriched = Promise.withResolvers<void>();
-  const basicResults = Promise.withResolvers<MediaTitle[]>();
+  const firstResults = Promise.withResolvers<MediaTitle[]>();
+  const allBasicResults = Promise.withResolvers<MediaTitle[]>();
   const controller = new AbortController();
   const providerSignals: AbortSignal[] = [];
   const batches: MediaTitle[][] = [];
   t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
     const { endpoint } = readProxyCall(init);
     if (endpoint === '/search/movie') return Response.json({ results: [{ id: 1, title: 'Teste' }] });
-    if (endpoint === '/search/tv') return Response.json({ results: [{ id: 2, name: 'Teste TV' }] });
+    if (endpoint === '/search/tv') {
+      await releaseTvSearch.promise;
+      return Response.json({ results: [{ id: 2, name: 'Teste TV' }] });
+    }
     const signal = init.signal!;
     providerSignals.push(signal);
-    assert.equal(batches.length, 1);
+    assert.equal(batches.length, 2);
     if (endpoint === '/movie/1/watch/providers') {
       await releaseMovies.promise;
       return Response.json({ results: { BR: { flatrate: [{ provider_name: 'Max' }] } } });
@@ -73,24 +78,61 @@ test('search publishes both media types before progressively enriching providers
 
   const search = searchCatalogTitles('teste', ['Netflix'], controller.signal, (batch) => {
     batches.push(batch);
-    if (batches.length === 1) basicResults.resolve(batch);
+    if (batches.length === 1) firstResults.resolve(batch);
+    if (batches.length === 2) allBasicResults.resolve(batch);
     if (batch[0]?.service === 'Max') movieEnriched.resolve();
   });
-  const basic = await basicResults.promise;
+  assert.deepEqual((await firstResults.promise).map(({ id }) => id), ['tmdb-movie-1']);
+  assert.equal(providerSignals.length, 0);
+  releaseTvSearch.resolve();
+  const basic = await allBasicResults.promise;
   assert.deepEqual(basic.map(({ id, service }) => [id, service]), [
     ['tmdb-movie-1', 'Netflix'],
     ['tmdb-tv-2', 'Netflix'],
   ]);
   releaseMovies.resolve();
   await movieEnriched.promise;
-  assert.equal(batches[1][1]?.id, 'tmdb-tv-2');
+  assert.equal(batches[2][1]?.id, 'tmdb-tv-2');
   assert.equal(basic[0].service, 'Netflix');
 
   controller.abort();
   await assert.rejects(search, { name: 'AbortError' });
   assert.equal(providerSignals.length, 2);
   assert.equal(providerSignals[1].aborted, true);
-  assert.equal(batches.length, 2);
+  assert.equal(batches.length, 3);
+});
+
+test('search keeps movie results if TV fails and limits provider enrichment', { timeout: 2000 }, async (t) => {
+  const releaseProviders = Promise.withResolvers<void>();
+  const firstSixStarted = Promise.withResolvers<void>();
+  let providerCalls = 0;
+  let activeProviders = 0;
+  let peakProviders = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+    const { endpoint } = readProxyCall(init);
+    if (endpoint === '/search/tv') return new Response(null, { status: 400 });
+    if (endpoint === '/search/movie') {
+      const results = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, title: `Teste ${i + 1}` }));
+      return Response.json({ results });
+    }
+    providerCalls += 1;
+    activeProviders += 1;
+    peakProviders = Math.max(peakProviders, activeProviders);
+    if (providerCalls === 6) firstSixStarted.resolve();
+    await releaseProviders.promise;
+    activeProviders -= 1;
+    return Response.json({ results: {} });
+  });
+
+  const onBatch = t.mock.fn();
+  const search = searchCatalogTitles('teste', [], undefined, onBatch);
+  await firstSixStarted.promise;
+  assert.equal(onBatch.mock.calls[0].arguments[0].length, 20);
+  assert.equal(providerCalls, 6);
+  releaseProviders.resolve();
+  assert.equal((await search).length, 20);
+  assert.equal(peakProviders, 6);
+  assert.equal(providerCalls, 16);
 });
 
 test('catalog cancels provider discovery and starts fresh for the new provider key', { timeout: 2000 }, async (t) => {
@@ -114,6 +156,7 @@ test('catalog publishes the first available page and still loads 60 pages per pr
   const providers = ['Netflix', 'Max', 'Disney+'];
   const firstBatch = Promise.withResolvers<MediaTitle[]>();
   const releaseFirstPages = Promise.withResolvers<void>();
+  const nextPageStarted = Promise.withResolvers<void>();
   const pagesByStream = new Map<string, number[]>();
   t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
     const { endpoint, params } = readProxyCall(init);
@@ -122,6 +165,10 @@ test('catalog publishes the first available page and still loads 60 pages per pr
     }
     const providerId = Number(params.with_watch_providers);
     const page = Number(params.page);
+    if (page > 1) {
+      assert.equal(pagesByStream.size, 6);
+      nextPageStarted.resolve();
+    }
     const streamKey = `${endpoint}/${providerId}`;
     const pages = pagesByStream.get(streamKey) ?? [];
     pages.push(page);
@@ -136,6 +183,8 @@ test('catalog publishes the first available page and still loads 60 pages per pr
   assert.deepEqual(initial.map(({ id }) => id), ['tmdb-movie-101']);
   assert.equal(pagesByStream.size, 6);
   assert.ok([...pagesByStream.values()].every((pages) => pages.length === 1 && pages[0] === 1));
+  await nextPageStarted.promise;
+  assert.deepEqual(pagesByStream.get('/discover/movie/1'), [1, 2]);
   releaseFirstPages.resolve();
 
   const result = await catalog;
@@ -151,7 +200,10 @@ test('catalog aborts active discover bodies and prevents the remaining pages fro
   const bodyStarted = Promise.withResolvers<void>();
   const signals: AbortSignal[] = [];
   t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
-    const { params } = readProxyCall(init);
+    const { endpoint, params } = readProxyCall(init);
+    if (endpoint.startsWith('/watch/providers/')) {
+      return Response.json({ results: [{ provider_id: 1, provider_name: 'Netflix' }] });
+    }
     if (params.page === '1') {
       return Response.json({ total_pages: 60, results: [{ id: 1, title: 'Primeira página' }] });
     }
@@ -175,6 +227,11 @@ test('catalog aborts active discover bodies and prevents the remaining pages fro
 });
 
 test('request distinguishes timeouts from consumer aborts and respects long Retry-After values', async (t) => {
+  const controller = new AbortController();
+  controller.abort();
+  const task = t.mock.fn(async () => undefined);
+  await assert.rejects(withRequestTimeout(task, controller.signal), { name: 'AbortError' });
+  assert.equal(task.mock.callCount(), 0);
   await assert.rejects(withRequestTimeout(rejectOnAbort, undefined, 1), { name: 'TimeoutError' });
   for (const retryAfter of ['30', new Date(Date.now() + 30_000).toUTCString()]) {
     const fakeFetch = t.mock.method(globalThis, 'fetch', async () =>
@@ -207,7 +264,9 @@ test('proxy coalesces a cold canonical key and retries after a shared failure', 
   let upstreamCalls = 0;
   t.mock.method(globalThis, 'fetch', async (input: URL | string, init?: RequestInit) => {
     if (new URL(input).hostname === 'supabase.test') {
-      if (init?.method === 'POST') return new Response(null, { status: 201 });
+      if (init?.method === 'POST' || init?.method === 'DELETE') {
+        return new Response(null, { status: 201 });
+      }
       l2Reads += 1;
       return Response.json([]);
     }
@@ -221,13 +280,15 @@ test('proxy coalesces a cold canonical key and retries after a shared failure', 
   });
   await import('../supabase/functions/tmdb-proxy/index.ts');
 
-  const search = (params: Record<string, string>) => handler(new Request('https://proxy.test', {
+  const proxy = (body: BodyInit, headers: Record<string, string> = {}) => handler(new Request('https://proxy.test', {
     method: 'POST',
-    headers: { apikey: 'test-key' },
-    body: JSON.stringify({ endpoint: '/search/movie', params }),
+    headers: { apikey: 'test-key', 'Content-Type': 'application/json', ...headers },
+    body,
+    duplex: 'half',
   }));
+  const search = (params: Record<string, string>) => proxy(JSON.stringify({ endpoint: '/search/movie', params }));
   const first = search({ query: 'Teste', page: '1' });
-  const second = search({ page: '1', query: 'teste' });
+  const second = search({ page: '01', query: ' teste ', include_adult: 'false' });
   await upstreamStarted.promise;
   failUpstream.resolve();
   const failed = await Promise.all([first, second]);
@@ -243,7 +304,53 @@ test('proxy coalesces a cold canonical key and retries after a shared failure', 
   const retry = await search({ query: 'teste', page: '1' });
   assert.equal(retry.headers.get('X-Cache'), 'MISS');
   assert.deepEqual(await retry.json(), { results: [{ id: 1 }] });
-  assert.equal((await search({ query: 'TESTE', page: '1' })).headers.get('X-Cache'), 'HIT-L1');
+  assert.equal((await search({ query: 'TESTE', language: 'en-us' })).headers.get('X-Cache'), 'HIT-L1');
   assert.equal(l2Reads, 2);
   assert.equal(upstreamCalls, 2);
+
+  await t.test('validates JSON media type, byte limit and route parameters before cache lookup', async () => {
+    const largeBody = new ReadableStream<Uint8Array>({
+      start(stream) {
+        for (let i = 0; i < 3; i++) stream.enqueue(new TextEncoder().encode('é'.repeat(700)));
+        stream.close();
+      },
+    });
+    assert.equal((await proxy(largeBody)).status, 413);
+    assert.equal((await proxy('{}', { 'Content-Length': '4097' })).status, 413);
+    assert.equal((await proxy('{}', { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await proxy('{')).status, 400);
+
+    for (const invalid of [
+      null,
+      [],
+      { endpoint: 1 },
+      { endpoint: '/unknown', params: {} },
+      { endpoint: '/search/movie', params: null },
+      { endpoint: '/search/movie', params: { page: '1' } },
+      { endpoint: '/search/movie', params: { query: 'Teste', page: 1 } },
+      { endpoint: '/search/movie', params: { query: 'a'.repeat(101) } },
+      { endpoint: '/search/tv', params: { query: 'Teste', region: 'BR' } },
+      { endpoint: '/search/movie', params: { query: 'Teste', constructor: 'ignore' } },
+      { endpoint: '/discover/movie', params: { page: '61' } },
+      { endpoint: '/discover/tv', params: { sort_by: 'revenue.desc' } },
+      { endpoint: '/discover/tv', params: { with_watch_monetization_types: 'other' } },
+      { endpoint: '/movie/1/watch/providers', params: { language: 'pt-BR' } },
+      { endpoint: '/tv/1', params: { append_to_response: 'credits,release_dates' } },
+    ]) {
+      assert.equal((await proxy(JSON.stringify(invalid))).status, 400, JSON.stringify(invalid));
+    }
+    assert.equal(l2Reads, 2);
+    assert.equal(upstreamCalls, 2);
+  });
+
+  const page60 = await proxy(JSON.stringify({
+    endpoint: '/discover/movie',
+    params: {
+      language: 'pt-BR', region: 'BR', watch_region: 'BR', page: '60', include_adult: 'false',
+      with_watch_providers: '8|1796', with_watch_monetization_types: 'flatrate|free|ads',
+      sort_by: 'popularity.desc',
+    },
+  }), { 'Content-Type': 'application/json; charset=utf-8' });
+  assert.equal(page60.status, 200);
+  assert.equal(upstreamCalls, 3);
 });

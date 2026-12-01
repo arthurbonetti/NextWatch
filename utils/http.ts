@@ -17,16 +17,15 @@ export async function withRequestTimeout<T>(
   externalSignal?: AbortSignal | null,
   timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<T> {
+  if (externalSignal?.aborted) {
+    const error = new Error('Request aborted');
+    error.name = 'AbortError';
+    throw error;
+  }
+
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort();
-    } else {
-      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-    }
-  }
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
   let timedOut = false;
   const timer = setTimeout(() => {

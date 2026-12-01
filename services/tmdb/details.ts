@@ -47,7 +47,6 @@ import { mergeTitleIntoCatalog } from './search';
 import {
   CatalogBackendNotConfiguredError,
   type CatalogFetchResult,
-  type MediaEndpoint,
   type TmdbCatalogBatchCallback,
   type TmdbMediaDetails,
   type TmdbMediaResponse,
@@ -152,133 +151,95 @@ export async function fetchAllCatalogForProviders(
       ];
     });
 
-    type PageStreamDescriptor = {
-      endpoint: MediaEndpoint;
-      providerName: string;
-      params: Record<string, string>;
-      maxPages: number;
-    };
+    type PageDescriptor = (typeof firstPageDescriptors)[number];
+    type PageStream = PageDescriptor & { nextPage: number; maxPages: number };
 
-    const pageStreams: PageStreamDescriptor[] = [];
+    const pageStreams: PageStream[] = [];
+    let firstPageIndex = 0;
     let firstPagesSucceeded = 0;
     let firstPageError: unknown = null;
     let firstBatchEmitted = false;
-    let firstPageIndex = 0;
+    let completedSinceEmit = 0;
 
-    await Promise.all(
-      Array.from(
-        { length: Math.min(REQUEST_CONCURRENCY, firstPageDescriptors.length) },
-        async () => {
-          while (!signal?.aborted && firstPageIndex < firstPageDescriptors.length) {
-            const descriptor = firstPageDescriptors[firstPageIndex++];
-            try {
-              const response = await request<TmdbMediaResponse>(
-                `/discover/${descriptor.endpoint}`,
-                { ...descriptor.params, page: '1' },
-                { signal },
-              );
-              if (signal?.aborted) throw createAbortError();
+    const loadPage = async ({ endpoint, params, providerName }: PageDescriptor, page: number) => {
+      let titles: MediaTitle[];
+      try {
+        const response = await request<TmdbMediaResponse>(
+          `/discover/${endpoint}`,
+          { ...params, page: String(page) },
+          { retries: page === 1 ? undefined : 2, signal },
+        );
+        if (signal?.aborted) return;
 
-              const maxPages = Math.min(response.total_pages, MAX_PAGES_PER_ENDPOINT);
-              if (maxPages >= 2) {
-                pageStreams.push({ ...descriptor, maxPages });
-              }
-
-              const titles = response.results.map((item) =>
-                mapMedia(item, descriptor.endpoint, [descriptor.providerName]),
-              );
-              firstPagesSucceeded += 1;
-              if (titles.length === 0) continue;
-              for (const title of shuffleArray(titles)) {
-                mergeTitleIntoCatalog(catalogById, idByNameKey, title);
-              }
-              const snapshot = Array.from(catalogById.values());
-              onBatch?.(snapshot);
-              if (!firstBatchEmitted && isDevRuntime) {
-                console.info(
-                  `[CatalogPerf] fetchAllCatalogForProviders #${runId} firstBatch emitted in ${Math.round(nowMs() - startedAt)}ms (titles=${snapshot.length})`,
-                );
-              }
-              firstBatchEmitted = true;
-            } catch (error) {
-              if (signal?.aborted || isAbortError(error)) {
-                throw createAbortError();
-              }
-              firstPageError ??= error;
-            }
+        titles = response.results.map((item) => mapMedia(item, endpoint, [providerName]));
+        if (page === 1) {
+          firstPagesSucceeded += 1;
+          const maxPages = Math.min(response.total_pages, MAX_PAGES_PER_ENDPOINT);
+          if (maxPages >= 2) {
+            pageStreams.push({ endpoint, params, providerName, nextPage: 2, maxPages });
           }
-        },
-      ),
-    );
+        }
+      } catch (error) {
+        if (signal?.aborted || isAbortError(error)) throw createAbortError();
+        if (page === 1) firstPageError ??= error;
+        return;
+      }
+
+      for (const title of shuffleArray(titles)) {
+        mergeTitleIntoCatalog(catalogById, idByNameKey, title);
+      }
+      const publish = page === 1
+        ? titles.length > 0
+        : ++completedSinceEmit >= PROGRESSIVE_BATCH_EMIT_INTERVAL;
+      if (!publish) return;
+
+      completedSinceEmit = 0;
+      const snapshot = Array.from(catalogById.values());
+      onBatch?.(snapshot);
+      if (!firstBatchEmitted && isDevRuntime) {
+        console.info(
+          `[CatalogPerf] fetchAllCatalogForProviders #${runId} firstBatch emitted in ${Math.round(nowMs() - startedAt)}ms (titles=${snapshot.length})`,
+        );
+      }
+      firstBatchEmitted = true;
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      let active = 0;
+      let failed = false;
+      const schedule = () => {
+        while (!failed && !signal?.aborted && active < REQUEST_CONCURRENCY) {
+          let descriptor: PageDescriptor | undefined = firstPageDescriptors[firstPageIndex];
+          let page = 1;
+          if (descriptor) {
+            firstPageIndex += 1;
+          } else {
+            // Use available slots even when some first pages are still in flight.
+            const stream = pageStreams.reduce<PageStream | undefined>((next, candidate) => {
+              if (candidate.nextPage > candidate.maxPages) return next;
+              return !next || candidate.nextPage < next.nextPage ? candidate : next;
+            }, undefined);
+            if (!stream) break;
+            descriptor = stream;
+            page = stream.nextPage++;
+          }
+
+          active += 1;
+          void loadPage(descriptor, page).then(() => {
+            active -= 1;
+            schedule();
+          }, (error: unknown) => {
+            failed = true;
+            reject(error);
+          });
+        }
+        if (active === 0) resolve();
+      };
+      schedule();
+    });
 
     if (signal?.aborted) throw createAbortError();
     if (firstPagesSucceeded === 0 && firstPageError !== null) throw firstPageError;
-
-    const highestMaxPage = pageStreams.reduce(
-      (max, stream) => Math.max(max, stream.maxPages),
-      1,
-    );
-    const remainingTasks: (() => Promise<MediaTitle[]>)[] = [];
-    for (let page = 2; page <= highestMaxPage; page++) {
-      for (const stream of pageStreams) {
-        if (page > stream.maxPages) continue;
-        remainingTasks.push(async () => {
-          if (signal?.aborted) {
-            throw createAbortError();
-          }
-          try {
-            const pageRes = await request<TmdbMediaResponse>(
-              `/discover/${stream.endpoint}`,
-              {
-                ...stream.params,
-                page: String(page),
-              },
-              { retries: 2, signal },
-            );
-            return pageRes.results.map((item) =>
-              mapMedia(item, stream.endpoint, [stream.providerName]),
-            );
-          } catch (error) {
-            if (signal?.aborted || isAbortError(error)) {
-              throw createAbortError();
-            }
-            return [];
-          }
-        });
-      }
-    }
-
-    if (remainingTasks.length > 0) {
-      let taskIndex = 0;
-      let completedSinceEmit = 0;
-
-      const workers = Array.from(
-        { length: Math.min(REQUEST_CONCURRENCY, remainingTasks.length) },
-        async () => {
-          while (taskIndex < remainingTasks.length) {
-            if (signal?.aborted) return;
-            const currentTask = remainingTasks[taskIndex++];
-            if (!currentTask) break;
-            const pageTitles = await currentTask();
-            if (signal?.aborted) return;
-            for (const title of shuffleArray(pageTitles)) {
-              mergeTitleIntoCatalog(catalogById, idByNameKey, title);
-            }
-            completedSinceEmit += 1;
-            if (completedSinceEmit >= PROGRESSIVE_BATCH_EMIT_INTERVAL) {
-              completedSinceEmit = 0;
-              onBatch?.(Array.from(catalogById.values()));
-            }
-          }
-        },
-      );
-
-      await Promise.all(workers);
-    }
-
-    if (signal?.aborted) {
-      throw createAbortError();
-    }
 
     const finalTitles = Array.from(catalogById.values());
     onBatch?.(finalTitles);

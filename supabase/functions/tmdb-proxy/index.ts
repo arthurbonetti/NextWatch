@@ -17,20 +17,22 @@ const ALLOWED_APPEND_TOKENS = new Set([
   'external_ids',
 ]);
 
-const ALLOWED_PARAMS = new Set([
-  'language',
-  'region',
-  'watch_region',
-  'with_watch_providers',
-  'with_watch_monetization_types',
-  'sort_by',
-  'include_adult',
-  'page',
-  'query',
-  'append_to_response',
-]);
+const LANGUAGE_PARAMS = { language: /^[a-z]{2}(?:-[a-z]{2})?$/i };
+const REGION = /^[a-z]{2}$/i;
+const PAGE_PARAMS = { ...LANGUAGE_PARAMS, page: /^\d{1,2}$/, include_adult: /^(?:true|false)$/ };
+const SEARCH_PARAMS = { ...PAGE_PARAMS, query: /^.{1,100}$/su };
+const DISCOVER_PARAMS = {
+  ...PAGE_PARAMS,
+  watch_region: REGION,
+  with_watch_providers: /^(?:[1-9]\d{0,9})(?:[|,][1-9]\d{0,9})*$/,
+  with_watch_monetization_types: /^(?:flatrate|free|ads|rent|buy)(?:[|,](?:flatrate|free|ads|rent|buy))*$/,
+};
+const MOVIE_SORT = /^(?:original_title|popularity|revenue|primary_release_date|title|vote_average|vote_count)\.(?:asc|desc)$/;
+const TV_SORT = /^(?:first_air_date|name|original_name|popularity|vote_average|vote_count)\.(?:asc|desc)$/;
+const DETAIL_PARAMS = { ...LANGUAGE_PARAMS, append_to_response: /^.{1,256}$/ };
 
 const MAX_DISCOVER_PAGES = 60;
+const MAX_BODY_BYTES = 4096;
 const MAX_L1_ENTRIES = 250;
 const MAX_IN_FLIGHT_REQUESTS = 64;
 const MAX_CACHE_KEY_LENGTH = 512;
@@ -243,28 +245,104 @@ async function verifyApiKey(apiKey: string): Promise<boolean> {
   return checkPromise;
 }
 
-function sanitizeAppendToResponse(rawValue: string): string | null {
-  const tokens = Array.from(
-    new Set(
-      rawValue
-        .split(',')
-        .map((token) => token.trim())
-        .filter((token) => ALLOWED_APPEND_TOKENS.has(token)),
-    ),
-  ).sort();
-  return tokens.length > 0 ? tokens.join(',') : null;
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+async function readJsonBody(req: Request): Promise<{ value: unknown } | { status: 400 | 413 }> {
+  const reader = req.body?.getReader();
+  if (!reader) return { status: 400 };
+
+  const buffer = new Uint8Array(MAX_BODY_BYTES);
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength > MAX_BODY_BYTES - size) {
+        void reader.cancel().catch(() => {});
+        return { status: 413 };
+      }
+      buffer.set(value, size);
+      size += value.byteLength;
+    }
+    const json = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, size));
+    return { value: JSON.parse(json) };
+  } catch {
+    return { status: 400 };
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function getParamRules(endpoint: string): Readonly<Record<string, RegExp>> {
+  switch (endpoint) {
+    case '/search/movie': return { ...SEARCH_PARAMS, region: REGION };
+    case '/search/tv': return SEARCH_PARAMS;
+    case '/discover/movie': return { ...DISCOVER_PARAMS, region: REGION, sort_by: MOVIE_SORT };
+    case '/discover/tv': return { ...DISCOVER_PARAMS, sort_by: TV_SORT };
+    case '/watch/providers/movie':
+    case '/watch/providers/tv': return { ...LANGUAGE_PARAMS, watch_region: REGION };
+  }
+  if (/^\/(?:movie|tv)\/\d+$/.test(endpoint)) return DETAIL_PARAMS;
+  if (/\/(?:videos|season\/\d+)$/.test(endpoint)) return LANGUAGE_PARAMS;
+  return {};
+}
+
+function parseParams(endpoint: string, input: unknown): URLSearchParams | null {
+  if (input !== undefined && !isJsonObject(input)) return null;
+
+  const rules = getParamRules(endpoint);
+  const params = new URLSearchParams();
+  for (const [key, rawValue] of Object.entries(input ?? {})) {
+    if (!Object.hasOwn(rules, key) || typeof rawValue !== 'string') return null;
+    const value = rawValue.trim();
+    if (value.length > 256 || !rules[key].test(value)) return null;
+
+    switch (key) {
+      case 'page': {
+        const page = Number(value);
+        if (page < 1 || page > MAX_DISCOVER_PAGES) return null;
+        params.set(key, String(page));
+        break;
+      }
+      case 'append_to_response': {
+        const tokens = value.split(',').map((token) => token.trim());
+        if (tokens.some((token) => !ALLOWED_APPEND_TOKENS.has(token))) return null;
+        if (endpoint.startsWith('/movie/')) {
+          if (tokens.some((token) => ['content_ratings', 'episode_groups'].includes(token))) return null;
+        } else if (tokens.includes('release_dates')) {
+          return null;
+        }
+        params.set(key, [...new Set(tokens)].sort().join(','));
+        break;
+      }
+      case 'language':
+        params.set(key, value.toLowerCase().replace(/-[a-z]{2}$/, (region) => region.toUpperCase()));
+        break;
+      case 'region':
+      case 'watch_region':
+        params.set(key, value.toUpperCase());
+        break;
+      default:
+        if (value.length > 100) return null;
+        params.set(key, value);
+    }
+  }
+
+  if (rules.language && !params.has('language')) params.set('language', 'en-US');
+  if (rules.page && !params.has('page')) params.set('page', '1');
+  if (rules.include_adult) params.set('include_adult', 'false');
+  if (rules.sort_by && !params.has('sort_by')) params.set('sort_by', 'popularity.desc');
+  if (rules.query && !params.has('query')) return null;
+  return params;
 }
 
 async function buildCanonicalCacheKey(endpoint: string, searchParams: URLSearchParams): Promise<string> {
-  const canonical = new URLSearchParams();
-  const sortedEntries = Array.from(searchParams.entries()).sort(([keyA, valA], [keyB, valB]) => {
-    if (keyA !== keyB) return keyA.localeCompare(keyB);
-    return valA.localeCompare(valB);
-  });
-
-  for (const [key, value] of sortedEntries) {
-    canonical.append(key, key === 'query' ? value.toLocaleLowerCase() : value);
-  }
+  const canonical = new URLSearchParams(searchParams);
+  const query = canonical.get('query');
+  if (query !== null) canonical.set('query', query.toLowerCase());
+  canonical.sort();
 
   const rawKey = `${endpoint}?${canonical.toString()}`;
   if (rawKey.length <= MAX_CACHE_KEY_LENGTH) {
@@ -421,44 +499,35 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Catalog upstream token not configured' }, 503);
   }
 
-  let body: { endpoint?: unknown; params?: unknown };
-  try {
-    body = (await req.json()) as { endpoint?: unknown; params?: unknown };
-  } catch {
+  const contentType = req.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== 'application/json') {
+    return jsonResponse({ error: 'Content-Type must be application/json' }, 415);
+  }
+  if (Number(req.headers.get('content-length')) > MAX_BODY_BYTES) {
+    return jsonResponse({ error: 'JSON payload too large' }, 413);
+  }
+  const decoded = await readJsonBody(req);
+  if ('status' in decoded) {
+    return decoded.status === 413
+      ? jsonResponse({ error: 'JSON payload too large' }, 413)
+      : jsonResponse({ error: 'Invalid JSON payload' }, 400);
+  }
+  const body = decoded.value;
+  if (!isJsonObject(body) || Object.keys(body).some((key) => key !== 'endpoint' && key !== 'params')) {
     return jsonResponse({ error: 'Invalid JSON payload' }, 400);
   }
 
   const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
-  if (!ALLOWED_ENDPOINT_REGEX.test(endpoint)) {
+  if (endpoint.length > 100 || !ALLOWED_ENDPOINT_REGEX.test(endpoint)) {
     return jsonResponse({ error: 'Endpoint not allowed' }, 400);
   }
 
-  const upstreamUrl = new URL(`${TMDB_BASE_URL}${endpoint}`);
-  if (body.params && typeof body.params === 'object' && !Array.isArray(body.params)) {
-    for (const [key, value] of Object.entries(body.params as Record<string, unknown>)) {
-      if (!ALLOWED_PARAMS.has(key) || typeof value !== 'string') continue;
-      if (key === 'page') {
-        const pageNum = Math.trunc(Number(value));
-        if (!Number.isFinite(pageNum) || pageNum < 1 || pageNum > MAX_DISCOVER_PAGES) continue;
-        upstreamUrl.searchParams.set('page', String(pageNum));
-        continue;
-      }
-      if (key === 'append_to_response') {
-        const sanitizedAppend = sanitizeAppendToResponse(value);
-        if (!sanitizedAppend) continue;
-        upstreamUrl.searchParams.set('append_to_response', sanitizedAppend);
-        continue;
-      }
-      if (key === 'query') {
-        const trimmedQuery = value.trim().slice(0, 100);
-        if (!trimmedQuery) continue;
-        upstreamUrl.searchParams.set('query', trimmedQuery);
-        continue;
-      }
-      upstreamUrl.searchParams.set(key, value.slice(0, 100));
-    }
+  const params = parseParams(endpoint, body.params);
+  if (!params) {
+    return jsonResponse({ error: 'Invalid endpoint parameters' }, 400);
   }
-  upstreamUrl.searchParams.set('include_adult', 'false');
+  const upstreamUrl = new URL(`${TMDB_BASE_URL}${endpoint}`);
+  upstreamUrl.search = params.toString();
 
   // Gera chave canônica ANTES de anexar api_key do TMDB para nunca persistir segredo no cache
   const cacheKey = await buildCanonicalCacheKey(endpoint, upstreamUrl.searchParams);

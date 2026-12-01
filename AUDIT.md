@@ -138,11 +138,11 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
 10. [x] **AUD-010 · Carregar o catálogo conforme o uso**
 
     **Otimização · Alta**  
-    **Local** — `services/tmdb/constants.ts:3` (MAX_PAGES_PER_ENDPOINT) · `services/tmdb/details.ts:89,136,326` (fetchAllCatalogForProviders) · `hooks/useCatalog.ts:85` (useCatalog)
+    **Local** — `services/tmdb/constants.ts:3` (MAX_PAGES_PER_ENDPOINT) · `services/tmdb/details.ts:87` (fetchAllCatalogForProviders) · `hooks/useCatalog.ts:37` (useCatalog)
 
     A entrada agenda até 60 páginas de filmes e 60 de TV por streaming resolvido. Três serviços podem gerar até 360 consultas discover antes de qualquer rolagem, além da resolução de provedores e de retries. Até seis trabalhadores consomem a fila e os lotes substituem o conjunto inteiro em memória.
 
-    **Escopo concluído** — A primeira página de cada provedor e tipo é publicada assim que chega. As demais carregam em segundo plano até o limite de 60 por combinação. O teste com três provedores confirma a primeira publicação antecipada e as 360 páginas ao fim da carga.
+    **Primeira etapa concluída** — A fila despacha primeiro a página 1 de cada provedor e tipo e publica cada uma assim que chega. As demais ocupam vagas livres em segundo plano até o limite de 60 por combinação. O teste com três provedores confirma a publicação antecipada e as 360 páginas ao fim da carga.
 
     **Como corrigir e verificar**
 
@@ -187,12 +187,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Centralizar a admissão em um fluxo autenticado com pasta temporária privada. Verificar dono, tamanho real, dimensões e decodificação da imagem, gerando a versão aceita pelo serviço.
     2. Aplicar cota por conta, limitar gravações diretas à área temporária e remover órfãos após erro ou substituição. Testar imagens válidas de cada formato, arquivo corrompido e limites.
 
-14. [ ] **AUD-014 · Validar corpo e parâmetros antes do processamento do proxy**
+14. [x] **AUD-014 · Validar corpo e parâmetros antes do processamento do proxy**
 
     **Segurança · Média**  
-    **Local** — `supabase/functions/tmdb-proxy/index.ts:415,422,428` (Deno.serve, tratamento do JSON)
+    **Local** — `supabase/functions/tmdb-proxy/index.ts:252,292` (readJsonBody, parseParams)
 
     A função lê todo o corpo antes de aplicar limites nos valores. O cast aceita JSON nulo e o acesso subsequente a endpoint pode gerar 500. Alguns parâmetros arbitrários ou sem efeito para a rota fragmentam o cache.
+
+    **Concluído** — O proxy exige JSON, limita a leitura a 4 KiB e valida tipos, faixas e parâmetros por rota antes do cache. Os testes cobrem 400, 413 e 415, inclusive corpo em fluxo sem Content-Length, e verificam a equivalência das chaves para parâmetros normalizados.
 
     **Como corrigir e verificar**
 
@@ -286,11 +288,11 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
 22. [x] **AUD-022 · Entregar resultados de busca antes da consulta às plataformas**
 
     **Otimização · Média**  
-    **Local** — `services/tmdb/search.ts:55,113` (searchCatalogTitles) · `services/tmdb/providers.ts:73` (fetchTitleProvidersInBrazil)
+    **Local** — `services/tmdb/search.ts:52` (searchCatalogTitles) · `services/tmdb/providers.ts:64` (fetchTitleProvidersInBrazil) · `hooks/useCatalog.ts:180` (useCatalogSearch)
 
     Duas pesquisas, de filmes e TV, são seguidas por até 16 consultas paralelas de disponibilidade. O primeiro resultado remoto aguarda a etapa de enriquecimento.
 
-    **Escopo concluído** — Os títulos de filmes e TV aparecem antes das consultas de disponibilidade. O enriquecimento dos 16 resultados mais relevantes é progressivo, com até seis consultas simultâneas.
+    **Primeira etapa concluída** — Cada resposta de filmes ou TV é publicada assim que chega. Uma falha em uma das consultas preserva os resultados da outra. A disponibilidade dos 16 títulos mais relevantes é publicada progressivamente, com até seis consultas simultâneas.
 
     **Como corrigir e verificar**
 
@@ -300,11 +302,11 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
 23. [x] **AUD-023 · Cancelar a requisição real e respeitar o intervalo do servidor**
 
     **Otimização · Média**  
-    **Local** — `hooks/useCatalog.ts:257,274` (useTitleById, useTitleQuickDetails) · `services/tmdb/client.ts:63,142` (raceWithAbort, request) · `utils/http.ts:3` (fetchWithTimeout) · `supabase/functions/tmdb-proxy/index.ts:70,489` (corsHeaders, Deno.serve)
+    **Local** — `hooks/useCatalog.ts:37,180` (useCatalog, useCatalogSearch) · `services/tmdb/client.ts:86` (request) · `utils/http.ts:15` (withRequestTimeout)
 
     Em vários loaders o cancelamento só encerra a espera do React Query. O HTTP continua, e o helper encerra o timeout ao receber os cabeçalhos, antes da leitura do corpo. O proxy descarta Retry-After e o cliente reduz a espera máxima a três segundos.
 
-    **Escopo concluído** — O cancelamento da busca, do catálogo e dos detalhes chega ao fetch e à leitura do corpo. O proxy expõe Retry-After e o cliente encerra a tentativa quando o prazo informado supera 15 segundos.
+    **Escopo concluído** — O cancelamento da busca, do catálogo e dos detalhes chega ao fetch e à leitura do corpo. Uma carga já cancelada é rejeitada antes de começar. O proxy expõe Retry-After e o cliente encerra a tentativa quando o prazo informado supera 15 segundos.
 
     **Como corrigir e verificar**
 
@@ -315,9 +317,11 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
 24. [x] **AUD-024 · Evitar duplicação de chamadas em cache frio**
 
     **Otimização · Média**  
-    **Local** — `supabase/functions/tmdb-proxy/index.ts:461,467,481` (Deno.serve, readFromL2)
+    **Local** — `supabase/functions/tmdb-proxy/index.ts:341,544` (buildCanonicalCacheKey, inFlightRequests)
 
     Chamadas simultâneas para a mesma chave podem observar ausência em L1 e L2 e consultar o TMDB várias vezes antes da primeira gravação.
+
+    **Concluído** — Parâmetros equivalentes produzem a mesma chave. Testes com cache frio confirmam que solicitações concorrentes no mesmo isolate compartilham uma leitura do L2 e uma consulta ao TMDB. Após falha, uma nova chamada pode tentar novamente.
 
     **Como corrigir e verificar**
 

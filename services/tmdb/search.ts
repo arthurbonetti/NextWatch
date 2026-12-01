@@ -65,42 +65,14 @@ export async function searchCatalogTitles(
   }
 
   try {
-    const [movies, shows] = await Promise.all([
-      request<TmdbMediaResponse>(
-        '/search/movie',
-        {
-          language: 'pt-BR',
-          region: 'BR',
-          query: encodedQuery,
-          include_adult: 'false',
-          page: '1',
-        },
-        { signal },
-      ),
-      request<TmdbMediaResponse>(
-        '/search/tv',
-        {
-          language: 'pt-BR',
-          query: encodedQuery,
-          include_adult: 'false',
-          page: '1',
-        },
-        { signal },
-      ),
-    ]);
-
-    if (signal?.aborted) {
-      throw createAbortError();
-    }
-
-    const makeEntry = (item: TmdbMediaResult, endpoint: MediaEndpoint) => {
-      const title = mapMedia(item, endpoint, fallbackProviders);
-      return { item, endpoint, title, score: getSearchRelevanceScore(title, encodedQuery) };
+    type SearchEntry = {
+      item: TmdbMediaResult;
+      endpoint: MediaEndpoint;
+      title: MediaTitle;
+      score: number;
     };
-    const entries = [
-      ...movies.results.map((item) => makeEntry(item, 'movie')),
-      ...shows.results.map((item) => makeEntry(item, 'tv')),
-    ].sort((a, b) => b.score - a.score);
+    const entriesByEndpoint: Record<MediaEndpoint, SearchEntry[]> = { movie: [], tv: [] };
+    let entries: SearchEntry[] = [];
 
     const snapshot = () => {
       const deduplicated = new Map<string, MediaTitle>();
@@ -111,7 +83,32 @@ export async function searchCatalogTitles(
       return rankTitlesBySearchRelevance(Array.from(deduplicated.values()), encodedQuery);
     };
 
-    onBatch?.(snapshot());
+    const loadBasicResults = async (endpoint: MediaEndpoint) => {
+      const { results } = await request<TmdbMediaResponse>(
+        `/search/${endpoint}`,
+        {
+          language: 'pt-BR',
+          ...(endpoint === 'movie' ? { region: 'BR' } : {}),
+          query: encodedQuery,
+          include_adult: 'false',
+          page: '1',
+        },
+        { signal },
+      );
+      if (signal?.aborted) throw createAbortError();
+      entriesByEndpoint[endpoint] = results.map((item) => {
+        const title = mapMedia(item, endpoint, fallbackProviders);
+        return { item, endpoint, title, score: getSearchRelevanceScore(title, encodedQuery) };
+      });
+      entries = [...entriesByEndpoint.movie, ...entriesByEndpoint.tv].sort((a, b) => b.score - a.score);
+      if (results.length > 0) onBatch?.(snapshot());
+    };
+
+    const searches = await Promise.allSettled([loadBasicResults('movie'), loadBasicResults('tv')]);
+    if (signal?.aborted) throw createAbortError();
+    if (entries.length === 0 && searches.some((result) => result.status === 'rejected')) {
+      return searchStaticCatalog(encodedQuery);
+    }
 
     const enrichmentLimit = Math.min(16, entries.length);
     let nextEntry = 0;
