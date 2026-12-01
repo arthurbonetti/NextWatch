@@ -22,7 +22,6 @@ export default function OnboardingLayout() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="avatar" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="theme" options={{ headerShown: false, gestureEnabled: true }} />
-      <Stack.Screen name="streaming" options={{ headerShown: false, gestureEnabled: true }} />
     </Stack>
   );
 }

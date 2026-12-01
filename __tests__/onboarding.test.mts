@@ -6,6 +6,7 @@ import {
   MAX_ONBOARDING_USER_ID_LENGTH,
   normalizePendingOnboardingUserId,
   shouldRequirePostSignupOnboarding,
+  shouldShowHomeWelcomeTour,
 } from '../utils/onboarding.ts';
 
 test('normalizePendingOnboardingUserId accepts valid IDs, trims whitespace, and rejects invalid inputs', () => {
@@ -43,4 +44,15 @@ test('extractFirstName extracts the first token and handles empty or blank value
   assert.equal(extractFirstName('   '), '');
   assert.equal(extractFirstName(null), '');
   assert.equal(extractFirstName(undefined), '');
+});
+
+test('shouldShowHomeWelcomeTour requires matching user IDs and completed post-signup onboarding', () => {
+  assert.equal(shouldShowHomeWelcomeTour('user-1', 'user-1', false), true);
+  assert.equal(shouldShowHomeWelcomeTour(' user-1 ', 'user-1', false), true);
+
+  assert.equal(shouldShowHomeWelcomeTour('user-1', 'user-1', true), false);
+  assert.equal(shouldShowHomeWelcomeTour('user-1', 'user-2', false), false);
+  assert.equal(shouldShowHomeWelcomeTour('user-1', null, false), false);
+  assert.equal(shouldShowHomeWelcomeTour(null, 'user-1', false), false);
+  assert.equal(shouldShowHomeWelcomeTour('', '', false), false);
 });

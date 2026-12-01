@@ -39,7 +39,7 @@ export default function ProfileTabScreen() {
   const insets = useSafeAreaInsets();
   const { colors, themeMode, resolvedMode, setThemeMode } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { user, signOut } = useAuth();
+  const { user, signOut, startHomeWelcomeTour } = useAuth();
   const {
     profile,
     activeSubscriptionsCount,
@@ -226,6 +226,17 @@ export default function ProfileTabScreen() {
             accessibilityRole="button">
             <MaterialIcons name="subscriptions" size={22} color={colors.accentLink} />
             <AppText peso="forte" style={styles.rowText}>Gerenciar assinaturas</AppText>
+            <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            onPress={() => {
+              void startHomeWelcomeTour().then(() => router.push('/(tabs)'));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir guia de primeiros passos">
+            <MaterialIcons name="auto-awesome" size={22} color={colors.accentLink} />
+            <AppText peso="forte" style={styles.rowText}>Guia de primeiros passos</AppText>
             <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
           </Pressable>
         </FadeInBlock>

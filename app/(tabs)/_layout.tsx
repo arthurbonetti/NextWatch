@@ -8,6 +8,7 @@ import { AppText } from '@/components/atoms/AppText';
 import { BottomFadeScrim } from '@/components/atoms/BottomFadeScrim';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { HomeTourTargetsProvider, useHomeTourTargets } from '@/contexts/HomeTourTargetsContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
 
@@ -16,6 +17,7 @@ type FloatingTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['t
 function FloatingTabBar({ state, descriptors, navigation, insets }: FloatingTabBarProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { tabBarDockRef } = useHomeTourTargets();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   useEffect(() => {
@@ -43,7 +45,7 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: FloatingTabB
         height={Math.max(108, 92 + insets.bottom)}
         style={styles.bottomScrim}
       />
-      <View style={styles.dock} accessibilityRole="tablist">
+      <View ref={tabBarDockRef} collapsable={false} style={styles.dock} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
           const focused = state.index === index;
           const { options } = descriptors[route.key];
@@ -118,34 +120,36 @@ export default function TabLayout() {
   }
 
   return (
-    <Tabs
-      tabBar={(props) => <FloatingTabBar {...props} insets={insets} />}
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: colors.bgPrimary },
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Início',
-          tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="home" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explorar',
-          tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="search" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Perfil',
-          tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="person" color={color} />,
-        }}
-      />
-    </Tabs>
+    <HomeTourTargetsProvider>
+      <Tabs
+        tabBar={(props) => <FloatingTabBar {...props} insets={insets} />}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: colors.bgPrimary },
+        }}>
+        <Tabs.Screen
+          name="index"
+          options={{
+            title: 'Início',
+            tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="home" color={color} />,
+          }}
+        />
+        <Tabs.Screen
+          name="explore"
+          options={{
+            title: 'Explorar',
+            tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="search" color={color} />,
+          }}
+        />
+        <Tabs.Screen
+          name="profile"
+          options={{
+            title: 'Perfil',
+            tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="person" color={color} />,
+          }}
+        />
+      </Tabs>
+    </HomeTourTargetsProvider>
   );
 }
 

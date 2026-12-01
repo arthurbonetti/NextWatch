@@ -13,8 +13,11 @@ import {
   restoreAuthSession,
 } from '@/services/authService';
 import {
+  clearPendingHomeTourUserId,
   clearPendingOnboardingUserId,
+  readPendingHomeTourUserId,
   readPendingOnboardingUserId,
+  writePendingHomeTourUserId,
   writePendingOnboardingUserId,
 } from '@/services/onboardingStorage';
 import { queryClient } from '@/services/queryClient';
@@ -29,7 +32,7 @@ import {
   type AuthUser,
   type UpdatePasswordPayload,
 } from '@/types/auth';
-import { shouldRequirePostSignupOnboarding } from '@/utils/onboarding';
+import { shouldRequirePostSignupOnboarding, shouldShowHomeWelcomeTour } from '@/utils/onboarding';
 
 const RECOVERY_LOCK_STORAGE_KEY = 'nextwatch_password_recovery_lock';
 
@@ -68,6 +71,7 @@ type AuthContextValue = {
   authReady: boolean;
   isPasswordRecovery: boolean;
   needsPostSignupOnboarding: boolean;
+  needsHomeWelcomeTour: boolean;
   signIn: (email: string, password: string) => Promise<boolean>;
   signUp: (name: string, email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -77,6 +81,8 @@ type AuthContextValue = {
   cancelPasswordRecovery: () => Promise<void>;
   completePasswordRecovery: (newPassword: string, handle?: RecoverySessionHandle | null) => Promise<void>;
   completePostSignupOnboarding: () => Promise<void>;
+  completeHomeWelcomeTour: () => Promise<void>;
+  startHomeWelcomeTour: () => Promise<void>;
   clearAuthError: () => void;
 };
 
@@ -104,6 +110,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [authReady, setAuthReady] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => readPersistedRecoveryLock());
   const [needsPostSignupOnboarding, setNeedsPostSignupOnboarding] = useState(false);
+  const [needsHomeWelcomeTour, setNeedsHomeWelcomeTour] = useState(false);
   const signingUpRef = useRef(false);
 
   const setRecoveryLocked = useCallback((locked: boolean) => {
@@ -130,7 +137,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       } else if (event === 'SIGNED_OUT') {
         signingUpRef.current = false;
         setNeedsPostSignupOnboarding(false);
+        setNeedsHomeWelcomeTour(false);
         void clearPendingOnboardingUserId();
+        void clearPendingHomeTourUserId();
         clearSubscriptionsLocalCache();
         queryClient.clear();
         setUser(null);
@@ -140,22 +149,35 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
     });
 
-    Promise.all([restoreAuthSession(), readPendingOnboardingUserId()])
-      .then(([session, pendingUserId]) => {
+    Promise.all([restoreAuthSession(), readPendingOnboardingUserId(), readPendingHomeTourUserId()])
+      .then(([session, pendingUserId, pendingTourUserId]) => {
         if (!active) return;
         if (session) {
           const pending = shouldRequirePostSignupOnboarding(session.user.id, pendingUserId);
+          const pendingTour = shouldShowHomeWelcomeTour(
+            session.user.id,
+            pendingTourUserId,
+            pending,
+          );
           setNeedsPostSignupOnboarding(pending);
+          setNeedsHomeWelcomeTour(pendingTour);
           if (!pending && pendingUserId) {
             void clearPendingOnboardingUserId();
+          }
+          if (!pendingTour && pendingTourUserId && !pending) {
+            void clearPendingHomeTourUserId();
           }
           setUser((prev) => mergeSessionUser(prev, session.user));
           setToken(session.accessToken);
           setStatus('success');
         } else {
           setNeedsPostSignupOnboarding(false);
+          setNeedsHomeWelcomeTour(false);
           if (pendingUserId) {
             void clearPendingOnboardingUserId();
+          }
+          if (pendingTourUserId) {
+            void clearPendingHomeTourUserId();
           }
           setRecoveryLocked(false);
           setStatus('idle');
@@ -192,10 +214,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (markPendingOnboarding) {
         signingUpRef.current = true;
         setNeedsPostSignupOnboarding(true);
+        setNeedsHomeWelcomeTour(false);
+        void clearPendingHomeTourUserId();
       } else {
         signingUpRef.current = false;
         setNeedsPostSignupOnboarding(false);
+        setNeedsHomeWelcomeTour(false);
         void clearPendingOnboardingUserId();
+        void clearPendingHomeTourUserId();
       }
 
       try {
@@ -245,7 +271,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signOut = useCallback(async () => {
     signingUpRef.current = false;
     setNeedsPostSignupOnboarding(false);
+    setNeedsHomeWelcomeTour(false);
     void clearPendingOnboardingUserId();
+    void clearPendingHomeTourUserId();
     clearSubscriptionsLocalCache();
     queryClient.clear();
     await clearAuthSession();
@@ -284,7 +312,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const hadRecoveryLock = isPasswordRecovery || readPersistedRecoveryLock();
     signingUpRef.current = false;
     setNeedsPostSignupOnboarding(false);
+    setNeedsHomeWelcomeTour(false);
     void clearPendingOnboardingUserId();
+    void clearPendingHomeTourUserId();
     setRecoveryLocked(false);
     if (hadRecoveryLock) {
       clearSubscriptionsLocalCache();
@@ -302,7 +332,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await completePasswordRecoveryService(newPassword, handle);
       signingUpRef.current = false;
       setNeedsPostSignupOnboarding(false);
+      setNeedsHomeWelcomeTour(false);
       void clearPendingOnboardingUserId();
+      void clearPendingHomeTourUserId();
       clearSubscriptionsLocalCache();
       queryClient.clear();
       setRecoveryLocked(false);
@@ -316,9 +348,26 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const completePostSignupOnboarding = useCallback(async () => {
     signingUpRef.current = false;
+    const currentUserId = user?.id ?? null;
+    if (currentUserId) {
+      await writePendingHomeTourUserId(currentUserId);
+      setNeedsHomeWelcomeTour(true);
+    }
     setNeedsPostSignupOnboarding(false);
     await clearPendingOnboardingUserId();
+  }, [user?.id]);
+
+  const completeHomeWelcomeTour = useCallback(async () => {
+    setNeedsHomeWelcomeTour(false);
+    await clearPendingHomeTourUserId();
   }, []);
+
+  const startHomeWelcomeTour = useCallback(async () => {
+    const currentUserId = user?.id ?? null;
+    if (!currentUserId) return;
+    await writePendingHomeTourUserId(currentUserId);
+    setNeedsHomeWelcomeTour(true);
+  }, [user?.id]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -330,6 +379,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       authReady,
       isPasswordRecovery,
       needsPostSignupOnboarding,
+      needsHomeWelcomeTour,
       signIn,
       signUp,
       signOut,
@@ -339,6 +389,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       cancelPasswordRecovery,
       completePasswordRecovery,
       completePostSignupOnboarding,
+      completeHomeWelcomeTour,
+      startHomeWelcomeTour,
       clearAuthError,
     }),
     [
@@ -346,16 +398,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
       beginPasswordRecoveryLock,
       cancelPasswordRecovery,
       clearAuthError,
+      completeHomeWelcomeTour,
       completePasswordRecovery,
       completePostSignupOnboarding,
       errorMessage,
       isConnected,
       isPasswordRecovery,
+      needsHomeWelcomeTour,
       needsPostSignupOnboarding,
       sendPasswordReset,
       signIn,
       signOut,
       signUp,
+      startHomeWelcomeTour,
       status,
       token,
       updatePassword,

@@ -8,7 +8,7 @@ import { Theme } from '@/constants/theme';
 import { useThemedStyles } from '@/contexts/ThemeContext';
 
 type OnboardingStepHeaderProps = {
-  currentStep: 1 | 2 | 3;
+  currentStep: number;
   totalSteps?: number;
   eyebrow: string;
   title: string;
@@ -27,7 +27,7 @@ type OnboardingStepHeaderProps = {
  */
 export function OnboardingStepHeader({
   currentStep,
-  totalSteps = 3,
+  totalSteps = 2,
   eyebrow,
   title,
   subtitle,

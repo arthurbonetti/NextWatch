@@ -186,8 +186,8 @@ export default function OnboardingAvatarScreen() {
         <View style={styles.container}>
           <OnboardingStepHeader
             currentStep={1}
-            totalSteps={3}
-            eyebrow="PASSO 1 DE 3 · PERFIL"
+            totalSteps={2}
+            eyebrow="PASSO 1 DE 2 · PERFIL"
             title="Escolha seu ícone de perfil"
             subtitle={headerSubtitle}
             rightActionLabel="Pular"

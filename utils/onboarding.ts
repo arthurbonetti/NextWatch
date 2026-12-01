@@ -30,6 +30,21 @@ export function shouldRequirePostSignupOnboarding(
 }
 
 /**
+ * Determina se o usuário autenticado deve ver o tour guiado de boas-vindas na Home.
+ * Nunca exibe o tour enquanto o onboarding pós-cadastro ainda estiver pendente.
+ */
+export function shouldShowHomeWelcomeTour(
+  userId: string | null | undefined,
+  pendingTourUserId: string | null | undefined,
+  needsPostSignupOnboarding: boolean,
+): boolean {
+  if (needsPostSignupOnboarding) {
+    return false;
+  }
+  return shouldRequirePostSignupOnboarding(userId, pendingTourUserId);
+}
+
+/**
  * Extrai o primeiro nome para saudações curtas nas telas de boas-vindas.
  */
 export function extractFirstName(fullName: string | null | undefined): string {

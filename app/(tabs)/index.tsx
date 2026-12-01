@@ -1,8 +1,15 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/atoms/AppIcon';
@@ -14,22 +21,28 @@ import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { getArtworkUri, TitleArtwork } from '@/components/atoms/TitleArtwork';
 import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { DrawFlowModal } from '@/components/organisms/DrawModal/DrawFlowModal';
-import { TitleDetailsModal } from '@/components/organisms/TitleDetailsModal';
+import { HomeWelcomeTourOverlay } from '@/components/organisms/HomeWelcomeTourOverlay';
 import { PersonalRatingModal } from '@/components/organisms/PersonalRatingModal';
+import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEditorModal';
+import { TitleDetailsModal } from '@/components/organisms/TitleDetailsModal';
 import {
   formatAverageRating,
   getTitleServices,
 } from '@/constants/catalog';
 import { Theme, withAlpha } from '@/constants/theme';
+import { useAuth } from '@/contexts/AuthContext';
+import { useHomeTourTargets } from '@/contexts/HomeTourTargetsContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitleQuickDetails } from '@/hooks/useCatalog';
+import { type TourSectionLayout, useHomeWelcomeTour } from '@/hooks/useHomeWelcomeTour';
+import { usePersonalRating } from '@/hooks/usePersonalRating';
 import { useProfile } from '@/hooks/useProfile';
 import { useRouletteFlow } from '@/hooks/useRouletteFlow';
-import { useAuth } from '@/contexts/AuthContext';
-import { usePersonalRating } from '@/hooks/usePersonalRating';
+import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { useTitleRatingSummary } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { formatCount, formatCurrency } from '@/utils/format';
+import type { HomeTourTargetId } from '@/utils/welcomeTour';
 
 export default function HomeScreen() {
   const { profile } = useProfile();
@@ -58,11 +71,36 @@ export default function HomeScreen() {
     toggleSavedTitle,
   } = roulette;
 
-  const { user } = useAuth();
+  const { user, needsHomeWelcomeTour, completeHomeWelcomeTour } = useAuth();
+  const { saveSubscription } = useSubscriptions();
+  const { tabBarDockRef } = useHomeTourTargets();
   const [selectedTitle, setSelectedTitle] = useState<MediaTitle | null>(null);
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [detailsRatingTitle, setDetailsRatingTitle] = useState<MediaTitle | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const topbarActionsRef = useRef<View | null>(null);
+  const statsRef = useRef<View | null>(null);
+  const heroRef = useRef<View | null>(null);
+  const servicesRef = useRef<View | null>(null);
+  const todayRef = useRef<View | null>(null);
+  const sectionLayoutsRef = useRef<Partial<Record<HomeTourTargetId, TourSectionLayout>>>({});
+  const scrollOffsetYRef = useRef(0);
+  const scrollViewportHeightRef = useRef(0);
+
+  const targetRefs = useMemo<Record<HomeTourTargetId, typeof topbarActionsRef>>(
+    () => ({
+      'topbar-actions': topbarActionsRef,
+      stats: statsRef,
+      today: todayRef,
+      'tab-bar': tabBarDockRef,
+      services: servicesRef,
+      hero: heroRef,
+    }),
+    [tabBarDockRef],
+  );
 
   const activeWinnerId = roulette.spinSession?.winner.id ?? '';
   const winnerRatingSummary = useTitleRatingSummary(activeWinnerId);
@@ -78,16 +116,53 @@ export default function HomeScreen() {
     activeRatingTarget?.id ?? '',
   );
 
+  const welcomeTour = useHomeWelcomeTour({
+    isScreenFocused,
+    needsHomeWelcomeTour,
+    completeHomeWelcomeTour,
+    scrollViewRef,
+    targetRefs,
+    sectionLayoutsRef,
+    scrollOffsetYRef,
+    scrollViewportHeightRef,
+    activeSubscriptionsCount: activeSubscriptions.length,
+    availableTitlesCount: availableTitles.length,
+    featuredSampleId: featuredSample?.id ?? null,
+    drawModalVisible: roulette.drawModalVisible,
+    drawPhase: roulette.phase,
+    personalRatingOpen: Boolean(activeRatingTarget),
+    openDrawModal: roulette.openDrawModal,
+    saveSubscription,
+  });
+
   useFocusEffect(
     useCallback(() => {
+      setIsScreenFocused(true);
       void refreshProgressIds();
+      return () => {
+        setIsScreenFocused(false);
+      };
     }, [refreshProgressIds]),
   );
 
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const isScrolled = event.nativeEvent.contentOffset.y > 6;
+    const offsetY = event.nativeEvent.contentOffset.y;
+    scrollOffsetYRef.current = offsetY;
+    const isScrolled = offsetY > 6;
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
+
+  const handleScrollViewLayout = useCallback((event: LayoutChangeEvent) => {
+    scrollViewportHeightRef.current = event.nativeEvent.layout.height;
+  }, []);
+
+  const handleSectionLayout = useCallback(
+    (targetId: HomeTourTargetId) => (event: LayoutChangeEvent) => {
+      const { y, height } = event.nativeEvent.layout;
+      sectionLayoutsRef.current[targetId] = { y, height };
+    },
+    [],
+  );
 
   const openDetails = (title: MediaTitle) => {
     setSelectedTitle(title);
@@ -111,7 +186,7 @@ export default function HomeScreen() {
             <NextWatchLogo size={38} />
             <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
           </View>
-          <View style={styles.topbarActions}>
+          <View ref={topbarActionsRef} collapsable={false} style={styles.topbarActions}>
             <Pressable
               style={({ pressed }) => [styles.listsButton, pressed && styles.pressed]}
               onPress={() => router.push('/my-list')}
@@ -146,13 +221,18 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
+        onLayout={handleScrollViewLayout}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[styles.container, { paddingBottom: Math.max(124, 108 + insets.bottom) }]}
         showsVerticalScrollIndicator={false}>
 
-        <FadeInBlock delay={35}>
-          <View style={[styles.statsRow, isFetchingCatalog && availableTitles.length > 0 && styles.statsRowSyncing]}>
+        <FadeInBlock delay={35} onLayout={handleSectionLayout('stats')}>
+          <View
+            ref={statsRef}
+            collapsable={false}
+            style={[styles.statsRow, isFetchingCatalog && availableTitles.length > 0 && styles.statsRowSyncing]}>
             <Pressable
               style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
               onPress={() => router.push('/subscriptions')}
@@ -184,8 +264,8 @@ export default function HomeScreen() {
           )}
         </FadeInBlock>
 
-        <FadeInBlock delay={70}>
-          <View style={styles.hero}>
+        <FadeInBlock delay={70} onLayout={handleSectionLayout('hero')}>
+          <View ref={heroRef} collapsable={false} style={styles.hero}>
             <View style={styles.heroGlow} />
             <View style={styles.heroCopy}>
               <View style={styles.pill}>
@@ -245,21 +325,22 @@ export default function HomeScreen() {
           </View>
         </FadeInBlock>
 
-        <FadeInBlock delay={105}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Seus streamings</AppText>
-              <AppText tipo="legenda" style={styles.muted}>{activeSubscriptions.length} ativos no seu painel</AppText>
+        <FadeInBlock delay={105} onLayout={handleSectionLayout('services')}>
+          <View ref={servicesRef} collapsable={false} style={styles.servicesSectionWrap}>
+            <View style={styles.sectionHeader}>
+              <View>
+                <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Seus streamings</AppText>
+                <AppText tipo="legenda" style={styles.muted}>{activeSubscriptions.length} ativos no seu painel</AppText>
+              </View>
+              <Pressable
+                style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
+                onPress={() => router.push('/subscriptions')}
+                accessibilityRole="button">
+                <AppText tipo="legenda" peso="forte" style={styles.link}>Gerenciar</AppText>
+                <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
+              </Pressable>
             </View>
-            <Pressable
-              style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
-              onPress={() => router.push('/subscriptions')}
-              accessibilityRole="button">
-              <AppText tipo="legenda" peso="forte" style={styles.link}>Gerenciar</AppText>
-              <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
-            </Pressable>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.serviceList}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.serviceList}>
             {activeSubscriptions.map((subscription) => (
               <Pressable
                 style={({ pressed }) => [styles.serviceCard, pressed && styles.pressed]}
@@ -273,33 +354,35 @@ export default function HomeScreen() {
                 </View>
               </Pressable>
             ))}
-            {activeSubscriptions.length === 0 && (
-              <Pressable
-                style={({ pressed }) => [styles.emptyServiceCard, pressed && styles.pressed]}
-                onPress={() => router.push('/subscriptions')}
-                accessibilityRole="button">
-                <MaterialIcons name="add-circle-outline" size={20} color={colors.accentLink} />
-                <AppText tipo="legenda" peso="forte" style={styles.link}>Ativar primeiro streaming</AppText>
-              </Pressable>
-            )}
-          </ScrollView>
+              {activeSubscriptions.length === 0 && (
+                <Pressable
+                  style={({ pressed }) => [styles.emptyServiceCard, pressed && styles.pressed]}
+                  onPress={() => router.push('/subscriptions')}
+                  accessibilityRole="button">
+                  <MaterialIcons name="add-circle-outline" size={20} color={colors.accentLink} />
+                  <AppText tipo="legenda" peso="forte" style={styles.link}>Ativar primeiro streaming</AppText>
+                </Pressable>
+              )}
+            </ScrollView>
+          </View>
         </FadeInBlock>
 
-        <FadeInBlock delay={140}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Para assistir hoje</AppText>
-              <AppText tipo="legenda" style={styles.muted}>Curadoria disponível nas suas contas</AppText>
+        <FadeInBlock delay={140} onLayout={handleSectionLayout('today')}>
+          <View ref={todayRef} collapsable={false} style={styles.todaySectionWrap}>
+            <View style={styles.sectionHeader}>
+              <View>
+                <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Para assistir hoje</AppText>
+                <AppText tipo="legenda" style={styles.muted}>Curadoria disponível nas suas contas</AppText>
+              </View>
+              <Pressable
+                style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
+                onPress={() => router.push('/(tabs)/explore')}
+                accessibilityRole="button">
+                <AppText tipo="legenda" peso="forte" style={styles.link}>Explorar catálogo</AppText>
+                <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
+              </Pressable>
             </View>
-            <Pressable
-              style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
-              onPress={() => router.push('/(tabs)/explore')}
-              accessibilityRole="button">
-              <AppText tipo="legenda" peso="forte" style={styles.link}>Explorar catálogo</AppText>
-              <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
-            </Pressable>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.titleList}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.titleList}>
             {availableTitles.slice(0, 8).map((title, index) => {
               const hasArtwork = getArtworkUri(title.id, 'poster', {
                 posterPath: title.tmdbPosterPath,
@@ -374,6 +457,7 @@ export default function HomeScreen() {
               )
             )}
           </ScrollView>
+          </View>
         </FadeInBlock>
       </ScrollView>
 
@@ -456,6 +540,32 @@ export default function HomeScreen() {
           }
         }}
       />
+
+      <SubscriptionEditorModal
+        visible={welcomeTour.subscriptionModalOpen}
+        onClose={welcomeTour.closeAddStreaming}
+        onSave={welcomeTour.handleSaveStreaming}
+      />
+
+      <HomeWelcomeTourOverlay
+        visible={welcomeTour.overlayVisible}
+        stage={welcomeTour.stage}
+        activeStep={welcomeTour.activeStep}
+        targetRect={welcomeTour.targetRect}
+        overlayContainerRef={welcomeTour.overlayContainerRef}
+        userName={profile?.name ?? user?.name}
+        activeSubscriptionsCount={activeSubscriptions.length}
+        availableTitlesCount={availableTitles.length}
+        isCatalogLoading={isInitialCatalogLoading}
+        onStartTour={welcomeTour.startTour}
+        onNext={welcomeTour.goNext}
+        onPrev={welcomeTour.goPrev}
+        onSkipStep={welcomeTour.skipStep}
+        onSkipAll={welcomeTour.skipAll}
+        onFinishCompleted={welcomeTour.finishCompleted}
+        onOpenAddStreaming={welcomeTour.openAddStreaming}
+        onOpenFirstDraw={welcomeTour.openFirstDraw}
+      />
     </SafeAreaView>
   );
 }
@@ -516,13 +626,15 @@ const createStyles = (theme: Theme) => ({
   sectionTitle: { color: theme.colors.textPrimary, fontSize: 19, lineHeight: 24 },
   sectionLinkBtn: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, paddingVertical: 6, paddingLeft: 8 },
   link: { color: theme.colors.accentLink, fontSize: 14, lineHeight: 19 },
-  serviceList: { gap: 10, paddingBottom: 27 },
+  servicesSectionWrap: { marginBottom: 21 },
+  todaySectionWrap: { marginBottom: 22 },
+  serviceList: { gap: 10, paddingBottom: 6 },
   serviceCard: { width: 178, height: 70, padding: 11, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 },
   emptyServiceCard: { minWidth: 200, height: 70, paddingHorizontal: 16, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderStyle: 'dashed' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 9 },
   serviceCopy: { flex: 1 },
   serviceName: { color: theme.colors.textPrimary, fontSize: 14, lineHeight: 19, marginBottom: 1 },
   servicePrice: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
-  titleList: { gap: 13, paddingBottom: 28 },
+  titleList: { gap: 13, paddingBottom: 6 },
   emptyTitlesCard: { minHeight: 118, width: 260, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 9, padding: 14, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle },
   titleCard: { width: 136 },
   poster: { height: 176, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.borderSubtle, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 10, padding: 11, marginBottom: 9, overflow: 'hidden' as const },

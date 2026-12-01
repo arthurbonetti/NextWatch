@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -143,10 +144,11 @@ function ThemePreviewThumbnail({ mode }: { mode: ThemeMode }) {
 }
 
 export default function OnboardingThemeScreen() {
-  const { user } = useAuth();
+  const { user, completePostSignupOnboarding } = useAuth();
   const { profile } = useProfile();
   const { colors, isDark, themeMode, resolvedMode, setThemeMode } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const [isFinishing, setIsFinishing] = useState(false);
 
   const displayName = profile?.name ?? user?.name ?? 'Usuário';
   const activeModeBadge =
@@ -157,15 +159,23 @@ export default function OnboardingThemeScreen() {
         : 'Modo claro ativo';
 
   const handleSelectTheme = (mode: ThemeMode) => {
+    if (isFinishing) return;
     if (mode !== themeMode) {
       triggerSelectionHaptic();
       setThemeMode(mode);
     }
   };
 
-  const handleContinue = () => {
-    setThemeMode(themeMode);
-    router.push('/onboarding/streaming');
+  const handleContinue = async () => {
+    if (isFinishing) return;
+    setIsFinishing(true);
+    try {
+      setThemeMode(themeMode);
+      await completePostSignupOnboarding();
+      router.replace('/(tabs)');
+    } catch {
+      setIsFinishing(false);
+    }
   };
 
   return (
@@ -176,10 +186,10 @@ export default function OnboardingThemeScreen() {
         <View style={styles.container}>
           <OnboardingStepHeader
             currentStep={2}
-            totalSteps={3}
+            totalSteps={2}
             showBack
             backFallbackHref="/onboarding/avatar"
-            eyebrow="PASSO 2 DE 3 · APARÊNCIA"
+            eyebrow="PASSO 2 DE 2 · APARÊNCIA"
             title="Escolha o tema do app"
             subtitle="A aparência muda na hora. Você pode ajustar novamente quando quiser no seu perfil."
           />
@@ -274,8 +284,11 @@ export default function OnboardingThemeScreen() {
 
           <View style={styles.actionsBlock}>
             <AppButton
-              titulo="Continuar"
-              onPress={handleContinue}
+              titulo={isFinishing ? 'Entrando no NextWatch…' : 'Concluir e começar'}
+              onPress={() => {
+                void handleContinue();
+              }}
+              disabled={isFinishing}
               estilo={styles.finishButton}
             />
           </View>
