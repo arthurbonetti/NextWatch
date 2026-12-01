@@ -2,6 +2,20 @@
 -- e validações no servidor para public.user_subscriptions e public.user_my_list.
 
 -- 1. public.user_subscriptions: tipo uuid, FK para auth.users, NOT NULL e CHECK constraints
+-- Em bases novas, a tabela precisa existir antes do primeiro ALTER.
+create table if not exists public.user_subscriptions (
+  user_id uuid not null,
+  subscription_id text not null,
+  provider text not null,
+  monthly_price numeric not null default 0,
+  billing_day integer not null default 1,
+  active boolean not null default false,
+  renewal_alert boolean not null default true,
+  alert_days integer not null default 3,
+  updated_at timestamptz not null default timezone('utc'::text, now()),
+  primary key (user_id, subscription_id)
+);
+
 alter table public.user_subscriptions
   alter column user_id type uuid using user_id::uuid,
   alter column user_id set not null,
