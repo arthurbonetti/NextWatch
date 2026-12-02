@@ -5,6 +5,7 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 const supabaseStub = `data:text/javascript,${encodeURIComponent(`
   export const supabase = { auth: {} };
+  export const createRecoveryAuthClient = () => null;
   export const migrateLegacySupabaseSession = async () => null;
   export const purgeLegacyAuthTokens = async () => {};
 `)}`;

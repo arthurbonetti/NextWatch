@@ -1,10 +1,12 @@
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  getRecoveryHandle,
+  subscribeToRecovery,
   type RecoverySessionHandle,
   validateAndPrepareRecoverySession,
 } from '@/services/recoveryService';
@@ -32,38 +34,37 @@ function stripRecoveryParamsFromWebUrl(): void {
 }
 
 export type UsePasswordRecoveryResult = {
-  sessionReady: boolean;
+  recoveryHandle: RecoverySessionHandle | null;
   checkingLink: boolean;
   linkErrorMessage: string;
-  getRecoveryHandle: () => RecoverySessionHandle | null;
   clearRecoveryState: () => void;
 };
 
 export function usePasswordRecovery(): UsePasswordRecoveryResult {
-  const { isPasswordRecovery, beginPasswordRecoveryLock } = useAuth();
+  const { authReady, beginPasswordRecoveryLock } = useAuth();
   const params = useLocalSearchParams<{ code?: string; token_hash?: string; type?: string }>();
   const incomingUrl = Linking.useURL();
 
-  const [sessionReady, setSessionReady] = useState(isPasswordRecovery);
-  const [checkingLink, setCheckingLink] = useState(!isPasswordRecovery);
+  const handle = useSyncExternalStore(subscribeToRecovery, getRecoveryHandle, () => null);
+  const [checkingLink, setCheckingLink] = useState(true);
   const [linkErrorMessage, setLinkErrorMessage] = useState('');
-
-  const recoveryHandleRef = useRef<RecoverySessionHandle | null>(
-    isPasswordRecovery ? { kind: 'main-recovery' } : null,
-  );
-  const isMountedRef = useRef(true);
-  const inFlightKeyRef = useRef<string | null>(null);
-  const completedKeyRef = useRef<string | null>(null);
-  const validationSeqRef = useRef(0);
+  const lastKey = useRef<string | null>(null);
+  const validation = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
 
   useEffect(() => {
-    isMountedRef.current = true;
+    mounted.current = true;
     return () => {
-      isMountedRef.current = false;
+      mounted.current = false;
+      // O replay de efeitos do StrictMode deve reutilizar o mesmo código de uso único.
+      queueMicrotask(() => {
+        if (!mounted.current) validation.current?.abort();
+      });
     };
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
     const handoffParams = peekPendingRecoveryParams();
     const webHref =
       Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : null;
@@ -83,103 +84,51 @@ export function usePasswordRecovery(): UsePasswordRecoveryResult {
     };
 
     const hasPayload = hasRecoveryPayload(merged);
-    if (!hasPayload) {
-      if (inFlightKeyRef.current !== null) {
-        return;
-      }
-      if (recoveryHandleRef.current !== null) {
-        setSessionReady(true);
-        setCheckingLink(false);
-        return;
-      }
-      if (completedKeyRef.current !== null && completedKeyRef.current !== '__empty__') {
-        setCheckingLink(false);
-        return;
-      }
-    }
+    // A limpeza da URL não inicia outra tentativa depois de consumir o link.
+    if (!hasPayload && lastKey.current !== null) return;
+    const key = hasPayload ? JSON.stringify([merged.type, buildRecoveryPayloadKey(merged)]) : '';
+    if (lastKey.current === key) return;
+    lastKey.current = key;
 
-    const payloadKey = hasPayload
-      ? buildRecoveryPayloadKey(merged)
-      : isPasswordRecovery
-        ? '__main_recovery__'
-        : '__empty__';
-
-    if (inFlightKeyRef.current === payloadKey) {
-      return;
-    }
-    if (completedKeyRef.current === payloadKey) {
-      setCheckingLink(false);
-      return;
-    }
-
-    if (handoffParams) {
-      clearPendingRecoveryParams();
-    }
+    validation.current?.abort();
+    const controller = new AbortController();
+    validation.current = controller;
+    if (handoffParams) clearPendingRecoveryParams();
     if (hasPayload) {
+      beginPasswordRecoveryLock();
       stripRecoveryParamsFromWebUrl();
     }
 
-    inFlightKeyRef.current = payloadKey;
-    const seq = ++validationSeqRef.current;
-
     setCheckingLink(true);
     setLinkErrorMessage('');
-
-    void validateAndPrepareRecoverySession(merged, {
-      allowExistingRecoverySession: isPasswordRecovery,
-      onRequireMainRecoveryLock: beginPasswordRecoveryLock,
-    })
+    void validateAndPrepareRecoverySession(merged, controller)
       .then((result) => {
-        if (!isMountedRef.current || validationSeqRef.current !== seq) return;
-        inFlightKeyRef.current = null;
-        completedKeyRef.current = payloadKey;
-        if (result.ok) {
-          recoveryHandleRef.current = result.handle;
-          setSessionReady(true);
-          setLinkErrorMessage('');
-        } else {
-          recoveryHandleRef.current = null;
-          setSessionReady(false);
+        if (mounted.current && validation.current === controller && !result.ok) {
           setLinkErrorMessage(result.errorMessage);
         }
       })
       .catch(() => {
-        if (!isMountedRef.current || validationSeqRef.current !== seq) return;
-        inFlightKeyRef.current = null;
-        completedKeyRef.current = payloadKey;
-        recoveryHandleRef.current = null;
-        setSessionReady(false);
-        setLinkErrorMessage(DEFAULT_EXPIRED_LINK_MESSAGE);
+        if (mounted.current && validation.current === controller) {
+          setLinkErrorMessage(DEFAULT_EXPIRED_LINK_MESSAGE);
+        }
       })
       .finally(() => {
-        if (!isMountedRef.current || validationSeqRef.current !== seq) return;
-        setCheckingLink(false);
+        if (mounted.current && validation.current === controller) setCheckingLink(false);
       });
-  }, [
-    beginPasswordRecoveryLock,
-    incomingUrl,
-    isPasswordRecovery,
-    params.code,
-    params.token_hash,
-    params.type,
-  ]);
-
-  const getRecoveryHandle = useCallback(() => recoveryHandleRef.current, []);
+  }, [authReady, beginPasswordRecoveryLock, incomingUrl, params.code, params.token_hash, params.type]);
 
   const clearRecoveryState = useCallback(() => {
-    recoveryHandleRef.current = null;
-    inFlightKeyRef.current = null;
-    completedKeyRef.current = null;
-    validationSeqRef.current += 1;
+    validation.current?.abort();
+    validation.current = null;
+    setCheckingLink(false);
     clearPendingRecoveryParams();
     stripRecoveryParamsFromWebUrl();
   }, []);
 
   return {
-    sessionReady,
+    recoveryHandle: handle,
     checkingLink,
     linkErrorMessage,
-    getRecoveryHandle,
     clearRecoveryState,
   };
 }

@@ -7,6 +7,7 @@ import type {
 
 import { getPasswordResetRedirectUrl } from '@/services/recoveryService';
 import {
+  createRecoveryAuthClient,
   migrateLegacySupabaseSession,
   purgeLegacyAuthTokens,
   supabase,
@@ -287,20 +288,16 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (!isValidEmail(normalizedEmail)) {
     throw new Error('Informe um e-mail válido.');
   }
-  if (!supabase) {
-    throw new Error('Serviço de autenticação não configurado corretamente.');
-  }
-
   checkAuthRateLimit();
-
-  const redirectTo = getPasswordResetRedirectUrl();
-  const { error } = await supabase.auth.resetPasswordForEmail(
-    normalizedEmail,
-    redirectTo ? { redirectTo } : undefined,
-  );
-
-  if (error) {
-    throw new Error(formatSupabaseError(error.message));
+  const auth = createRecoveryAuthClient();
+  if (!auth) throw new Error('Serviço de autenticação não configurado corretamente.');
+  try {
+    const { error } = await auth.resetPasswordForEmail(normalizedEmail, {
+      redirectTo: getPasswordResetRedirectUrl(),
+    });
+    if (error) throw new Error(formatSupabaseError(error.message));
+  } finally {
+    await auth.dispose();
   }
 }
 

@@ -19,10 +19,9 @@ export default function ResetPasswordScreen() {
   const styles = useThemedStyles(createStyles);
   const { cancelPasswordRecovery, completePasswordRecovery } = useAuth();
   const {
-    sessionReady,
+    recoveryHandle,
     checkingLink,
     linkErrorMessage,
-    getRecoveryHandle,
     clearRecoveryState,
   } = usePasswordRecovery();
 
@@ -31,7 +30,6 @@ export default function ResetPasswordScreen() {
   const [newPasswordError, setNewPasswordError] = useState('');
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [submitError, setSubmitError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const newPasswordInputRef = useRef<TextInput>(null);
   const confirmPasswordInputRef = useRef<TextInput>(null);
@@ -43,9 +41,8 @@ export default function ResetPasswordScreen() {
   }, [cancelPasswordRecovery, clearRecoveryState]);
 
   const handleReset = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || !recoveryHandle) return;
     setSubmitError('');
-    setSuccessMessage('');
 
     const validNew = isStrongPassword(newPassword);
     const passwordsMatch = newPassword === confirmPassword;
@@ -65,12 +62,9 @@ export default function ResetPasswordScreen() {
 
     setIsSubmitting(true);
     try {
-      await completePasswordRecovery(newPassword, getRecoveryHandle());
+      await completePasswordRecovery(newPassword, recoveryHandle);
       clearRecoveryState();
-      setSuccessMessage('Senha redefinida com sucesso! Redirecionando para o login…');
-      setTimeout(() => {
-        router.replace({ pathname: '/(auth)/login', params: { passwordReset: '1' } });
-      }, 900);
+      router.replace({ pathname: '/(auth)/login', params: { passwordReset: '1' } });
     } catch (error) {
       setSubmitError(
         error instanceof Error
@@ -110,11 +104,11 @@ export default function ResetPasswordScreen() {
                     Validando link de recuperação…
                   </AppText>
                 </View>
-              ) : !sessionReady ? (
+              ) : !recoveryHandle ? (
                 <View style={styles.expiredBox}>
                   <MaterialIcons name="link-off" size={22} color={colors.accentLink} />
                   <AppText tipo="legenda" style={styles.expiredText}>
-                    {linkErrorMessage ||
+                    {submitError || linkErrorMessage ||
                       'Este link de recuperação expirou ou já foi utilizado. Solicite um novo envio na tela de login.'}
                   </AppText>
                   <AppButton
@@ -180,23 +174,6 @@ export default function ResetPasswordScreen() {
                       />
                       <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.errorText]}>
                         {submitError}
-                      </AppText>
-                    </View>
-                  ) : null}
-
-                  {successMessage ? (
-                    <View
-                      style={[styles.feedbackBanner, styles.successBanner]}
-                      accessibilityLiveRegion="polite">
-                      <MaterialIcons
-                        name="check-circle-outline"
-                        size={18}
-                        color={colors.successText}
-                        accessible={false}
-                        importantForAccessibility="no"
-                      />
-                      <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
-                        {successMessage}
                       </AppText>
                     </View>
                   ) : null}
@@ -301,7 +278,6 @@ const createStyles = (theme: Theme) => ({
   },
   feedbackText: { flex: 1, fontSize: 13, lineHeight: 18 },
   errorText: { color: theme.colors.dangerText },
-  successText: { color: theme.colors.successText },
   footerPrompt: { alignItems: 'center' as const, marginTop: 16 },
   link: { color: theme.colors.accentLink, fontSize: 14 },
 });

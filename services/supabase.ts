@@ -1,4 +1,4 @@
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { AuthClient, createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
 import { SecureStore, SupabaseSecureStorage } from '@/services/secureStore';
@@ -83,18 +83,39 @@ export async function withSupabaseClient<T>(
   }
 }
 
-/**
- * Cria um cliente Supabase efêmero e isolado para o fluxo de redefinição de senha,
- * sem persistir sessão no armazenamento local nem disparar login no cliente principal.
- */
-export function createEphemeralRecoveryClient(): SupabaseClient | null {
+const RECOVERY_VERIFIER_KEY = 'nextwatch-password-recovery-code-verifier';
+
+export function createRecoveryAuthClient(signal?: AbortSignal) {
   if (!resolvedUrl || !SUPABASE_ANON_KEY) return null;
-  return createClient(resolvedUrl, SUPABASE_ANON_KEY, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      storageKey: 'nextwatch-recovery-ephemeral',
+  const memory = new Map<string, string>();
+  // O verificador PKCE precisa sobreviver à abertura do e-mail em outra aba ou ao reinício nativo.
+  // A sessão retornada pelo Supabase pertence apenas a esta instância.
+  const verifierStorage = () => Platform.OS === 'web' ? window.localStorage : SupabaseSecureStorage;
+  return new AuthClient({
+    url: `${resolvedUrl}/auth/v1`,
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    // Uma chave vazia desativa a transmissão da sessão por BroadcastChannel no SDK.
+    storageKey: '',
+    flowType: 'pkce',
+    persistSession: true,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+    skipAutoInitialize: true,
+    fetch: signal ? (input, init) => fetch(input, { ...init, signal }) : undefined,
+    storage: {
+      getItem(key) {
+        if (key === '-code-verifier') return verifierStorage().getItem(RECOVERY_VERIFIER_KEY);
+        return memory.get(key) ?? null;
+      },
+      setItem(key, value) {
+        if (key === '-code-verifier') return verifierStorage().setItem(RECOVERY_VERIFIER_KEY, value);
+        memory.set(key, value);
+      },
+      removeItem(key) {
+        if (signal?.aborted) return;
+        if (key === '-code-verifier') return verifierStorage().removeItem(RECOVERY_VERIFIER_KEY);
+        memory.delete(key);
+      },
     },
   });
 }

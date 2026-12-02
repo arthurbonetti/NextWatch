@@ -47,7 +47,7 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
     2. Usar PKCE, preservar o verificador no cliente iniciador e trocar o código uma única vez. Definir o fluxo de uso em outro dispositivo, por exemplo um código de recuperação digitável. Expirar a compatibilidade com links antigos dentro da validade já emitida.
     3. Validar abertura a frio e com o app aberto nos dois sistemas, expiração, segundo uso e retorno em navegador sem o app instalado.
 
-3. [ ] **AUD-003 · Exigir prova de recuperação antes de trocar a senha**
+3. [x] **AUD-003 · Exigir prova de recuperação antes de trocar a senha**
 
     **Segurança · Alta**  
     **Local** — `hooks/usePasswordRecovery.ts:47,86` (usePasswordRecovery) · `services/recoveryService.ts:168,197` (validateAndPrepareRecoverySession, completePasswordRecovery) · `contexts/AuthContext.tsx:37,307` (readPersistedRecoveryLock, beginPasswordRecoveryLock)
