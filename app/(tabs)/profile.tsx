@@ -356,29 +356,34 @@ export default function ProfileTabScreen() {
           <View style={styles.catalogNotice}>
             <View style={styles.catalogNoticeCopy}>
               <AppText tipo="legenda" peso="forte" style={styles.catalogNoticeTitle}>
-                {catalogStatus === 'loading'
-                  ? 'Carregando catálogo completo…'
+                {isRefreshingCatalog || catalogStatus === 'loading'
+                  ? 'Atualizando catálogo…'
                   : catalogStatus === 'ready'
-                    ? 'Catálogo conectado ao TMDB'
+                    ? 'Catálogo sincronizado no banco'
                     : catalogStatus === 'needs-api-key'
                       ? 'Catálogo de demonstração'
                       : 'Falha ao atualizar catálogo'}
               </AppText>
               <AppText tipo="legenda" style={styles.catalogNoticeText}>
-                {catalogStatus === 'loading'
-                  ? 'Buscando filmes, séries e animes nos seus serviços ativos.'
+                {isRefreshingCatalog || catalogStatus === 'loading'
+                  ? 'Sincronizando títulos dos seus streamings ativos.'
                   : catalogStatus === 'ready'
                     ? `${formatCount(catalogCount)} títulos sincronizados · disponibilidade no Brasil`
                     : catalogStatus === 'needs-api-key'
-                      ? 'Configure o segredo TMDB_API_TOKEN na Edge Function tmdb-proxy do Supabase para carregar títulos automaticamente.'
+                      ? 'Configure o Supabase para sincronizar todo o catálogo do TMDB automaticamente.'
                       : catalogErrorMessage ?? 'Confira a conexão e tente novamente.'}
               </AppText>
             </View>
             <Pressable
-              style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.refreshButton,
+                isRefreshingCatalog && styles.refreshButtonDisabled,
+                pressed && styles.pressed,
+              ]}
               onPress={() => { void handleRefreshCatalog(); }}
               disabled={isRefreshingCatalog}
               accessibilityRole="button"
+              accessibilityState={{ disabled: isRefreshingCatalog, busy: isRefreshingCatalog }}
               accessibilityLabel="Atualizar catálogo">
               <SpinningIcon
                 name="refresh"
@@ -537,6 +542,9 @@ const createStyles = (theme: Theme) => ({
     backgroundColor: theme.colors.bgSurface,
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
+  },
+  refreshButtonDisabled: {
+    opacity: 0.6,
   },
   accountDangerSection: { marginTop: 22 },
   sectionDivider: { height: 1, backgroundColor: theme.colors.borderSubtle, marginBottom: 18 },

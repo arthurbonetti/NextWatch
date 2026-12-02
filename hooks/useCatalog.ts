@@ -1,19 +1,28 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import {
+  getAllGenres,
+  getDrawGenres,
+  getTitleServices,
+} from '@/constants/catalog';
+import { CATALOG } from '@/constants/fallbackCatalog';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { queryKeys } from '@/services/queryKeys';
 import {
-  type CatalogFetchResult,
+  type CatalogSummary,
+  fetchCatalogSummary,
+  fetchCatalogTitleById,
+  fetchCatalogTitlesByIds,
+} from '@/services/repositories/catalogRepo';
+import {
   type CatalogSearchResult,
-  fetchAllCatalogForProviders,
   findCachedRelatedTitle,
   getCachedTitleDuration,
   getCachedTitleTotalEpisodes,
   getCachedTitleTrailerUrl,
   getCachedTvSeasonEpisodes,
-  getDevCatalogMetrics,
   hasCatalogBackend,
   loadRichTitleDetails,
   loadTitleById,
@@ -23,21 +32,18 @@ import {
   searchCatalogTitles,
 } from '@/services/tmdb';
 import type { EpisodeSummary, MediaTitle, RichTitleDetails, SeasonSummary } from '@/types/media';
-import { nowMs } from '@/utils/time';
+import { isEligibleForDraw } from '@/utils/roulette';
 
 export type CatalogStatus = 'loading' | 'ready' | 'needs-api-key' | 'error';
 
 const EMPTY_TITLES: MediaTitle[] = [];
+const EMPTY_STRINGS: string[] = [];
 const EMPTY_EPISODES: EpisodeSummary[] = [];
-
-const isDevRuntime = typeof __DEV__ !== 'undefined' && __DEV__;
-
-let devFirstHookMountAt: number | null = null;
-let devFirstUiBatchLogged = false;
 
 export function useCatalog() {
   const { token } = useAuth();
   const hasAuthSession = Boolean(token);
+  const backendConfigured = hasCatalogBackend();
   const {
     subscriptions, storageReady, errorMessage: subscriptionsError, refreshSubscriptions,
   } = useSubscriptions();
@@ -57,75 +63,80 @@ export function useCatalog() {
     [subscriptions],
   );
   const activeProviders = useMemo(
-    () => (providerKey ? providerKey.split('|') : []),
+    () => (providerKey ? providerKey.split('|') : EMPTY_STRINGS),
     [providerKey],
   );
-  const catalogKey = useMemo(() => queryKeys.catalog(providerKey), [providerKey]);
-
-  useEffect(() => {
-    if (!isDevRuntime || !hasAuthSession || devFirstHookMountAt !== null) return;
-    devFirstHookMountAt = nowMs();
-  }, [hasAuthSession]);
+  const summaryKey = useMemo(() => queryKeys.catalogSummary(providerKey), [providerKey]);
 
   useEffect(() => {
     if (!storageReady) return;
     void queryClient.cancelQueries({
-      queryKey: ['catalog'],
+      queryKey: ['catalogSummary'],
       predicate: (query) => query.queryKey[1] !== providerKey,
     });
   }, [providerKey, queryClient, storageReady]);
 
-  const { data, isLoading, isFetching, isError, refetch } = useQuery<CatalogFetchResult>({
-    queryKey: catalogKey,
+  const { data, isLoading, isFetching, isError } = useQuery<CatalogSummary>({
+    queryKey: summaryKey,
     networkMode: 'always',
-    enabled: Boolean(hasAuthSession && storageReady && activeProviders.length > 0),
-    staleTime: 1000 * 60 * 30,
+    enabled: Boolean(hasAuthSession && backendConfigured && storageReady && activeProviders.length > 0),
+    staleTime: 1000 * 60 * 15,
     gcTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    retry: 0,
-    queryFn: ({ signal }) => {
-      const previous = queryClient.getQueryData<CatalogFetchResult>(catalogKey);
-      return fetchAllCatalogForProviders(
-        activeProviders,
-        (batchTitles) => {
-          if (!signal.aborted && previous?.coverage !== 'complete' && batchTitles.length > 0) {
-            queryClient.setQueryData<CatalogFetchResult>(
-              catalogKey,
-              { ...previous, titles: batchTitles, source: 'tmdb', coverage: 'partial' },
-              { updatedAt: 0 },
-            );
-          }
-        },
-        signal,
-        previous,
-      );
-    },
+    retry: 1,
+    queryFn: ({ signal }) => fetchCatalogSummary(activeProviders, signal),
   });
 
-  const titles = useMemo(
-    () =>
-      hasAuthSession && activeProviders.length > 0
-        ? (data?.titles ?? EMPTY_TITLES)
-        : EMPTY_TITLES,
-    [activeProviders.length, data?.titles, hasAuthSession],
-  );
-
-  useEffect(() => {
-    if (!isDevRuntime || !hasAuthSession || devFirstUiBatchLogged || titles.length === 0) return;
-    devFirstUiBatchLogged = true;
-    const now = nowMs();
-    const metrics = getDevCatalogMetrics();
-    const sinceMount = devFirstHookMountAt !== null ? Math.round(now - devFirstHookMountAt) : 0;
-    const sinceFetch =
-      metrics.lastFetchStartedAt !== null ? Math.round(now - metrics.lastFetchStartedAt) : 0;
-    console.info(
-      `[CatalogPerf] UI first batch visible in ${sinceMount}ms (sinceFetchStart=${sinceFetch}ms, titles=${titles.length}, providerKey="${providerKey}", bootFetchCount=${metrics.fetchCount})`,
+  const fallbackMeta = useMemo(() => {
+    if (backendConfigured || !hasAuthSession || activeProviders.length === 0) return null;
+    const activeSet = new Set(activeProviders);
+    const matching = CATALOG.filter((item) =>
+      getTitleServices(item).some((service) => activeSet.has(service)),
     );
-  }, [hasAuthSession, providerKey, titles.length]);
+    const eligible = matching.filter(isEligibleForDraw);
+    return {
+      titles: matching,
+      totalCount: matching.length,
+      eligibleCount: eligible.length,
+      availableServices: Array.from(
+        new Set(matching.flatMap((item) => getTitleServices(item)).filter((s) => activeSet.has(s))),
+      ),
+      availableGenres: getAllGenres(matching),
+      drawGenres: getDrawGenres(eligible),
+    };
+  }, [activeProviders, backendConfigured, hasAuthSession]);
+
+  const titles = useMemo(() => {
+    if (!hasAuthSession || activeProviders.length === 0) return EMPTY_TITLES;
+    if (!backendConfigured) return fallbackMeta?.titles ?? EMPTY_TITLES;
+    return data?.featuredTitles ?? EMPTY_TITLES;
+  }, [activeProviders.length, backendConfigured, data?.featuredTitles, fallbackMeta?.titles, hasAuthSession]);
+
+  const totalCount = hasAuthSession && activeProviders.length > 0
+    ? (backendConfigured ? (data?.totalCount ?? 0) : (fallbackMeta?.totalCount ?? 0))
+    : 0;
+
+  const eligibleCount = hasAuthSession && activeProviders.length > 0
+    ? (backendConfigured ? (data?.eligibleCount ?? 0) : (fallbackMeta?.eligibleCount ?? 0))
+    : 0;
+
+  const availableServices = hasAuthSession && activeProviders.length > 0
+    ? (backendConfigured ? (data?.availableServices ?? EMPTY_STRINGS) : (fallbackMeta?.availableServices ?? EMPTY_STRINGS))
+    : EMPTY_STRINGS;
+
+  const availableGenres = hasAuthSession && activeProviders.length > 0
+    ? (backendConfigured ? (data?.availableGenres ?? EMPTY_STRINGS) : (fallbackMeta?.availableGenres ?? EMPTY_STRINGS))
+    : EMPTY_STRINGS;
+
+  const drawGenres = hasAuthSession && activeProviders.length > 0
+    ? (backendConfigured ? (data?.drawGenres ?? EMPTY_STRINGS) : (fallbackMeta?.drawGenres ?? EMPTY_STRINGS))
+    : EMPTY_STRINGS;
+
+  const lastSyncedAt = backendConfigured ? (data?.lastSyncedAt ?? null) : null;
 
   const status: CatalogStatus = useMemo(() => {
-    if (!hasAuthSession || !hasCatalogBackend()) {
+    if (!hasAuthSession || !backendConfigured) {
       return 'needs-api-key';
     }
     if (!storageReady) {
@@ -134,21 +145,20 @@ export function useCatalog() {
     if (activeProviders.length === 0) {
       return subscriptionsError ? 'error' : 'ready';
     }
-    if (!isFetching && (data?.errorMessage || isError)) {
+    if (!isFetching && isError) {
       return 'error';
     }
-    if (data?.reason === 'not-configured') return 'needs-api-key';
-    if (titles.length > 0) {
+    if (data) {
       return 'ready';
     }
     if (isLoading || isFetching) {
       return 'loading';
     }
-    return data ? 'ready' : 'loading';
-  }, [activeProviders.length, data, hasAuthSession, isError, isFetching, isLoading, storageReady, subscriptionsError, titles.length]);
+    return 'loading';
+  }, [activeProviders.length, backendConfigured, data, hasAuthSession, isError, isFetching, isLoading, storageReady, subscriptionsError]);
 
   const errorMessage = hasAuthSession
-    ? (subscriptionsError ?? (isFetching ? null : data?.errorMessage) ??
+    ? (subscriptionsError ??
       (isError && !isFetching ? 'Não foi possível atualizar o catálogo.' : null))
     : null;
 
@@ -170,14 +180,28 @@ export function useCatalog() {
 
   const refreshCatalog = useCallback(async () => {
     if (!hasAuthSession || !storageReady) return;
-    if (subscriptionsError) await refreshSubscriptions();
-    if (activeProviders.length > 0) await refetch();
-  }, [activeProviders.length, hasAuthSession, refetch, refreshSubscriptions, storageReady, subscriptionsError]);
+    await refreshSubscriptions();
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['catalogSummary'] }),
+      queryClient.invalidateQueries({ queryKey: ['catalogPage'] }),
+      queryClient.invalidateQueries({ queryKey: ['rouletteCount'] }),
+    ]);
+  }, [hasAuthSession, queryClient, refreshSubscriptions, storageReady]);
 
   return {
     titles,
+    totalCount,
+    eligibleCount,
+    availableServices,
+    availableGenres,
+    drawGenres,
+    lastSyncedAt,
+    activeProviders,
+    providerKey,
     status,
-    isFetchingCatalog: Boolean(hasAuthSession && activeProviders.length > 0 && isFetching),
+    isFetchingCatalog: Boolean(
+      hasAuthSession && backendConfigured && activeProviders.length > 0 && isFetching,
+    ),
     errorMessage,
     refreshCatalog,
     findTitle,
@@ -270,7 +294,11 @@ export function useTitleById(titleId: string, enabled = true) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 0,
-    queryFn: ({ signal }) => loadTitleById(titleId, signal),
+    queryFn: async ({ signal }) => {
+      const fromDb = await fetchCatalogTitleById(titleId, signal);
+      if (fromDb) return fromDb;
+      return loadTitleById(titleId, signal);
+    },
   });
 }
 
@@ -471,10 +499,37 @@ export function useTitlesByIds(
     return missing;
   }, [ids, queryClient, resolveKnown]);
 
+  const sortedMissingKey = useMemo(() => [...missingIds].sort().join('|'), [missingIds]);
+
+  const dbBatchQuery = useQuery<Record<string, MediaTitle>>({
+    queryKey: ['catalogTitlesBatch', sortedMissingKey] as const,
+    networkMode: 'always',
+    enabled: Boolean(enabled && hasCatalogBackend() && missingIds.length > 0),
+    staleTime: 1000 * 60 * 30,
+    gcTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: 0,
+    queryFn: async ({ signal }) => {
+      const resolved = await fetchCatalogTitlesByIds(missingIds, signal);
+      for (const [id, title] of Object.entries(resolved)) {
+        queryClient.setQueryData<MediaTitle>(queryKeys.titleById(id), title);
+      }
+      return resolved;
+    },
+  });
+
+  const dbResolved = dbBatchQuery.data;
+  const remainingIds = useMemo(() => {
+    if (!enabled || missingIds.length === 0) return EMPTY_STRINGS;
+    if (hasCatalogBackend() && !dbBatchQuery.isFetched) return EMPTY_STRINGS;
+    return missingIds.filter((id) => !dbResolved?.[id]);
+  }, [dbBatchQuery.isFetched, dbResolved, enabled, missingIds]);
+
   const queries = useQueries({
-    queries: missingIds.map((id) => ({
+    queries: remainingIds.map((id) => ({
       queryKey: queryKeys.titleById(id),
-      enabled,
+      enabled: true,
       staleTime: 1000 * 60 * 30,
       gcTime: 1000 * 60 * 60,
       refetchOnWindowFocus: false,
@@ -484,15 +539,15 @@ export function useTitlesByIds(
   });
 
   const fetchedById = useMemo(() => {
-    const map: Record<string, MediaTitle> = {};
-    missingIds.forEach((id, idx) => {
+    const map: Record<string, MediaTitle> = { ...(dbResolved ?? {}) };
+    remainingIds.forEach((id, idx) => {
       const resolved = queries[idx]?.data;
       if (resolved) {
         map[id] = resolved;
       }
     });
     return map;
-  }, [missingIds, queries]);
+  }, [dbResolved, queries, remainingIds]);
 
   const resolveTitle = useCallback(
     (id: string): MediaTitle | undefined =>

@@ -7,7 +7,6 @@ import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { DrawFiltersPhase } from '@/components/organisms/DrawModal/DrawFiltersPhase';
 import { DrawResultPhase } from '@/components/organisms/DrawModal/DrawResultPhase';
 import { DrawRoulettePhase } from '@/components/organisms/DrawModal/DrawRoulettePhase';
-import type { MediaTitle } from '@/types/media';
 import type { Subscription } from '@/types/subscription';
 import { DrawFiltersState, DrawKindFilter } from '@/hooks/usePersistedDrawFilters';
 import type { DrawPhase, SpinSession } from '@/hooks/useRouletteFlow';
@@ -23,7 +22,7 @@ type DrawFlowModalProps = {
   activeSubscriptions: Subscription[];
   availableGenres: string[];
   hasAnyAvailableTitle: boolean;
-  eligibleTitles: MediaTitle[];
+  eligibleCount: number;
   watchedCount: number;
   filters: DrawFiltersState;
   enabledServices: string[];
@@ -65,7 +64,7 @@ export function DrawFlowModal({
   activeSubscriptions,
   availableGenres,
   hasAnyAvailableTitle,
-  eligibleTitles,
+  eligibleCount,
   watchedCount,
   filters,
   enabledServices,
@@ -172,7 +171,7 @@ export function DrawFlowModal({
             activeSubscriptions={activeSubscriptions}
             availableGenres={availableGenres}
             hasAnyAvailableTitle={hasAnyAvailableTitle}
-            eligibleCount={eligibleTitles.length}
+            eligibleCount={eligibleCount}
             watchedCount={watchedCount}
             filters={filters}
             enabledServices={enabledServices}
@@ -218,7 +217,7 @@ export function DrawFlowModal({
             canRate={isWinnerWatched}
             activeSubscriptions={activeSubscriptions}
             enabledServices={enabledServices}
-            canDrawAnother={eligibleTitles.length > 1}
+            canDrawAnother={eligibleCount > 1}
             onClose={handleClose}
             onWatch={onWatchWinner}
             onToggleSave={onToggleWinnerSaved}

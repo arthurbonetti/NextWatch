@@ -1,14 +1,18 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ViewToken } from 'react-native';
 
 import type { MaterialIconName } from '@/components/atoms/AppIcon';
 import {
-  getAllGenres,
   getTitleAverageRating,
   getTitleServices,
 } from '@/constants/catalog';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCatalog, useCatalogSearch, useTitleDurationPrefetch } from '@/hooks/useCatalog';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
+import { queryKeys } from '@/services/queryKeys';
+import { type CatalogPageResult, fetchCatalogPage } from '@/services/repositories/catalogRepo';
+import { hasCatalogBackend } from '@/services/tmdb';
 import type { MediaKind, MediaTitle } from '@/types/media';
 import {
   getSearchRelevanceScoreForPreparedQuery,
@@ -23,6 +27,9 @@ import {
 
 export type RatingFilter = 'Qualquer nota' | '6+' | '7+' | '8+';
 export type SortOption = ExploreSortOption;
+
+const PAGE_SIZE = 30;
+const SEARCH_DEBOUNCE_MS = 350;
 
 export const EXPLORE_SORT_OPTIONS: { value: SortOption; label: string; icon: MaterialIconName }[] = [
   { value: 'default', label: 'Mais populares', icon: 'trending-up' },
@@ -39,15 +46,29 @@ export type ActiveFilterChip = {
 };
 
 /**
- * Gerencia busca, filtros, ordenação, pull-to-refresh e prefetch de duração
+ * Gerencia busca, filtros, ordenação, paginação infinita no banco e prefetch de duração
  * do catálogo na tela Explorar (`app/(tabs)/explore.tsx`).
  */
 export function useExploreCatalog() {
-  const { titles, status: catalogStatus, isFetchingCatalog, errorMessage: catalogError, refreshCatalog } = useCatalog();
+  const { token } = useAuth();
+  const hasAuthSession = Boolean(token);
+  const backendConfigured = hasCatalogBackend();
+  const {
+    titles: summaryTitles,
+    totalCount: summaryTotalCount,
+    availableServices,
+    availableGenres,
+    activeProviders,
+    status: catalogStatus,
+    isFetchingCatalog,
+    errorMessage: catalogError,
+    refreshCatalog,
+  } = useCatalog();
   const { subscriptions, storageReady } = useSubscriptions();
   const { prefetchDurations, getDuration } = useTitleDurationPrefetch();
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [kindFilter, setKindFilter] = useState<'Todos' | MediaKind>('Todos');
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
@@ -56,6 +77,18 @@ export function useExploreCatalog() {
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const [visibleRange, setVisibleRange] = useState<VisibleIndexRange | null>(null);
 
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setDebouncedSearch('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const {
     results: remoteResults,
     isSearching: searchLoading,
@@ -63,6 +96,77 @@ export function useExploreCatalog() {
     errorMessage: searchError,
     retrySearch,
   } = useCatalogSearch(search);
+
+  const activeServices = useMemo(
+    () => new Set(subscriptions.filter((item) => item.active).map((item) => item.provider)),
+    [subscriptions],
+  );
+
+  const serviceNames = useMemo(() => {
+    const availableSet = new Set(availableServices);
+    const activeOrdered = subscriptions
+      .filter((item) => item.active && (availableSet.size === 0 || availableSet.has(item.provider)))
+      .map((item) => item.provider);
+    return Array.from(new Set(activeOrdered));
+  }, [availableServices, subscriptions]);
+
+  const effectiveSelectedServices = useMemo(
+    () => selectedServices.filter((service) => serviceNames.includes(service)),
+    [selectedServices, serviceNames],
+  );
+
+  const effectiveSelectedGenres = useMemo(
+    () => selectedGenres.filter((genre) => availableGenres.includes(genre)),
+    [availableGenres, selectedGenres],
+  );
+
+  const targetProviders = useMemo(
+    () => (effectiveSelectedServices.length > 0 ? effectiveSelectedServices : activeProviders),
+    [activeProviders, effectiveSelectedServices],
+  );
+  const targetProvidersKey = useMemo(() => [...targetProviders].sort().join('|'), [targetProviders]);
+  const minRating = ratingFilter === 'Qualquer nota' ? 0 : Number(ratingFilter.replace('+', ''));
+  const filtersKey = useMemo(
+    () =>
+      JSON.stringify({
+        kindFilter,
+        genres: [...effectiveSelectedGenres].sort(),
+        minRating,
+        search: debouncedSearch.toLocaleLowerCase(),
+        sortBy,
+      }),
+    [debouncedSearch, effectiveSelectedGenres, kindFilter, minRating, sortBy],
+  );
+
+  const pageQuery = useInfiniteQuery<CatalogPageResult>({
+    queryKey: queryKeys.catalogPage(targetProvidersKey, filtersKey),
+    networkMode: 'always',
+    enabled: Boolean(hasAuthSession && backendConfigured && storageReady && targetProviders.length > 0),
+    initialPageParam: 0,
+    staleTime: 1000 * 60 * 15,
+    gcTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: 1,
+    queryFn: ({ pageParam, signal }) =>
+      fetchCatalogPage(
+        {
+          providers: targetProviders,
+          kind: kindFilter,
+          genres: effectiveSelectedGenres,
+          minRating,
+          search: debouncedSearch,
+          sort: sortBy,
+          limit: PAGE_SIZE,
+          offset: typeof pageParam === 'number' ? pageParam : 0,
+        },
+        signal,
+      ),
+    getNextPageParam: (lastPage, allPages) => {
+      if (!lastPage.hasMore) return undefined;
+      return allPages.reduce((sum, page) => sum + page.titles.length, 0);
+    },
+  });
 
   const handlePullRefresh = useCallback(async () => {
     setPullRefreshing(true);
@@ -73,47 +177,9 @@ export function useExploreCatalog() {
     }
   }, [refreshCatalog]);
 
-  const activeServices = useMemo(
-    () => new Set(subscriptions.filter((item) => item.active).map((item) => item.provider)),
-    [subscriptions],
-  );
-
-  const availableTitles = useMemo(
-    () =>
-      titles.filter((title) =>
-        getTitleServices(title).some((service) => activeServices.has(service)),
-      ),
-    [activeServices, titles],
-  );
-
-  const isInitialCatalogLoading =
-    availableTitles.length === 0 &&
-    (!storageReady ||
-      (activeServices.size > 0 && (catalogStatus === 'loading' || isFetchingCatalog)));
-
   const handleSearchChange = useCallback((nextSearch: string) => {
     setSearch(nextSearch);
   }, []);
-
-  const genres = useMemo(() => getAllGenres(titles), [titles]);
-
-  const serviceNames = useMemo(() => {
-    const availableServiceSet = new Set(availableTitles.flatMap((title) => getTitleServices(title)));
-    const activeOrdered = subscriptions
-      .filter((item) => item.active && availableServiceSet.has(item.provider))
-      .map((item) => item.provider);
-    return Array.from(new Set(activeOrdered));
-  }, [availableTitles, subscriptions]);
-
-  const effectiveSelectedServices = useMemo(
-    () => selectedServices.filter((service) => serviceNames.includes(service)),
-    [selectedServices, serviceNames],
-  );
-
-  const effectiveSelectedGenres = useMemo(
-    () => selectedGenres.filter((genre) => genres.includes(genre)),
-    [genres, selectedGenres],
-  );
 
   const toggleService = useCallback((service: string) => {
     setSelectedServices((current) =>
@@ -150,70 +216,131 @@ export function useExploreCatalog() {
     setSortBy('default');
   }, []);
 
+  const localFallbackTitles = useMemo(() => {
+    if (backendConfigured) return [] as MediaTitle[];
+    return summaryTitles.filter((title) =>
+      getTitleServices(title).some((service) => activeServices.has(service)),
+    );
+  }, [activeServices, backendConfigured, summaryTitles]);
+
+  const dbPagesTitles = useMemo(() => {
+    if (!backendConfigured || !pageQuery.data?.pages.length) return [] as MediaTitle[];
+    const dedup = new Map<string, MediaTitle>();
+    for (const page of pageQuery.data.pages) {
+      for (const title of page.titles) {
+        if (!dedup.has(title.id)) dedup.set(title.id, title);
+      }
+    }
+    return Array.from(dedup.values());
+  }, [backendConfigured, pageQuery.data?.pages]);
+
   const results = useMemo(() => {
     const rawQuery = search.trim();
     const preparedQuery = prepareSearchQuery(rawQuery);
     const hasQuery = preparedQuery.normalized.length > 0;
-    const scoreById = new Map<string, number>();
 
-    let localMatched: MediaTitle[];
-    if (hasQuery) {
-      localMatched = [];
-      for (const title of availableTitles) {
-        const score = getSearchRelevanceScoreForPreparedQuery(title, preparedQuery);
-        if (score > 0) {
-          localMatched.push(title);
-          scoreById.set(title.id, score);
-        }
-      }
-    } else {
-      localMatched = availableTitles;
+    if (!backendConfigured) {
+      const scoreById = new Map<string, number>();
+      const localMatched = hasQuery
+        ? localFallbackTitles.filter((title) => {
+            const score = getSearchRelevanceScoreForPreparedQuery(title, preparedQuery);
+            if (score > 0) {
+              scoreById.set(title.id, score);
+              return true;
+            }
+            return false;
+          })
+        : localFallbackTitles;
+
+      const filtered = localMatched.filter((title) => {
+        const matchesKind = kindFilter === 'Todos' || title.kind === kindFilter;
+        const matchesGenre =
+          effectiveSelectedGenres.length === 0 ||
+          effectiveSelectedGenres.every((genre) => title.genres.includes(genre));
+        const matchesService =
+          effectiveSelectedServices.length === 0 ||
+          getTitleServices(title).some((service) => effectiveSelectedServices.includes(service));
+        const matchesRating = minRating <= 0 || getTitleAverageRating(title) >= minRating;
+        return matchesKind && matchesGenre && matchesService && matchesRating;
+      });
+
+      return sortExploreTitles(filtered, sortBy, {
+        hasQuery,
+        scoreById,
+        fallbackScore: (title) => getSearchRelevanceScoreForPreparedQuery(title, preparedQuery),
+      });
     }
 
-    let sourceTitles: MediaTitle[] = localMatched;
-    if (rawQuery.length >= 2 && remoteSearchMatched && remoteResults.length > 0) {
-      const mergedById = new Map<string, MediaTitle>();
-      for (const item of localMatched) {
-        mergedById.set(item.id, item);
+    const baseTitles = dbPagesTitles;
+    const hasRemoteMerge = rawQuery.length >= 2 && remoteSearchMatched && remoteResults.length > 0;
+    if (!hasRemoteMerge) {
+      if (hasQuery && sortBy === 'default') {
+        return sortExploreTitles(baseTitles, sortBy, {
+          hasQuery: true,
+          fallbackScore: (title) => getSearchRelevanceScoreForPreparedQuery(title, preparedQuery),
+        });
       }
-      for (const item of remoteResults) {
-        if (!mergedById.has(item.id) || item.providerRegion === 'BR') {
-          mergedById.set(item.id, item);
-        }
-      }
-      sourceTitles = Array.from(mergedById.values());
+      return baseTitles;
     }
 
-    const filtered = sourceTitles.filter((title) => {
-      const matchesKind = kindFilter === 'Todos' || title.kind === kindFilter;
+    const mergedById = new Map<string, MediaTitle>();
+    for (const item of baseTitles) {
+      mergedById.set(item.id, item);
+    }
+    for (const item of remoteResults) {
+      const matchesKind = kindFilter === 'Todos' || item.kind === kindFilter;
       const matchesGenre =
         effectiveSelectedGenres.length === 0 ||
-        effectiveSelectedGenres.every((genre) => title.genres.includes(genre));
+        effectiveSelectedGenres.every((genre) => item.genres.includes(genre));
       const matchesService =
         effectiveSelectedServices.length === 0 ||
-        getTitleServices(title).some((service) => effectiveSelectedServices.includes(service));
-      const rating = getTitleAverageRating(title);
-      const matchesRating =
-        ratingFilter === 'Qualquer nota' || rating >= Number(ratingFilter.replace('+', ''));
-      return matchesKind && matchesGenre && matchesService && matchesRating;
-    });
+        getTitleServices(item).some((service) => effectiveSelectedServices.includes(service));
+      const matchesRating = minRating <= 0 || getTitleAverageRating(item) >= minRating;
+      if (!matchesKind || !matchesGenre || !matchesService || !matchesRating) continue;
+      if (!mergedById.has(item.id) || item.providerRegion === 'BR') {
+        mergedById.set(item.id, item);
+      }
+    }
 
-    return sortExploreTitles(filtered, sortBy, {
-      hasQuery,
-      scoreById,
+    return sortExploreTitles(Array.from(mergedById.values()), sortBy, {
+      hasQuery: true,
       fallbackScore: (title) => getSearchRelevanceScoreForPreparedQuery(title, preparedQuery),
     });
   }, [
-    availableTitles,
+    backendConfigured,
+    dbPagesTitles,
     effectiveSelectedGenres,
     effectiveSelectedServices,
     kindFilter,
-    ratingFilter,
+    localFallbackTitles,
+    minRating,
     remoteResults,
     remoteSearchMatched,
     search,
     sortBy,
   ]);
+
+  const dbTotalCount = pageQuery.data?.pages[0]?.totalCount ?? 0;
+  const totalAvailableCount = backendConfigured ? summaryTotalCount : localFallbackTitles.length;
+  const totalResultsCount = !backendConfigured
+    ? results.length
+    : search.trim().length >= 2 && remoteSearchMatched && remoteResults.length > 0
+      ? Math.max(dbTotalCount, results.length)
+      : dbTotalCount;
+
+  const isInitialCatalogLoading =
+    results.length === 0 &&
+    (!storageReady ||
+      (activeServices.size > 0 &&
+        (backendConfigured
+          ? pageQuery.isPending || (pageQuery.isFetching && !pageQuery.data) || catalogStatus === 'loading'
+          : catalogStatus === 'loading' || isFetchingCatalog)));
+
+  const exploreError =
+    catalogError ??
+    (backendConfigured && pageQuery.isError && !pageQuery.isFetching
+      ? 'Não foi possível carregar os títulos do catálogo.'
+      : null);
 
   const isSortedByRelevance = sortBy === 'default' && search.trim().length > 0;
   const activeSortLabel = isSortedByRelevance
@@ -306,12 +433,17 @@ export function useExploreCatalog() {
     [prefetchDurations],
   );
 
+  const loadMore = useCallback(() => {
+    if (!backendConfigured || !pageQuery.hasNextPage || pageQuery.isFetchingNextPage) return;
+    void pageQuery.fetchNextPage();
+  }, [backendConfigured, pageQuery]);
+
   return {
     search,
     handleSearchChange,
     kindFilter,
     setKindFilter,
-    genres,
+    genres: availableGenres,
     serviceNames,
     selectedServices: effectiveSelectedServices,
     setSelectedServices,
@@ -327,18 +459,23 @@ export function useExploreCatalog() {
     isSortedByRelevance,
     clearAllFilters,
     activeServicesCount: activeServices.size,
-    availableTitles,
+    availableTitles: results,
     results,
+    totalAvailableCount,
+    totalResultsCount,
+    hasNextPage: Boolean(backendConfigured && pageQuery.hasNextPage),
+    isFetchingNextPage: Boolean(backendConfigured && pageQuery.isFetchingNextPage),
+    loadMore,
     visibleRatingIds,
     activeFilterChips,
     activeSheetFilterCount,
     hasActiveFilter,
     hasResettableFilters,
     isInitialCatalogLoading,
-    isFetchingCatalog,
+    isFetchingCatalog: Boolean(isFetchingCatalog || (backendConfigured && pageQuery.isFetching && !pageQuery.isFetchingNextPage)),
     searchLoading,
     searchError,
-    catalogError,
+    catalogError: exploreError,
     retrySearch,
     pullRefreshing,
     handlePullRefresh,

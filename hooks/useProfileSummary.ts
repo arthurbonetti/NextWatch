@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
-import { useCatalog } from '@/hooks/useCatalog';
+import { useCatalog, useTitlesByIds } from '@/hooks/useCatalog';
 import { useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { useProfile } from '@/hooks/useProfile';
@@ -44,7 +44,15 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     progressTitleIds,
     Boolean(historyReady && progressReady),
   );
-  const { titles, status, isFetchingCatalog, errorMessage, findTitle, refreshCatalog } = useCatalog();
+  const {
+    totalCount,
+    lastSyncedAt,
+    status,
+    isFetchingCatalog,
+    errorMessage,
+    findTitle,
+    refreshCatalog,
+  } = useCatalog();
 
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -109,9 +117,25 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     [history, previewHistoryLimit],
   );
 
-  const resolveHistoryTitle = useCallback(
+  const previewHistoryIds = useMemo(
+    () => previewHistory.map((entry) => entry.tmdbId),
+    [previewHistory],
+  );
+
+  const resolveKnownHistoryTitle = useCallback(
     (tmdbId: string): MediaTitle | undefined => findTitle(tmdbId) ?? findSavedTitle(tmdbId),
     [findSavedTitle, findTitle],
+  );
+
+  const { resolveTitle: resolveBatchHistoryTitle } = useTitlesByIds(previewHistoryIds, {
+    enabled: Boolean(user && token && previewHistoryIds.length > 0),
+    resolveKnown: resolveKnownHistoryTitle,
+  });
+
+  const resolveHistoryTitle = useCallback(
+    (tmdbId: string): MediaTitle | undefined =>
+      resolveKnownHistoryTitle(tmdbId) ?? resolveBatchHistoryTitle(tmdbId),
+    [resolveBatchHistoryTitle, resolveKnownHistoryTitle],
   );
 
   return {
@@ -123,7 +147,8 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     historyCount: history.length,
     previewHistory,
     resolveHistoryTitle,
-    catalogCount: titles.length,
+    catalogCount: totalCount,
+    catalogLastSyncedAt: lastSyncedAt,
     catalogStatus: status,
     catalogErrorMessage: errorMessage,
     isRefreshingCatalog,

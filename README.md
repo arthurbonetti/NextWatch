@@ -35,22 +35,23 @@ O aplicativo resolve dois problemas recorrentes no consumo de mídia digital:
 - **Fadiga de escolha**: recomenda filmes, séries e animes exclusivamente dentre os serviços que o usuário realmente assina e mantém ativos.
 - **Visibilidade financeira**: consolida mensalidades, projeta custos anuais em BRL e organiza datas de vencimento das assinaturas.
 
-A arquitetura opera com sincronização autenticada via Supabase e persistência local em `AsyncStorage` com fila de operações pendentes para funcionamento offline.
+A arquitetura opera com sincronização autenticada via Supabase: o catálogo de filmes, séries e animes é mantido de forma centralizada no PostgreSQL (`catalog_titles`) por uma rotina semanal em segundo plano (`sync-catalog` + `pg_cron`), enquanto dados do usuário contam com persistência local em `AsyncStorage` e fila de operações pendentes para funcionamento offline.
 
 ---
 
 ## Funcionalidades
 
 ### Roleta de Sorteio
-- Seleção aleatória de títulos disponíveis apenas nos provedores ativos do usuário, com nota média combinada mínima de `6.0` (TMDB + Metacritic quando disponível).
-- Filtros por categoria (`Todos`, `Filme`, `Série`, `Anime`) e por gênero.
-- Embaralhamento baseado em `QuickSort` (`quickSortByRandom`) com trava contra sorteios duplicados em sequência.
+- Seleção aleatória via RPC no PostgreSQL (`draw_roulette_titles` / `count_roulette_candidates`) sobre **100% do catálogo sincronizado** para os provedores ativos do usuário, com nota média mínima de `6.0` e mínimo de `25` votos no TMDB.
+- Filtros por categoria (`Todos`, `Filme`, `Série`, `Anime`), gênero e ocultação de títulos já assistidos.
+- Trava anti-repetição contra sorteios duplicados em sequência e modo de demonstração local quando sem backend configurado.
 - Registro imediato da decisão tomada pelo usuário (`assistiu`, `salvou`, `sorteou outro`, `ignorou`).
 
 ### Catálogo e Busca
-- Integração com a API do **The Movie Database (TMDB)** via Edge Function autenticada (`tmdb-proxy`) configurada para a região Brasil (`BR`), com carregamento paginado concorrente e fallback estático embutido.
-- Busca textual com normalização, ranqueamento por relevância e *debounce*.
-- Filtros combináveis por avaliação, tipo de mídia, gênero e plataforma de streaming.
+- Sincronização centralizada do **The Movie Database (TMDB)** para o PostgreSQL do Supabase via Edge Function `sync-catalog`: rotina incremental diária (`mode: 'recent'`) para novos lançamentos e varredura completa semanal (`mode: 'full'` via `pg_cron` + `pg_net`) com *upsert* por ID, remoção de provedores expirados e particionamento automático por intervalo de datas caso algum catálogo ultrapasse o teto de 500 páginas do `/discover`, além da Edge Function `tmdb-proxy` para detalhes sob demanda, duração, temporadas/episódios e busca global.
+- Aba **Explorar** com paginação infinita no banco (`query_catalog_titles`, 30 títulos por página) e mesclagem com busca remota (`searchCatalogTitles`) para encontrar obras fora das assinaturas ativas.
+- Resumo leve (`get_catalog_summary`) para Início e Perfil, evitando carregar milhares de registros na memória do aplicativo.
+- Filtros combináveis por avaliação, tipo de mídia, gênero, plataforma de streaming e ordenação (`Mais populares`, `Maior nota`, `Mais recentes`, `A–Z`).
 - Tela e modal de detalhes com resolução sob demanda de duração (filmes) ou quantidade de temporadas e episódios (séries e animes), sinopse expansível e artes em alta resolução.
 
 ### Gestão de Assinaturas
@@ -75,8 +76,8 @@ A arquitetura opera com sincronização autenticada via Supabase e persistência
 | Framework | React Native 0.86 + Expo SDK 57 | Base multiplataforma (Android, iOS e Web) |
 | Linguagem | TypeScript ~6.0 | Tipagem estática |
 | Roteamento | Expo Router ~57.0 | Navegação baseada em arquivos (Tabs, Stacks e Modais) |
-| Backend e Auth | Supabase | Autenticação, RLS e Edge Functions |
-| Catálogo Externo | TMDB API (v3/v4) | Metadados, provedores (`BR`) e imagens via proxy autenticado (`tmdb-proxy`) |
+| Backend e Auth | Supabase | Autenticação, PostgreSQL com RLS/RPCs, `pg_cron`/`pg_net` e Edge Functions |
+| Catálogo Externo | TMDB API (v3/v4) | Sincronização semanal no Postgres (`sync-catalog`) e detalhes/busca via `tmdb-proxy` |
 | Persistência Local | AsyncStorage e Expo SecureStore | Cache offline, fila de sincronização e tokens de sessão seguros |
 | UI e Animações | React Native Reanimated, Expo Image e MaterialIcons | Transições fluidas, renderização otimizada de capas e ícones |
 
@@ -102,9 +103,9 @@ NextWatch/
 ├── contexts/                     # Estados globais (Auth, Catalog, DrawHistory, MyList, Subscriptions)
 ├── hooks/                        # Hooks customizados (useNetworkStatus)
 ├── scripts/                      # Utilitários de manutenção (fetch-tmdb-artwork.mts)
-├── services/                     # Clientes de API e armazenamento (authApi, secureStore, tmdb)
-├── supabase/                     # Edge Function tmdb-proxy e migrations SQL com RLS
-└── utils/                        # Funções utilitárias (quickSort, format)
+├── services/                     # Clientes de API, repositórios Supabase (catalogRepo, etc.) e cache
+├── supabase/                     # Edge Functions (tmdb-proxy, sync-catalog) e migrations SQL com RLS/cron
+└── utils/                        # Funções utilitárias (ordenação, busca, roleta, formatação)
 ```
 
 ---
@@ -143,9 +144,11 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_sua_chave_publica
 TMDB_API_KEY=seu_token_tmdb_apenas_para_script_local
 ```
 
-Para o catálogo dinâmico do aplicativo, configure o segredo `TMDB_API_TOKEN` diretamente nas **Edge Functions Secrets** do projeto Supabase (utilizado pela função `tmdb-proxy`, sem expor a chave no bundle do cliente).
+Para o catálogo dinâmico do aplicativo, configure o segredo `TMDB_API_TOKEN` diretamente nas **Edge Functions Secrets** do projeto Supabase (utilizado pelas funções `tmdb-proxy` e `sync-catalog`, sem expor a chave no bundle do cliente).
 
-> **Nota:** Caso o proxy `tmdb-proxy` não esteja configurado, o aplicativo utiliza o catálogo estático embutido como fallback. A variável `TMDB_API_KEY` é utilizada apenas pelo script auxiliar `npm run artwork`. Sem as credenciais do Supabase, os dados ficam restritos ao armazenamento local do dispositivo.
+Para a sincronização automática via `pg_cron` + `pg_net` (incremental diária para lançamentos e completa a cada 7 dias), mantenha os segredos `project_url` (URL do projeto Supabase) e `catalog_sync_secret` cadastrados no **Supabase Vault** (as migrations `20261202120000_create_catalog_database.sql` e `20261202130000_add_incremental_catalog_sync.sql` já configuram `catalog_sync_secret` e o agendamento `sync-catalog-weekly`).
+
+> **Nota:** Caso o backend Supabase não esteja configurado, o aplicativo utiliza o catálogo estático embutido como fallback. A variável `TMDB_API_KEY` é utilizada apenas pelo script auxiliar `npm run artwork`. Sem as credenciais do Supabase, os dados ficam restritos ao armazenamento local do dispositivo.
 
 ### 3. Iniciar o servidor de desenvolvimento
 

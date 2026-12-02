@@ -62,7 +62,8 @@ export default function HomeScreen() {
     activeSubscriptions,
     activeServiceSet,
     availableTitles,
-    eligibleTitles,
+    availableCount,
+    eligibleCount,
     featuredSample,
     catalogStatus,
     isFetchingCatalog,
@@ -129,7 +130,7 @@ export default function HomeScreen() {
     scrollOffsetYRef,
     scrollViewportHeightRef,
     activeSubscriptionsCount: activeSubscriptions.length,
-    availableTitlesCount: availableTitles.length,
+    availableTitlesCount: availableCount,
     featuredSampleId: featuredSample?.id ?? null,
     drawModalVisible: roulette.drawModalVisible,
     drawPhase: roulette.phase,
@@ -177,7 +178,7 @@ export default function HomeScreen() {
   const isSelectedSaved = selectedTitle ? isTitleSaved(selectedTitle.id) : false;
   const isSelectedWatched = selectedTitle ? roulette.watchedTitleIds.has(selectedTitle.id) : false;
   const isInitialCatalogLoading =
-    availableTitles.length === 0 &&
+    availableCount === 0 &&
     (!storageReady ||
       (activeSubscriptions.length > 0 && (catalogStatus === 'loading' || isFetchingCatalog)));
 
@@ -248,12 +249,12 @@ export default function HomeScreen() {
               style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
               onPress={() => router.push('/(tabs)/explore')}
               accessibilityRole="button">
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.statNumber}>{formatCount(availableTitles.length)}</AppText>
+              <AppText tipo="subtitulo" peso="forte" tabular style={styles.statNumber}>{formatCount(availableCount)}</AppText>
               <AppText tipo="legenda" peso="medio" style={styles.statLabel}>no catálogo</AppText>
             </Pressable>
             <View style={styles.statDivider} />
             <View style={styles.statBlock}>
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.statHighlight}>{formatCount(eligibleTitles.length)}</AppText>
+              <AppText tipo="subtitulo" peso="forte" tabular style={styles.statHighlight}>{formatCount(eligibleCount)}</AppText>
               <AppText tipo="legenda" peso="medio" style={styles.statLabel}>nota 6,0+</AppText>
             </View>
           </View>
@@ -285,8 +286,8 @@ export default function HomeScreen() {
               </View>
               <AppText tipo="titulo" familia="editorial" peso="forte" style={styles.heroTitle}>Escolha o que assistir em segundos</AppText>
               <AppText tipo="legenda" style={styles.heroDescription}>
-                {availableTitles.length > 0
-                  ? `${formatCount(eligibleTitles.length)} obras com nota 6,0+ prontas para sortear nos seus streamings.`
+                {availableCount > 0
+                  ? `${formatCount(eligibleCount)} obras com nota 6,0+ prontas para sortear nos seus streamings.`
                   : isInitialCatalogLoading
                     ? 'Carregando o catálogo dos seus streamings ativos…'
                     : catalogError
@@ -296,11 +297,11 @@ export default function HomeScreen() {
               <Pressable
                 style={({ pressed }) => [
                   styles.drawButton,
-                  (!storageReady || availableTitles.length === 0) && styles.drawButtonDisabled,
+                  (!storageReady || availableCount === 0) && styles.drawButtonDisabled,
                   pressed && styles.pressed,
                 ]}
                 onPress={roulette.openDrawModal}
-                disabled={!storageReady || availableTitles.length === 0}
+                disabled={!storageReady || availableCount === 0}
                 accessibilityRole="button">
                 <AppText peso="forte" style={styles.drawButtonText}>{isInitialCatalogLoading ? 'Carregando catálogo…' : 'Sortear título'}</AppText>
                 <MaterialIcons name="arrow-forward" size={18} color={colors.textOnAccent} />
@@ -484,8 +485,8 @@ export default function HomeScreen() {
         incompleteConfirmVisible={roulette.incompleteConfirmVisible}
         activeSubscriptions={roulette.activeSubscriptions}
         availableGenres={roulette.availableGenres}
-        hasAnyAvailableTitle={roulette.availableTitles.length > 0}
-        eligibleTitles={roulette.drawCandidates}
+        hasAnyAvailableTitle={roulette.availableCount > 0}
+        eligibleCount={roulette.drawCandidatesCount}
         watchedCount={roulette.watchedCount}
         filters={roulette.filters}
         enabledServices={roulette.enabledServices}

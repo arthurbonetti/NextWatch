@@ -1,2 +1,5 @@
 [functions.tmdb-proxy]
 verify_jwt = false
+
+[functions.sync-catalog]
+verify_jwt = false

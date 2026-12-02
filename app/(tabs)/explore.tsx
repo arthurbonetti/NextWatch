@@ -18,6 +18,7 @@ import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ExploreFiltersModal } from '@/components/organisms/ExploreFiltersModal';
 import { MediaTitleCard } from '@/components/organisms/MediaTitleCard';
@@ -219,6 +220,8 @@ export default function ExploreScreen() {
         removeClippedSubviews={Platform.OS === 'android'}
         viewabilityConfig={VIEWABILITY_CONFIG}
         onViewableItemsChanged={explore.handleViewableItemsChanged}
+        onEndReached={explore.loadMore}
+        onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
             refreshing={explore.pullRefreshing}
@@ -277,10 +280,10 @@ export default function ExploreScreen() {
                       : explore.isInitialCatalogLoading
                         ? 'Carregando catálogo…'
                         : explore.hasActiveFilter
-                          ? `${formatCount(explore.results.length)} de ${formatCount(explore.availableTitles.length)} títulos${explore.isSortedByRelevance ? ' · Ordenado por relevância' : ''}`
+                          ? `${formatCount(explore.totalResultsCount)} de ${formatCount(explore.totalAvailableCount)} títulos${explore.isSortedByRelevance ? ' · Ordenado por relevância' : ''}`
                           : explore.isFetchingCatalog
-                            ? `${formatCount(explore.availableTitles.length)} ${explore.availableTitles.length === 1 ? 'título disponível' : 'títulos disponíveis'} · carregando mais…`
-                            : `${formatCount(explore.availableTitles.length)} ${explore.availableTitles.length === 1 ? 'título disponível' : 'títulos disponíveis'}`}
+                            ? `${formatCount(explore.totalAvailableCount)} ${explore.totalAvailableCount === 1 ? 'título disponível' : 'títulos disponíveis'} · atualizando…`
+                            : `${formatCount(explore.totalAvailableCount)} ${explore.totalAvailableCount === 1 ? 'título disponível' : 'títulos disponíveis'}`}
                   </AppText>
                 </View>
               </View>
@@ -295,6 +298,16 @@ export default function ExploreScreen() {
               )}
             </FadeInBlock>
           </View>
+        }
+        ListFooterComponent={
+          explore.isFetchingNextPage ? (
+            <View style={styles.footerLoader}>
+              <SpinningIcon name="autorenew" size={16} color={colors.accentLink} />
+              <AppText tipo="legenda" peso="medio" style={styles.footerLoaderText}>
+                Carregando mais títulos…
+              </AppText>
+            </View>
+          ) : null
         }
         ListEmptyComponent={
           <FadeInBlock delay={60}>
@@ -365,7 +378,7 @@ export default function ExploreScreen() {
         onToggleGenre={explore.toggleGenre}
         ratingFilter={explore.ratingFilter}
         onChangeRatingFilter={explore.setRatingFilter}
-        resultsCount={explore.results.length}
+        resultsCount={explore.totalResultsCount}
         hasResettableFilters={explore.hasResettableFilters}
         onClearAllFilters={explore.clearAllFilters}
       />
@@ -508,6 +521,17 @@ const createStyles = (theme: Theme) => ({
     backgroundColor: theme.colors.savedActiveBg,
     borderWidth: 1,
     borderColor: theme.colors.savedActiveBorder,
+  },
+  footerLoader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 8,
+    paddingVertical: 16,
+  },
+  footerLoaderText: {
+    color: theme.colors.textSecondary,
+    fontSize: 12.5,
   },
   emptyState: { marginTop: 10 },
 });
