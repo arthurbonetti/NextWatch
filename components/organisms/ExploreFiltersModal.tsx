@@ -73,6 +73,7 @@ export function ExploreFiltersModal({
 
   return (
     <AnimatedModalShell
+      dialogLabel="Filtros e ordenação"
       visible={visible}
       onClose={onClose}
       variant="sheet"
@@ -122,7 +123,7 @@ export function ExploreFiltersModal({
           <AppText tipo="legenda" peso="forte" style={styles.filterLabel}>
             ORDENAÇÃO
           </AppText>
-          <View style={styles.filterChips}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Ordenação" style={styles.filterChips}>
             {EXPLORE_SORT_OPTIONS.map((option) => {
               const selected = sortBy === option.value;
               const optionLabel =
@@ -213,7 +214,7 @@ export function ExploreFiltersModal({
           <AppText tipo="legenda" peso="forte" style={[styles.filterLabel, styles.secondFilterLabel]}>
             NOTA MÍNIMA
           </AppText>
-          <View style={styles.filterChips}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Nota mínima" style={styles.filterChips}>
             {(['Qualquer nota', '6+', '7+', '8+'] as RatingFilter[]).map((rating) => (
               <FilterChip
                 key={rating}

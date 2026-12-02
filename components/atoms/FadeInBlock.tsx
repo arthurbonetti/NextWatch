@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
-import { ReactNode, useCallback, useState } from 'react';
-import { Animated, Easing, LayoutChangeEvent, Platform, StyleProp, ViewStyle } from 'react-native';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, LayoutChangeEvent, Platform, StyleProp, ViewStyle } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 type FadeInBlockProps = {
   children: ReactNode;
@@ -22,11 +23,31 @@ export function FadeInBlock({
   onLayout,
   style,
 }: FadeInBlockProps) {
-  const [opacity] = useState(() => new Animated.Value(0));
-  const [translateY] = useState(() => new Animated.Value(offsetY));
+  const initialReducedMotion = useReducedMotion();
+  const [reducedMotion, setReducedMotion] = useState(initialReducedMotion);
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [translateY] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    let active = true;
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) setReducedMotion(enabled);
+    });
+    return () => {
+      active = false;
+      subscription?.remove();
+    };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
+      if (reducedMotion) {
+        opacity.setValue(1);
+        translateY.setValue(0);
+        return;
+      }
+
       opacity.setValue(0);
       translateY.setValue(offsetY);
 
@@ -53,11 +74,19 @@ export function FadeInBlock({
       return () => {
         animation.stop();
       };
-    }, [delay, duration, offsetY, opacity, translateY]),
+    }, [delay, duration, offsetY, opacity, reducedMotion, translateY]),
   );
 
   return (
-    <Animated.View onLayout={onLayout} style={[style, { opacity, transform: [{ translateY }] }]}>
+    <Animated.View
+      onLayout={onLayout}
+      style={[
+        style,
+        {
+          opacity: reducedMotion ? 1 : opacity,
+          transform: [{ translateY: reducedMotion ? 0 : translateY }],
+        },
+      ]}>
       {children}
     </Animated.View>
   );

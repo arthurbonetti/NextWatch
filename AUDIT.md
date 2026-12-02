@@ -123,7 +123,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     2. Distinguir leitura indisponível, registro removido e sucesso. Exibir pendência, confirmar após persistência e restaurar os caches individuais e agregados em rejeição definitiva, com opção de repetir.
     3. Validar criação, edição, pausa e exclusão sem rede, reinício e reconexão. Alterar duas vezes o mesmo item e excluir uma nota em outro aparelho.
 
-9. [ ] **AUD-009 · Manter o foco dentro do diálogo aberto**
+9. [x] **AUD-009 · Manter o foco dentro do diálogo aberto**
 
     **Design · Alta**  
     **Local** — `components/atoms/ModalPortal.tsx:71,99` (ModalPortalHost) · `components/atoms/AnimatedModalShell.tsx:557` (AnimatedModalShell) · `app/(auth)/login.tsx:241` (LoginScreen)
@@ -460,7 +460,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Usar cor de texto semântica distinta da decoração. O token savedActiveText já oferece cerca de 4,87:1 para o selo. Escolher cores de nota e foco que funcionem sobre as superfícies de ambos os temas.
     2. Validar 4,5:1 para texto comum e 3:1 para texto grande e indicador nos fundos adjacentes. Percorrer login, avaliação e histórico com teclado.
 
-35. [ ] **AUD-035 · Adaptar modais a largura e altura reduzidas**
+35. [x] **AUD-035 · Adaptar modais a largura e altura reduzidas**
 
     **Design · Média**  
     **Local** — `components/organisms/PersonalRatingModal.tsx:133,211,429` (PersonalRatingModal) · `components/atoms/AnimatedModalShell.tsx:525,628` (AnimatedModalShell) · `components/organisms/RatingInfoSheet.tsx:40` (RatingInfoSheet) · `app.json:6` (expo.orientation)
@@ -472,7 +472,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Calcular tamanhos e espaçamentos pela largura interna real mantendo alvos acionáveis. Permitir rolagem até todas as ações nos dois painéis, respeitando teclado, fonte ampliada e áreas seguras.
     2. Reavaliar o bloqueio de orientação após adaptar as telas. Validar 320 px, zoom de 200%, fonte grande, tablet e janela baixa. Confirmar que as cinco notas e as ações finais estão acessíveis.
 
-36. [ ] **AUD-036 · Anunciar a escolha correta nos filtros e estrelas**
+36. [x] **AUD-036 · Anunciar a escolha correta nos filtros e estrelas**
 
     **Design · Média**  
     **Local** — `components/atoms/FilterChip.tsx:96` (FilterChip) · `components/organisms/PersonalRatingModal.tsx:67,216` (AnimatedStarButton) · `app/(tabs)/explore.tsx:158` (ExploreScreen) · `app/draw-history.tsx:77` (DrawHistoryScreen) · `components/organisms/SubscriptionEditorModal.tsx:236` (SubscriptionEditorModal)
@@ -646,7 +646,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Aplicar ordenação decrescente por popularity com tratamento para dados ausentes e desempate estável. Na busca textual, indicar quando a ordem exibida é por relevância.
     2. Usar as mesmas páginas em ordem de chegada inversa e verificar resultado idêntico. Preservar o sorteio aleatório na roleta.
 
-50. [ ] **AUD-050 · Respeitar movimento reduzido e expor a hierarquia de títulos**
+50. [x] **AUD-050 · Respeitar movimento reduzido e expor a hierarquia de títulos**
 
     **Design · Baixa**  
     **Local** — `components/atoms/FadeInBlock.tsx:28` (FadeInBlock) · `components/organisms/ScreenHeader.tsx:53` (ScreenHeader) · `components/atoms/AppText.tsx:37` (AppText)

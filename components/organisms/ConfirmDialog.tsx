@@ -14,6 +14,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
 import { AppIcon, type MaterialIconName } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
+import { ModalPortal } from '@/components/atoms/ModalPortal';
 import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 
@@ -257,22 +258,26 @@ export function ConfirmDialog({
   if (inline) {
     if (!inlineRendered) return null;
     return (
-      <Animated.View
-        style={[styles.inlineBackdrop, inlineBackdropStyle, { pointerEvents: visible ? 'auto' : 'none' }]}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onCancel}
-          accessibilityLabel={activeCopy.cancelAccessibilityLabel}
-        />
-        <Animated.View style={[styles.inlineCardWrap, inlineEntranceStyle]}>
-          {cardBody}
+      <ModalPortal dialogLabel={activeCopy.title} onBackPress={visible ? onCancel : undefined}>
+        <Animated.View
+          style={[styles.inlineBackdrop, inlineBackdropStyle, { pointerEvents: visible ? 'auto' : 'none' }]}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onCancel}
+            accessibilityRole="button"
+            accessibilityLabel={activeCopy.cancelAccessibilityLabel}
+          />
+          <Animated.View style={[styles.inlineCardWrap, inlineEntranceStyle]}>
+            {cardBody}
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </ModalPortal>
     );
   }
 
   return (
     <AnimatedModalShell
+      dialogLabel={activeCopy.title}
       visible={visible}
       onClose={onCancel}
       variant="center"

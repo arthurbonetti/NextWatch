@@ -23,6 +23,7 @@ import { useThemedStyles } from '@/contexts/ThemeContext';
 import { DrawAction, DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { formatCount } from '@/utils/format';
+import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 
 type HistoryFilter = 'all' | DrawAction;
 
@@ -94,7 +95,12 @@ export default function DrawHistoryScreen() {
   if (!user) return <Redirect href="/(auth)/login" />;
 
   const filterRowNode = history.length > 0 ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+    <ScrollView
+      horizontal
+      accessibilityRole="radiogroup"
+      accessibilityLabel="Situação do sorteio"
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.filterRow}>
       {(
         [
           { id: 'all', label: `Todos (${history.length})` },
@@ -108,6 +114,9 @@ export default function DrawHistoryScreen() {
         return (
           <Pressable
             key={chip.id}
+            {...selectionKeyboardProps(selected)}
+            accessibilityRole="radio"
+            aria-checked={selected}
             onPress={() => setFilter(chip.id)}
             style={({ pressed }) => [
               styles.filterChip,

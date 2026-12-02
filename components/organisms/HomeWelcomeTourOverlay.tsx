@@ -556,7 +556,7 @@ export function HomeWelcomeTourOverlay({
   };
 
   return (
-    <ModalPortal onBackPress={handleBackPress}>
+    <ModalPortal dialogLabel="Tour do NextWatch" onBackPress={handleBackPress}>
       <View
         ref={overlayContainerRef}
         collapsable={false}

@@ -14,6 +14,7 @@ import { ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { triggerSelectionHaptic } from '@/utils/haptics';
+import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 
 type StreamingChipProps = {
   provider: string;
@@ -36,6 +37,7 @@ export function StreamingChip({
 }: StreamingChipProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const checkable = accessibilityRole === 'checkbox';
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const progress = useSharedValue(selected ? 1 : 0);
@@ -89,13 +91,11 @@ export function StreamingChip({
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
+      {...(checkable ? selectionKeyboardProps() : undefined)}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel ?? provider}
-      accessibilityState={
-        accessibilityRole === 'checkbox'
-          ? { checked: selected, selected }
-          : { selected }
-      }
+      aria-checked={checkable ? selected : undefined}
+      aria-selected={checkable ? undefined : selected}
       style={styles.pressable}>
       <Animated.View style={[styles.chip, containerAnimatedStyle]}>
         <ServiceLogo name={provider} size={22} />

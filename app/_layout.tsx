@@ -16,7 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
 
-import { ModalPortalHost, ModalPortalProvider } from '@/components/atoms/ModalPortal';
+import { ModalPortalProvider } from '@/components/atoms/ModalPortal';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 import { queryClient } from '@/services/queryClient';
@@ -149,7 +149,6 @@ function RootLayoutShell() {
                 <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
                 <Stack.Screen name="title/[id]" options={{ headerShown: false }} />
               </Stack>
-              <ModalPortalHost />
             </ModalPortalProvider>
           </AuthProvider>
         </QueryClientProvider>

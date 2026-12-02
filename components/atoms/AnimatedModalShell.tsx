@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleProp,
   StyleSheet,
   useWindowDimensions,
@@ -23,7 +24,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { ModalPortal } from '@/components/atoms/ModalPortal';
+import { ModalPortal, type ModalFocusRef } from '@/components/atoms/ModalPortal';
 import { Theme, THEME, withAlpha } from '@/constants/theme';
 import { useThemedStyles } from '@/contexts/ThemeContext';
 
@@ -44,6 +45,9 @@ export type ModalShellVariant = 'center' | 'sheet';
 type AnimatedModalShellProps = {
   visible: boolean;
   onClose: () => void;
+  dialogLabel: string;
+  initialFocusRef?: ModalFocusRef;
+  returnFocusRef?: ModalFocusRef;
   onSheetDismiss?: () => void;
   onRequestClose?: () => void;
   variant?: ModalShellVariant;
@@ -54,6 +58,8 @@ type AnimatedModalShellProps = {
   backdropDismissible?: boolean;
   backdropAccessibilityLabel?: string;
   keyboardAvoiding?: boolean;
+  scrollable?: boolean;
+  scrollContentStyle?: StyleProp<ViewStyle>;
   showSheetHandle?: boolean;
   enableSheetDrag?: boolean;
   expandableSheet?: boolean;
@@ -107,6 +113,9 @@ export function useCenterEntranceStyle(active: boolean) {
 export function AnimatedModalShell({
   visible,
   onClose,
+  dialogLabel,
+  initialFocusRef,
+  returnFocusRef,
   onSheetDismiss,
   onRequestClose,
   variant = 'center',
@@ -117,6 +126,8 @@ export function AnimatedModalShell({
   backdropDismissible = true,
   backdropAccessibilityLabel = 'Fechar modal',
   keyboardAvoiding = false,
+  scrollable = false,
+  scrollContentStyle,
   showSheetHandle = true,
   enableSheetDrag = true,
   expandableSheet = false,
@@ -134,6 +145,16 @@ export function AnimatedModalShell({
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const [internalExpanded, setInternalExpanded] = useState(false);
+  const [visualViewportHeight, setVisualViewportHeight] = useState<number>();
+
+  useEffect(() => {
+    if (!visible || !keyboardAvoiding || Platform.OS !== 'web' || !window.visualViewport) return;
+    const viewport = window.visualViewport;
+    const handleResize = () => setVisualViewportHeight(viewport.height);
+    handleResize();
+    viewport.addEventListener('resize', handleResize);
+    return () => viewport.removeEventListener('resize', handleResize);
+  }, [keyboardAvoiding, visible]);
 
   const [rendered, setRendered] = useState(visible);
   if (visible && !rendered) {
@@ -544,7 +565,18 @@ export function AnimatedModalShell({
       ) : (
         handleNode
       )}
-      {children}
+      {scrollable ? (
+        <ScrollView
+          tabIndex={Platform.OS === 'web' ? 0 : undefined}
+          style={styles.scrollBody}
+          contentContainerStyle={scrollContentStyle}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}>
+          {children}
+        </ScrollView>
+      ) : (
+        children
+      )}
     </Animated.View>
   );
 
@@ -555,11 +587,21 @@ export function AnimatedModalShell({
   );
 
   const stageBody = (
-    <View style={[styles.stage, variant === 'sheet' ? styles.stageBottom : styles.stageCenter]}>
+    <View
+      style={[
+        styles.stage,
+        variant === 'sheet' ? styles.stageBottom : styles.stageCenter,
+        variant === 'center' && {
+          paddingTop: Math.max(THEME.spacing.s20, insets.top),
+          paddingBottom: Math.max(THEME.spacing.s20, insets.bottom),
+        },
+        keyboardAvoiding && Platform.OS === 'web' && { maxHeight: visualViewportHeight },
+      ]}>
       {backdropDismissible && (
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
+          accessibilityRole="button"
           accessibilityLabel={backdropAccessibilityLabel}
         />
       )}
@@ -573,7 +615,11 @@ export function AnimatedModalShell({
   );
 
   return (
-    <ModalPortal onBackPress={visible ? (onRequestClose ?? onClose) : undefined}>
+    <ModalPortal
+      dialogLabel={dialogLabel}
+      initialFocusRef={initialFocusRef}
+      returnFocusRef={returnFocusRef}
+      onBackPress={visible ? (onRequestClose ?? onClose) : undefined}>
       <View style={[styles.root, { pointerEvents: visible ? 'auto' : 'none' }]}>
         <Animated.View style={[styles.backdropContainer, backdropStyle, { pointerEvents: 'none' }]}>
           {Platform.OS !== 'android' && (
@@ -588,7 +634,7 @@ export function AnimatedModalShell({
           />
         </Animated.View>
 
-        {keyboardAvoiding ? (
+        {keyboardAvoiding && Platform.OS !== 'web' ? (
           <KeyboardAvoidingView
             style={styles.root}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -629,14 +675,16 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'center' as const,
     alignItems: 'center' as const,
     paddingHorizontal: theme.spacing.xxl,
-    paddingVertical: theme.spacing.s20,
   },
   layoutWrapper: {
     width: '100%' as const,
     alignSelf: 'center' as const,
     flexShrink: 1,
+    minHeight: 0,
   },
   sheetContainer: {
+    flexShrink: 1,
+    minHeight: 0,
     width: '100%' as const,
     alignSelf: 'center' as const,
     backgroundColor: theme.colors.bgSurface,
@@ -649,7 +697,14 @@ const createStyles = (theme: Theme) => ({
     overflow: 'hidden' as const,
   },
   centerContainer: {
+    flexShrink: 1,
+    minHeight: 0,
     width: '100%' as const,
+  },
+  scrollBody: {
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0,
   },
   dragZone: {
     paddingTop: theme.spacing.lg,

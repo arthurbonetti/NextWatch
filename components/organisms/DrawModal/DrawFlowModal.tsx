@@ -129,6 +129,7 @@ export function DrawFlowModal({
 
   return (
     <AnimatedModalShell
+      dialogLabel="Roleta de títulos"
       visible={visible}
       variant={phase === 'filtros' ? 'sheet' : 'center'}
       onClose={handleClose}

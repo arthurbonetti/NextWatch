@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
@@ -18,6 +18,7 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { isValidEmail, MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH } from '@/types/auth';
 import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
 
+const RECOVERY_TITLE = 'Redefinir senha';
 const SHOWCASE_SERVICES = ['Netflix', 'Max', 'Disney+', 'Prime Video', 'Crunchyroll'];
 
 export default function LoginScreen() {
@@ -42,6 +43,8 @@ export default function LoginScreen() {
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
 
+  const forgotPasswordRef = useRef<View>(null);
+  const recoveryTitleRef = useRef<Text>(null);
   const [recoveryVisible, setRecoveryVisible] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryEmailError, setRecoveryEmailError] = useState('');
@@ -90,6 +93,7 @@ export default function LoginScreen() {
   };
 
   const openRecoverySheet = () => {
+    Keyboard.dismiss();
     setRecoveryEmail(email.trim());
     setRecoveryEmailError('');
     setRecoveryError('');
@@ -138,7 +142,7 @@ export default function LoginScreen() {
             <AuthBrandHeader />
 
             <View style={styles.card}>
-              <AppText tipo="titulo" peso="forte" style={styles.title}>Entre na sua conta</AppText>
+              <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.title}>Entre na sua conta</AppText>
               <AppText tipo="texto" style={styles.subtitle}>
                 Sincronize seus serviços ativos e sorteie o que assistir com nota 6,0+.
               </AppText>
@@ -188,6 +192,7 @@ export default function LoginScreen() {
                 placeholder="Digite sua senha"
                 labelAccessory={
                   <Pressable
+                    ref={forgotPasswordRef}
                     onPress={openRecoverySheet}
                     disabled={isLoading}
                     hitSlop={8}
@@ -242,68 +247,73 @@ export default function LoginScreen() {
         visible={recoveryVisible}
         onClose={() => setRecoveryVisible(false)}
         variant="sheet"
+        dialogLabel={RECOVERY_TITLE}
+        initialFocusRef={recoveryTitleRef}
+        returnFocusRef={forgotPasswordRef}
         keyboardAvoiding
-        dragEntireSheet
+        scrollable
         backdropAccessibilityLabel="Fechar recuperação de senha">
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          bounces={false}>
-          <AppText tipo="legenda" peso="forte" style={styles.sheetEyebrow}>
-            RECUPERAÇÃO DE ACESSO
-          </AppText>
-          <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.sheetTitle}>
-            Redefinir senha
-          </AppText>
-          <AppText tipo="legenda" style={styles.sheetSubtitle}>
-            Informe o e-mail da sua conta para enviarmos um link de redefinição de senha.
-          </AppText>
+        <AppText tipo="legenda" peso="forte" style={styles.sheetEyebrow}>
+          RECUPERAÇÃO DE ACESSO
+        </AppText>
+        <AppText
+          ref={recoveryTitleRef}
+          headingLevel={2}
+          tabIndex={Platform.OS === 'web' ? -1 : undefined}
+          tipo="subtitulo"
+          familia="editorial"
+          peso="forte"
+          style={styles.sheetTitle}>
+          {RECOVERY_TITLE}
+        </AppText>
+        <AppText tipo="legenda" style={styles.sheetSubtitle}>
+          Informe o e-mail da sua conta para enviarmos um link de redefinição de senha.
+        </AppText>
 
-          <AppInput
-            rotulo="E-mail da conta"
-            placeholder="seu@email.com"
-            value={recoveryEmail}
-            onChangeText={(value) => {
-              setRecoveryEmail(value);
-              setRecoveryEmailError('');
-              setRecoveryError('');
-              setRecoverySuccess('');
-            }}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            textContentType="emailAddress"
-            returnKeyType="done"
-            editable={!isSendingRecovery}
-            onSubmitEditing={() => { void handleSendPasswordReset(); }}
-            erro={recoveryEmailError}
-          />
+        <AppInput
+          rotulo="E-mail da conta"
+          placeholder="seu@email.com"
+          value={recoveryEmail}
+          onChangeText={(value) => {
+            setRecoveryEmail(value);
+            setRecoveryEmailError('');
+            setRecoveryError('');
+            setRecoverySuccess('');
+          }}
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          returnKeyType="done"
+          editable={!isSendingRecovery}
+          onSubmitEditing={() => { void handleSendPasswordReset(); }}
+          erro={recoveryEmailError}
+        />
 
-          {recoveryError ? (
-            <View style={[styles.feedbackBanner, styles.errorBanner]}>
-              <MaterialIcons name="error-outline" size={18} color={colors.dangerText} />
-              <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.errorText]}>
-                {recoveryError}
-              </AppText>
-            </View>
-          ) : null}
+        {recoveryError ? (
+          <View style={[styles.feedbackBanner, styles.errorBanner]}>
+            <MaterialIcons name="error-outline" size={18} color={colors.dangerText} />
+            <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.errorText]}>
+              {recoveryError}
+            </AppText>
+          </View>
+        ) : null}
 
-          {recoverySuccess ? (
-            <View style={[styles.feedbackBanner, styles.successBanner]}>
-              <MaterialIcons name="mark-email-read" size={18} color={colors.successText} />
-              <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
-                {recoverySuccess}
-              </AppText>
-            </View>
-          ) : null}
+        {recoverySuccess ? (
+          <View style={[styles.feedbackBanner, styles.successBanner]}>
+            <MaterialIcons name="mark-email-read" size={18} color={colors.successText} />
+            <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
+              {recoverySuccess}
+            </AppText>
+          </View>
+        ) : null}
 
-          <AppButton
-            titulo={isSendingRecovery ? 'Enviando link…' : 'Enviar link de recuperação'}
-            onPress={() => { void handleSendPasswordReset(); }}
-            disabled={isSendingRecovery || isConnected === false}
-            estilo={styles.submitButton}
-          />
-        </ScrollView>
+        <AppButton
+          titulo={isSendingRecovery ? 'Enviando link…' : 'Enviar link de recuperação'}
+          onPress={() => { void handleSendPasswordReset(); }}
+          disabled={isSendingRecovery || isConnected === false}
+          estilo={styles.submitButton}
+        />
       </AnimatedModalShell>
     </SafeAreaView>
   );

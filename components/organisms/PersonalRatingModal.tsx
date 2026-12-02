@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -16,12 +16,15 @@ import { AppText } from '@/components/atoms/AppText';
 import { Theme, withAlpha } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
+import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 import {
   formatUserRatingCount,
   formatUserRatingOutOfFive,
   getStarQualityLabel,
   type TitleRatingSummary,
 } from '@/utils/titleRating';
+
+const DIALOG_TITLE = 'Como você avaliaria?';
 
 type PersonalRatingModalProps = {
   visible: boolean;
@@ -36,11 +39,13 @@ type PersonalRatingModalProps = {
 
 type AnimatedStarButtonProps = {
   star: number;
-  active: boolean;
+  filled: boolean;
+  checked: boolean;
+  tabStop: boolean;
   onPress: () => void;
 };
 
-function AnimatedStarButton({ star, active, onPress }: AnimatedStarButtonProps) {
+function AnimatedStarButton({ star, filled, checked, tabStop, onPress }: AnimatedStarButtonProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const reducedMotion = useReducedMotion();
@@ -66,15 +71,16 @@ function AnimatedStarButton({ star, active, onPress }: AnimatedStarButtonProps) 
   return (
     <Pressable
       onPress={handlePress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      {...selectionKeyboardProps(tabStop)}
+      accessibilityRole="radio"
+      aria-checked={checked}
       accessibilityLabel={`Avaliar com ${star} ${star === 1 ? 'estrela' : 'estrelas'} de 5`}
       style={({ pressed }) => [styles.starButton, pressed && styles.starButtonPressed]}>
       <Animated.View style={animatedStyle}>
         <MaterialIcons
-          name={active ? 'star' : 'star-border'}
-          size={34}
-          color={active ? colors.accentPrimary : colors.textMuted}
+          name={filled ? 'star' : 'star-border'}
+          size={29}
+          color={filled ? colors.accentPrimary : colors.textMuted}
         />
       </Animated.View>
     </Pressable>
@@ -95,6 +101,7 @@ export function PersonalRatingModal({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
+  const titleRef = useRef<Text>(null);
   const [prevVisible, setPrevVisible] = useState(visible);
   const [prevInitial, setPrevInitial] = useState(initialRating);
   const [selectedRating, setSelectedRating] = useState<number | null>(initialRating);
@@ -134,7 +141,12 @@ export function PersonalRatingModal({
       visible={visible}
       variant="center"
       onClose={onClose}
+      dialogLabel={DIALOG_TITLE}
+      initialFocusRef={titleRef}
       maxWidth={360}
+      keyboardAvoiding
+      scrollable
+      contentContainerStyle={styles.cardSurface}
       backdropDismissible
       backdropAccessibilityLabel="Fechar avaliação">
       <View style={styles.card}>
@@ -154,8 +166,15 @@ export function PersonalRatingModal({
         <AppText tipo="legenda" peso="forte" style={styles.eyebrow}>
           SUA AVALIAÇÃO
         </AppText>
-        <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
-          Como você avaliaria?
+        <AppText
+          ref={titleRef}
+          headingLevel={2}
+          tabIndex={Platform.OS === 'web' ? -1 : undefined}
+          tipo="subtitulo"
+          familia="editorial"
+          peso="forte"
+          style={styles.title}>
+          {DIALOG_TITLE}
         </AppText>
         <AppText tipo="legenda" style={styles.subtitle} numberOfLines={2}>
           {titleName}
@@ -207,16 +226,16 @@ export function PersonalRatingModal({
             </AppText>
           </View>
         ) : (
-          <>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Sua nota" style={styles.ratingOptions}>
             <View style={styles.starsBox}>
               {Array.from({ length: 5 }, (_, index) => index + 1).map((star) => (
                 <AnimatedStarButton
                   key={star}
                   star={star}
-                  active={selectedRating !== null && star <= selectedRating}
-                  onPress={() =>
-                    setSelectedRating((current) => (current === star ? null : star))
-                  }
+                  filled={selectedRating !== null && star <= selectedRating}
+                  checked={selectedRating === star}
+                  tabStop={star === (selectedRating ?? 1)}
+                  onPress={() => setSelectedRating(star)}
                 />
               ))}
             </View>
@@ -224,10 +243,11 @@ export function PersonalRatingModal({
             <Pressable
               onPress={() => {
                 triggerSelectionHaptic();
-                setSelectedRating((current) => (current === 0 ? null : 0));
+                setSelectedRating(0);
               }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: selectedRating === 0 }}
+              {...selectionKeyboardProps(selectedRating === 0)}
+              accessibilityRole="radio"
+              aria-checked={selectedRating === 0}
               accessibilityLabel="Avaliar com zero estrelas de cinco"
               style={({ pressed }) => [
                 styles.zeroChip,
@@ -249,7 +269,7 @@ export function PersonalRatingModal({
                 Avaliar com 0 estrelas
               </AppText>
             </Pressable>
-          </>
+          </View>
         )}
 
         {canRate && initialRating !== null && (
@@ -312,16 +332,19 @@ export function PersonalRatingModal({
 
 const createStyles = (theme: Theme) => ({
   pressed: { opacity: 0.84, transform: [{ scale: 0.98 }] },
-  card: {
-    width: '100%' as const,
-    alignItems: 'center' as const,
+  cardSurface: {
     borderRadius: theme.radius.sheet,
-    paddingHorizontal: theme.spacing.s20,
-    paddingTop: theme.spacing.s22,
-    paddingBottom: theme.spacing.s20,
     backgroundColor: theme.colors.bgSurface,
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
+    overflow: 'hidden' as const,
+  },
+  card: {
+    width: '100%' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: theme.spacing.xl,
+    paddingTop: theme.spacing.s22,
+    paddingBottom: theme.spacing.s20,
   },
   closeButton: {
     position: 'absolute' as const,
@@ -426,23 +449,31 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.textSecondary,
     fontSize: 12,
   },
+  ratingOptions: {
+    width: '100%' as const,
+    alignItems: 'center' as const,
+  },
   starsBox: {
     width: '100%' as const,
     flexDirection: 'row' as const,
     justifyContent: 'center' as const,
     alignItems: 'center' as const,
-    gap: 2,
+    flexWrap: 'wrap' as const,
+    gap: theme.spacing.xxs,
     marginTop: theme.spacing.lg,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
+    paddingVertical: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.xxs,
     borderRadius: theme.radius.lg,
     backgroundColor: theme.colors.bgSurfaceAlt,
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
   },
   starButton: {
-    width: 48,
-    height: 48,
+    flexGrow: 1,
+    flexBasis: theme.touchTarget.min,
+    minWidth: theme.touchTarget.min,
+    maxWidth: 48,
+    minHeight: 48,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
@@ -450,6 +481,7 @@ const createStyles = (theme: Theme) => ({
     opacity: 0.8,
   },
   zeroChip: {
+    minHeight: theme.touchTarget.min,
     marginTop: theme.spacing.md,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -543,6 +575,8 @@ const createStyles = (theme: Theme) => ({
   saveButtonText: {
     color: theme.colors.textOnAccent,
     fontSize: 14,
+    flexShrink: 1,
+    textAlign: 'center' as const,
   },
   saveButtonTextDisabled: {
     color: theme.colors.buttonDisabledText,

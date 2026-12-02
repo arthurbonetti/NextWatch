@@ -14,6 +14,7 @@ import { AppText } from '@/components/atoms/AppText';
 import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { triggerSelectionHaptic } from '@/utils/haptics';
+import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 
 type FilterChipProps = {
   label: string;
@@ -38,6 +39,7 @@ export function FilterChip({
 }: FilterChipProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const checkable = accessibilityRole === 'radio' || accessibilityRole === 'checkbox';
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const progress = useSharedValue(selected ? 1 : 0);
@@ -91,13 +93,13 @@ export function FilterChip({
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
+      {...(checkable
+        ? selectionKeyboardProps(accessibilityRole !== 'radio' || selected)
+        : undefined)}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={
-        accessibilityRole === 'checkbox'
-          ? { checked: selected, selected }
-          : { selected }
-      }
+      aria-checked={checkable ? selected : undefined}
+      aria-selected={checkable ? undefined : selected}
       style={styles.pressable}>
       <Animated.View style={[styles.chip, containerAnimatedStyle]}>
         {icon && (

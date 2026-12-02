@@ -11,6 +11,7 @@ import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { Subscription, SubscriptionProvider } from '@/types/subscription';
 import { triggerSelectionHaptic } from '@/utils/haptics';
+import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 import {
   buildValidatedSubscription,
   RENEWAL_ALERT_DAY_OPTIONS,
@@ -106,6 +107,7 @@ export function SubscriptionEditorModal({
 
   return (
     <AnimatedModalShell
+      dialogLabel={initialSubscription ? 'Atualize os dados' : 'Adicionar serviço'}
       visible={visible}
       onClose={onClose}
       variant="sheet"
@@ -132,6 +134,8 @@ export function SubscriptionEditorModal({
         <ScrollView
           ref={providersScrollRef}
           horizontal
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Serviço de streaming"
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.providers}
           onLayout={(event) => {
@@ -146,6 +150,7 @@ export function SubscriptionEditorModal({
             return (
               <Pressable
                 key={item.name}
+                {...selectionKeyboardProps(selected)}
                 onLayout={(event) => {
                   const { x, width } = event.nativeEvent.layout;
                   providerLayoutsRef.current[item.name] = { x, width };
@@ -164,8 +169,8 @@ export function SubscriptionEditorModal({
                   selected && styles.providerChipSelected,
                   pressed && styles.pressed,
                 ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}>
+                accessibilityRole="radio"
+                aria-checked={selected}>
                 <ServiceLogo name={item.name} size={24} />
                 <AppText tipo="legenda" peso="forte" style={[styles.providerName, selected && styles.providerNameSelected]}>
                   {item.name}
@@ -231,10 +236,13 @@ export function SubscriptionEditorModal({
             />
           </View>
           {renewalAlert && (
-            <View style={styles.reminderOptions}>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Antecedência do lembrete" style={styles.reminderOptions}>
               {RENEWAL_ALERT_DAY_OPTIONS.map((days) => (
                 <Pressable
                   key={days}
+                  {...selectionKeyboardProps(alertDays === days)}
+                  accessibilityRole="radio"
+                  aria-checked={alertDays === days}
                   onPress={() => {
                     triggerSelectionHaptic();
                     setAlertDays(days);

@@ -2,86 +2,193 @@ import {
   createContext,
   PropsWithChildren,
   ReactNode,
+  RefObject,
   useCallback,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import { BackHandler, Modal, Platform, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-type PortalEntry = {
+type FocusTarget = View | Text;
+export type ModalFocusRef = RefObject<FocusTarget | null>;
+
+type ModalPortalProps = {
+  children: ReactNode;
+  dialogLabel: string;
+  onBackPress?: () => void;
+  initialFocusRef?: ModalFocusRef;
+  returnFocusRef?: ModalFocusRef;
+};
+
+type PortalEntry = Omit<ModalPortalProps, 'children'> & {
   id: string;
   node: ReactNode;
-  onBackPress?: () => void;
+  previousFocus?: HTMLElement;
 };
 
 type PortalActions = {
-  upsert: (id: string, node: ReactNode, onBackPress?: () => void) => void;
+  upsert: (entry: PortalEntry) => void;
   remove: (id: string) => void;
 };
 
 const PortalActionsContext = createContext<PortalActions | null>(null);
-const PortalEntriesContext = createContext<PortalEntry[]>([]);
+const isWeb = Platform.OS === 'web';
+
+const focusableSelector = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
+
+function getTabStops(layer: HTMLElement) {
+  return Array.from(layer.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) =>
+    element.tabIndex >= 0 &&
+    !element.matches(':disabled') &&
+    !element.closest('[aria-disabled="true"], [aria-hidden="true"], [inert]') &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility === 'visible',
+  );
+}
 
 /**
- * Provedor raiz para renderizar modais na mesma árvore de UI do app (evitando
- * o atraso de apresentação de janelas nativas do <Modal> no Expo Go).
+ * Renderiza modais na mesma árvore de UI do app, sem abrir uma janela nativa separada.
  */
 export function ModalPortalProvider({ children }: PropsWithChildren) {
   const [entries, setEntries] = useState<PortalEntry[]>([]);
+  const backgroundRef = useRef<View>(null);
 
-  const upsert = useCallback((id: string, node: ReactNode, onBackPress?: () => void) => {
+  const upsert = useCallback((entry: PortalEntry) => {
     setEntries((prev) => {
-      const index = prev.findIndex((entry) => entry.id === id);
-      if (index === -1) {
-        return [...prev, { id, node, onBackPress }];
-      }
+      const index = prev.findIndex(({ id }) => id === entry.id);
+      if (index === -1) return [...prev, entry];
+
       const current = prev[index]!;
-      if (current.node === node && current.onBackPress === onBackPress) {
+      if (
+        current.node === entry.node &&
+        current.dialogLabel === entry.dialogLabel &&
+        current.onBackPress === entry.onBackPress &&
+        current.initialFocusRef === entry.initialFocusRef &&
+        current.returnFocusRef === entry.returnFocusRef
+      ) {
         return prev;
       }
+
       const next = prev.slice();
-      next[index] = { id, node, onBackPress };
+      next[index] = { ...entry, previousFocus: current.previousFocus };
       return next;
     });
   }, []);
 
   const remove = useCallback((id: string) => {
-    setEntries((prev) => {
-      const next = prev.filter((entry) => entry.id !== id);
-      return next.length === prev.length ? prev : next;
-    });
+    setEntries((prev) => prev.filter((entry) => entry.id !== id));
   }, []);
 
   const actions = useMemo<PortalActions>(() => ({ upsert, remove }), [remove, upsert]);
+  const modalOpen = entries.length > 0;
 
   return (
     <PortalActionsContext.Provider value={actions}>
-      <PortalEntriesContext.Provider value={entries}>{children}</PortalEntriesContext.Provider>
+      <View
+        ref={backgroundRef}
+        style={[styles.root, modalOpen && { pointerEvents: 'none' }]}
+        accessibilityElementsHidden={!isWeb && modalOpen}
+        importantForAccessibility={!isWeb && modalOpen ? 'no-hide-descendants' : 'auto'}>
+        {children}
+      </View>
+      <ModalPortalHost entries={entries} backgroundRef={backgroundRef} />
     </PortalActionsContext.Provider>
   );
 }
 
-/**
- * Host que exibe os modais ativos acima de todas as telas e trata o botão voltar / Escape.
- */
-export function ModalPortalHost() {
-  const entries = useContext(PortalEntriesContext);
-  const topEntry = entries.length > 0 ? entries[entries.length - 1] : undefined;
+function ModalPortalHost({
+  entries,
+  backgroundRef,
+}: {
+  entries: PortalEntry[];
+  backgroundRef: RefObject<View | null>;
+}) {
+  const hostRef = useRef<View>(null);
+  const previousEntriesRef = useRef<PortalEntry[]>([]);
+  const topEntry = entries.at(-1);
+  const topId = topEntry?.id;
   const topOnBackPress = topEntry?.onBackPress;
 
-  useEffect(() => {
-    if (!topEntry) return;
+  useLayoutEffect(() => {
+    const previousEntries = previousEntriesRef.current;
+    const previousTopId = previousEntries.at(-1)?.id;
+    previousEntriesRef.current = entries;
 
-    if (Platform.OS === 'web') {
-      if (typeof window === 'undefined') return;
-      const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') {
-          topOnBackPress?.();
+    if (isWeb) {
+      const background = backgroundRef.current as unknown as HTMLElement | null;
+      const host = hostRef.current as unknown as HTMLElement | null;
+      const activeLayer = host?.lastElementChild as HTMLElement | null | undefined;
+      if (background) background.inert = Boolean(activeLayer);
+      if (host) {
+        for (const layer of Array.from(host.children) as HTMLElement[]) {
+          layer.inert = layer !== activeLayer;
         }
+      }
+
+      if (topId === previousTopId && (!activeLayer || activeLayer.contains(document.activeElement))) return;
+
+      for (const entry of previousEntries.slice().reverse()) {
+        if (entries.some(({ id }) => id === entry.id)) continue;
+        const target = (entry.returnFocusRef?.current as unknown as HTMLElement | null) ?? entry.previousFocus;
+        if (target?.isConnected && (activeLayer ?? background)?.contains(target)) {
+          target.focus({ preventScroll: true });
+          if (target === document.activeElement) return;
+        }
+      }
+
+      if (activeLayer) {
+        const stops = getTabStops(activeLayer);
+        const target = (topEntry?.initialFocusRef?.current as unknown as HTMLElement | null)
+          ?? stops.find((stop) => stop.matches('input, [aria-checked="true"]'))
+          ?? stops[0]
+          ?? activeLayer;
+        target.focus({ preventScroll: true });
+        if (!activeLayer.contains(document.activeElement)) activeLayer.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (topId === previousTopId) return;
+    const previousTop = previousEntries.at(-1);
+    const closedTop = previousTop && !entries.some(({ id }) => id === previousTop.id);
+    const target = (closedTop ? previousTop.returnFocusRef?.current : null)
+      ?? topEntry?.initialFocusRef?.current;
+    if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+  }, [backgroundRef, entries, topEntry, topId]);
+
+  useEffect(() => {
+    if (!topId) return;
+
+    if (isWeb) {
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.defaultPrevented) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          topOnBackPress?.();
+          return;
+        }
+        if (event.key !== 'Tab') return;
+
+        const host = hostRef.current as unknown as HTMLElement | null;
+        const layer = host?.lastElementChild as HTMLElement | null;
+        if (!layer) return;
+
+        const stops = getTabStops(layer);
+        const orderedStops = event.shiftKey ? stops.reverse() : stops;
+        const direction = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+        const current = document.activeElement;
+        const next = current && layer.contains(current)
+          ? orderedStops.find((stop) => current.compareDocumentPosition(stop) & direction)
+          : undefined;
+
+        event.preventDefault();
+        (next ?? orderedStops[0] ?? layer).focus();
       };
       window.addEventListener('keydown', handleKeyDown);
       return () => window.removeEventListener('keydown', handleKeyDown);
@@ -92,46 +199,61 @@ export function ModalPortalHost() {
       return true;
     });
     return () => subscription.remove();
-  }, [topEntry, topOnBackPress]);
+  }, [topId, topOnBackPress]);
 
-  if (entries.length === 0) return null;
+  if (!topEntry) return null;
 
   return (
-    <View style={[styles.host, { pointerEvents: 'box-none' }]}>
-      {entries.map((entry, index) => (
-        <View
-          key={entry.id}
-          style={[styles.entryLayer, { pointerEvents: 'box-none' }]}
-          accessibilityViewIsModal={index === entries.length - 1}>
-          {entry.node}
-        </View>
-      ))}
+    <View ref={hostRef} style={styles.host}>
+      {entries.map((entry) => {
+        const active = entry.id === topId;
+        return (
+          <View
+            key={entry.id}
+            style={[styles.entryLayer, { pointerEvents: active ? 'box-none' : 'none' }]}
+            role="dialog"
+            accessibilityLabel={entry.dialogLabel}
+            aria-modal={isWeb && active ? true : undefined}
+            tabIndex={isWeb ? -1 : undefined}
+            accessibilityViewIsModal={active}
+            accessibilityElementsHidden={!isWeb && !active}
+            importantForAccessibility={!isWeb && !active ? 'no-hide-descendants' : 'auto'}
+            onAccessibilityEscape={active ? entry.onBackPress : undefined}>
+            {entry.node}
+          </View>
+        );
+      })}
     </View>
   );
 }
 
-type ModalPortalProps = {
-  children: ReactNode;
-  onBackPress?: () => void;
-};
-
-/**
- * Teleporta o conteúdo do modal para o ModalPortalHost no layout raiz.
- */
-export function ModalPortal({ children, onBackPress }: ModalPortalProps) {
+export function ModalPortal({
+  children,
+  dialogLabel,
+  onBackPress,
+  initialFocusRef,
+  returnFocusRef,
+}: ModalPortalProps) {
   const actions = useContext(PortalActionsContext);
   const portalId = useId();
 
   useEffect(() => {
     if (!actions) return;
-    actions.upsert(portalId, children, onBackPress);
-  }, [actions, children, onBackPress, portalId]);
+    const activeElement = isWeb ? document.activeElement : null;
+    actions.upsert({
+      id: portalId,
+      node: children,
+      dialogLabel,
+      onBackPress,
+      initialFocusRef,
+      returnFocusRef,
+      previousFocus: isWeb && activeElement instanceof HTMLElement ? activeElement : undefined,
+    });
+  }, [actions, children, dialogLabel, initialFocusRef, onBackPress, portalId, returnFocusRef]);
 
   useEffect(() => {
     if (!actions) return;
-    return () => {
-      actions.remove(portalId);
-    };
+    return () => actions.remove(portalId);
   }, [actions, portalId]);
 
   if (!actions) {
@@ -142,7 +264,7 @@ export function ModalPortal({ children, onBackPress }: ModalPortalProps) {
         animationType="none"
         onRequestClose={onBackPress}
         statusBarTranslucent>
-        <GestureHandlerRootView style={styles.fallbackRoot}>{children}</GestureHandlerRootView>
+        <GestureHandlerRootView style={styles.root}>{children}</GestureHandlerRootView>
       </Modal>
     );
   }
@@ -151,14 +273,15 @@ export function ModalPortal({ children, onBackPress }: ModalPortalProps) {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   host: {
     ...StyleSheet.absoluteFill,
     zIndex: 9999,
+    pointerEvents: 'box-none',
   },
   entryLayer: {
     ...StyleSheet.absoluteFill,
-  },
-  fallbackRoot: {
-    flex: 1,
   },
 });

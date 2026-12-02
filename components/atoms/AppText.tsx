@@ -1,3 +1,4 @@
+import { type Ref } from 'react';
 import { StyleSheet, Text, TextProps } from 'react-native';
 
 import { Theme } from '@/constants/theme';
@@ -15,6 +16,9 @@ type AppTextProps = TextProps & {
   peso?: TextWeight;
   familia?: TextFamily;
   tabular?: boolean;
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  ref?: Ref<Text>;
+  tabIndex?: -1 | 0;
 };
 
 function resolveFontFamily(family: TextFamily, peso: TextWeight): string {
@@ -39,6 +43,8 @@ export function AppText({
   peso = 'normal',
   familia,
   tabular = false,
+  headingLevel,
+  ref,
   style,
   children,
   ...props
@@ -49,6 +55,9 @@ export function AppText({
 
   return (
     <Text
+      ref={ref}
+      accessibilityRole={headingLevel ? 'header' : undefined}
+      {...(headingLevel && { 'aria-level': headingLevel })}
       style={[
         styles.base,
         textStyle[tipo],

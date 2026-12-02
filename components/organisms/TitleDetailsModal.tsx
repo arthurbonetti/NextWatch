@@ -65,6 +65,7 @@ export function TitleDetailsModal({
 
   return (
     <AnimatedModalShell
+      dialogLabel={activeTitle.title}
       visible={visible}
       onClose={onClose}
       variant="center"

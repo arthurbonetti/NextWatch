@@ -1,5 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { View } from 'react-native';
+import { useRef } from 'react';
+import { Platform, Text, View } from 'react-native';
 
 import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
@@ -13,6 +14,8 @@ import {
   formatUserRatingOutOfFive,
   type TitleRatingSummary,
 } from '@/utils/titleRating';
+
+const DIALOG_TITLE = 'Fontes das avaliações';
 
 type RatingInfoSheetProps = {
   visible: boolean;
@@ -31,6 +34,7 @@ export function RatingInfoSheet({
 }: RatingInfoSheetProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const titleRef = useRef<Text>(null);
   const metacriticScore = getMetacriticScore(title);
   const formattedVotes = typeof voteCount === 'number' && voteCount > 0 ? formatCount(voteCount) : null;
   const hasUserRatings = Boolean(userRatingSummary && userRatingSummary.count > 0);
@@ -41,13 +45,24 @@ export function RatingInfoSheet({
       visible={visible}
       variant="sheet"
       onClose={onClose}
-      dragEntireSheet
+      dialogLabel={DIALOG_TITLE}
+      initialFocusRef={titleRef}
+      backdropAccessibilityLabel="Fechar fontes das avaliações"
+      keyboardAvoiding
+      scrollable
+      scrollContentStyle={styles.content}
       sheetStyle={styles.card}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <MaterialIcons name="star" size={18} color={colors.accentPrimary} />
-          <AppText tipo="subtitulo" peso="forte" style={styles.title}>
-            Fontes das avaliações
+          <AppText
+            ref={titleRef}
+            headingLevel={2}
+            tabIndex={Platform.OS === 'web' ? -1 : undefined}
+            tipo="subtitulo"
+            peso="forte"
+            style={styles.title}>
+            {DIALOG_TITLE}
           </AppText>
         </View>
       </View>
@@ -112,6 +127,8 @@ const createStyles = (theme: Theme) => ({
     borderTopLeftRadius: theme.radius.xl,
     borderTopRightRadius: theme.radius.xl,
     paddingHorizontal: theme.spacing.lg,
+  },
+  content: {
     gap: theme.spacing.md,
   },
   header: {
@@ -126,6 +143,7 @@ const createStyles = (theme: Theme) => ({
     gap: theme.spacing.sm,
   },
   title: {
+    flexShrink: 1,
     color: theme.colors.textPrimary,
     fontSize: 17,
   },

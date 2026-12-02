@@ -234,6 +234,7 @@ export default function SubscriptionsScreen() {
       </ScrollView>
 
       <AnimatedModalShell
+        dialogLabel={actionSubscription?.provider ?? 'Opções da assinatura'}
         visible={actionSubscription !== null}
         onClose={() => setActionSubscription(null)}
         variant="sheet"

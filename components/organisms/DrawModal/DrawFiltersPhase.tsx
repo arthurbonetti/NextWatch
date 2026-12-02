@@ -171,7 +171,7 @@ export function DrawFiltersPhase({
             <AppText tipo="legenda" peso="forte" style={styles.filterLabel}>
               TIPO
             </AppText>
-            <View style={styles.chipGrid}>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Tipo de título" style={styles.chipGrid}>
               {KIND_OPTIONS.map((option) => (
                 <FilterChip
                   key={option.value}

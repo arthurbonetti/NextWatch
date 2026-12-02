@@ -30,6 +30,7 @@ import { useMyList } from '@/hooks/useMyList';
 import { useTitleRatingSummaries } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { formatCount } from '@/utils/format';
+import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 15 };
 
@@ -156,11 +157,16 @@ export default function ExploreScreen() {
 
       <ScrollView
         horizontal
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Tipo de título"
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.quickFilters}>
         {(['Todos', 'Filme', 'Série', 'Anime'] as const).map((filter) => (
           <Pressable
             key={filter}
+            {...selectionKeyboardProps(explore.kindFilter === filter)}
+            accessibilityRole="radio"
+            aria-checked={explore.kindFilter === filter}
             onPress={() => explore.setKindFilter(filter)}
             style={({ pressed }) => [
               styles.quickChip,
@@ -260,7 +266,7 @@ export default function ExploreScreen() {
 
               <View style={styles.resultsHeader}>
                 <View style={styles.resultsHeaderCopy}>
-                  <AppText tipo="subtitulo" peso="forte" style={styles.resultsTitle}>
+                  <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.resultsTitle}>
                     {explore.search.trim() ? 'Resultados da busca' : 'Títulos para assistir'}
                   </AppText>
                   <AppText tipo="legenda" tabular style={styles.resultsSubtitle}>

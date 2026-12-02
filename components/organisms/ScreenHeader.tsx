@@ -54,7 +54,7 @@ export function ScreenHeader({
                 {eyebrow}
               </AppText>
             )}
-            <AppText tipo="titulo" peso="forte" numberOfLines={1} style={styles.title}>
+            <AppText headingLevel={1} tipo="titulo" peso="forte" numberOfLines={1} style={styles.title}>
               {title}
             </AppText>
           </View>
