@@ -25,7 +25,7 @@ import { TitleArtwork } from '@/components/atoms/TitleArtwork';
 import {
   formatAverageRating,
   getMetacriticScore,
-  getTitleServices,
+  getConfirmedTitleServices,
 } from '@/constants/catalog';
 import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
@@ -121,7 +121,7 @@ export function TitleDetailCard({
   }
 
   const displayDuration = duration || title.duration;
-  const uniqueTitleServices = Array.from(new Set(getTitleServices(title)));
+  const uniqueTitleServices = getConfirmedTitleServices(title);
   const enabledSet = enabledServices ? new Set(enabledServices) : null;
   const matchedSubscriptions = activeSubscriptions.filter((sub) =>
     uniqueTitleServices.includes(sub.provider),
@@ -145,7 +145,7 @@ export function TitleDetailCard({
         }));
 
   const hasMultipleWatchOptions = watchOptions.length > 1;
-  const primaryProvider = watchOptions[0]?.provider ?? 'Netflix';
+  const primaryProvider = watchOptions[0]?.provider;
 
   const metacritic = getMetacriticScore(title);
   const averageRating = formatAverageRating(title);
@@ -277,7 +277,7 @@ export function TitleDetailCard({
       setStreamingDrawerOpen(nextOpen);
       return;
     }
-    handleOpenProvider(primaryProvider);
+    if (primaryProvider) handleOpenProvider(primaryProvider);
   };
 
   const handleMarkWatchedPress = () => {
@@ -649,40 +649,42 @@ export function TitleDetailCard({
                   </Animated.View>
                 </Pressable>
 
-                <Pressable
-                  style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed]}
-                  onPress={handlePrimaryWatchPress}
-                  accessibilityRole="button"
-                  accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
-                  accessibilityLabel={
-                    hasMultipleWatchOptions
-                      ? orderedUserSubscriptions.length > 1
-                        ? 'Assistir em um dos seus streamings'
-                        : 'Escolher onde assistir'
-                      : `Assistir no ${primaryProvider}`
-                  }>
-                  {!hasMultipleWatchOptions && <ServiceLogo name={primaryProvider} size={22} />}
-                  <AppText
-                    peso="forte"
-                    numberOfLines={2}
-                    style={[
-                      styles.primaryCtaText,
-                      hasMultipleWatchOptions && styles.primaryCtaMultiText,
-                    ]}>
-                    {hasMultipleWatchOptions
-                      ? orderedUserSubscriptions.length > 1
-                        ? 'Assistir em um dos seus streamings'
-                        : 'Escolha onde assistir'
-                      : `Assistir no ${primaryProvider}`}
-                  </AppText>
-                  {hasMultipleWatchOptions ? (
-                    <Animated.View style={drawerChevronAnimatedStyle}>
-                      <MaterialIcons name="chevron-right" size={21} color={colors.textOnAccent} />
-                    </Animated.View>
-                  ) : (
-                    <MaterialIcons name="open-in-new" size={18} color={colors.textOnAccent} />
-                  )}
-                </Pressable>
+                {primaryProvider && (
+                  <Pressable
+                    style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed]}
+                    onPress={handlePrimaryWatchPress}
+                    accessibilityRole="button"
+                    accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
+                    accessibilityLabel={
+                      hasMultipleWatchOptions
+                        ? orderedUserSubscriptions.length > 1
+                          ? 'Assistir em um dos seus streamings'
+                          : 'Escolher onde assistir'
+                        : `Assistir no ${primaryProvider}`
+                    }>
+                    {!hasMultipleWatchOptions && <ServiceLogo name={primaryProvider} size={22} />}
+                    <AppText
+                      peso="forte"
+                      numberOfLines={2}
+                      style={[
+                        styles.primaryCtaText,
+                        hasMultipleWatchOptions && styles.primaryCtaMultiText,
+                      ]}>
+                      {hasMultipleWatchOptions
+                        ? orderedUserSubscriptions.length > 1
+                          ? 'Assistir em um dos seus streamings'
+                          : 'Escolha onde assistir'
+                        : `Assistir no ${primaryProvider}`}
+                    </AppText>
+                    {hasMultipleWatchOptions ? (
+                      <Animated.View style={drawerChevronAnimatedStyle}>
+                        <MaterialIcons name="chevron-right" size={21} color={colors.textOnAccent} />
+                      </Animated.View>
+                    ) : (
+                      <MaterialIcons name="open-in-new" size={18} color={colors.textOnAccent} />
+                    )}
+                  </Pressable>
+                )}
               </View>
 
               <CollapsibleSection

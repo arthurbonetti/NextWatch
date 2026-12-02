@@ -71,18 +71,24 @@ export default function TitleDetailsScreen() {
   const { title } = controller;
 
   if (!title) {
+    const isLoading = !controller.storageReady || controller.resolvingFallback;
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScreenHeader title="Detalhes" showBack fallbackHref="/(tabs)/explore" />
         <View style={styles.notFound}>
           <MaterialIcons name="movie-filter" size={40} color={colors.accentLink} />
           <AppText tipo="subtitulo" peso="forte" style={styles.notFoundTitle}>
-            {controller.catalogStatus === 'loading' ||
-            !controller.storageReady ||
-            controller.resolvingFallback
-              ? 'Carregando título…'
-              : 'Título não encontrado'}
+            {controller.titleLoadError
+              ? 'Não foi possível carregar o título'
+              : isLoading
+                ? 'Carregando título…'
+                : 'Título não encontrado'}
           </AppText>
+          {controller.titleLoadError && (
+            <Pressable onPress={() => { void controller.retryTitle(); }} accessibilityRole="button">
+              <AppText peso="forte" style={styles.link}>Tentar novamente</AppText>
+            </Pressable>
+          )}
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/explore'))}
             accessibilityRole="button">
@@ -160,10 +166,12 @@ export default function TitleDetailsScreen() {
             onPressService={controller.handleOpenService}
           />
 
-          {!controller.isSerialTitle && (
+          {(!controller.isSerialTitle ||
+            (controller.titleMarkedWatched && controller.seriesProgress.totalWatchedEpisodes === 0)) && (
             <MovieProgressSection
               titleName={title.title}
-              watched={controller.movieWatched}
+              watched={controller.isSerialTitle ? controller.titleMarkedWatched : controller.movieWatched}
+              isSerial={controller.isSerialTitle}
               onToggleWatched={controller.handleToggleMovieWatched}
             />
           )}

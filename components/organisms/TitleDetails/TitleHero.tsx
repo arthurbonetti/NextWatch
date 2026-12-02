@@ -105,7 +105,8 @@ export function TitleHero({
   const heroBackdropHeight = 256 + topInset;
   const posterBgColor = title.color || colors.heroBg;
   const statusIsActive = statusLabel ? isActiveSeriesStatus(statusLabel) : false;
-  const metaParts = [String(title.year), title.kind, durationLabel];
+  const metaParts = [String(title.year), title.kind];
+  if (durationLabel) metaParts.push(durationLabel);
   if (episodeDuration && episodeDuration !== durationLabel) {
     metaParts.push(episodeDuration);
   }

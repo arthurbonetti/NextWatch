@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { getConfirmedTitleServices, getTitleServices, isMediaTitle } from '../constants/catalog.ts';
 import type { MediaTitle } from '../types/media.ts';
 import {
   filterAndRankTitlesBySearch,
@@ -29,6 +30,15 @@ function makeTitle(overrides: Partial<MediaTitle> & { id: string; title: string 
     ...overrides,
   };
 }
+
+test('legacy TMDB snapshots do not show an unconfirmed provider and can omit it', () => {
+  const legacy = makeTitle({ id: 'tmdb-movie-1', title: 'Filme', catalogSource: 'tmdb' });
+  assert.deepEqual(getTitleServices(legacy), []);
+  assert.deepEqual(getConfirmedTitleServices(legacy), []);
+  assert.equal(isMediaTitle({ ...legacy, service: undefined, services: undefined }), true);
+  assert.deepEqual(getConfirmedTitleServices({ ...legacy, providerRegion: 'BR' }), ['Netflix']);
+  assert.deepEqual(getConfirmedTitleServices({ ...legacy, providerRegion: 'BR', services: [] }), []);
+});
 
 test('prepareSearchQuery normalizes diacritics, punctuation, and token boundaries once', () => {
   assert.deepEqual(prepareSearchQuery('  Ficção-Científica!  '), {

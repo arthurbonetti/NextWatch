@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
@@ -45,6 +45,9 @@ export default function LoginScreen() {
 
   const forgotPasswordRef = useRef<View>(null);
   const recoveryTitleRef = useRef<Text>(null);
+  const emailInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInput>(null);
+  const recoveryEmailInputRef = useRef<TextInput>(null);
   const [recoveryVisible, setRecoveryVisible] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryEmailError, setRecoveryEmailError] = useState('');
@@ -84,7 +87,14 @@ export default function LoginScreen() {
           ? ''
           : 'E-mail ou senha inválidos.',
     );
-    if (!validEmail || !validPassword) return;
+    if (!validEmail) {
+      emailInputRef.current?.focus();
+      return;
+    }
+    if (!validPassword) {
+      passwordInputRef.current?.focus();
+      return;
+    }
 
     const ok = await signIn(normalizedEmail, password);
     if (ok) {
@@ -108,6 +118,7 @@ export default function LoginScreen() {
     const normalized = recoveryEmail.trim();
     if (!isValidEmail(normalized)) {
       setRecoveryEmailError('Informe um e-mail válido.');
+      recoveryEmailInputRef.current?.focus();
       return;
     }
     setRecoveryEmailError('');
@@ -157,8 +168,16 @@ export default function LoginScreen() {
               </View>
 
               {showPasswordResetSuccess ? (
-                <View style={[styles.feedbackBanner, styles.successBanner]}>
-                  <MaterialIcons name="check-circle-outline" size={18} color={colors.successText} />
+                <View
+                  style={[styles.feedbackBanner, styles.successBanner]}
+                  accessibilityLiveRegion="polite">
+                  <MaterialIcons
+                    name="check-circle-outline"
+                    size={18}
+                    color={colors.successText}
+                    accessible={false}
+                    importantForAccessibility="no"
+                  />
                   <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
                     Senha redefinida com sucesso! Entre com sua nova senha.
                   </AppText>
@@ -175,6 +194,7 @@ export default function LoginScreen() {
               />
 
               <AppInput
+                ref={emailInputRef}
                 rotulo="E-mail"
                 placeholder="seu@email.com"
                 value={email}
@@ -184,10 +204,12 @@ export default function LoginScreen() {
                 keyboardType="email-address"
                 textContentType="emailAddress"
                 returnKeyType="next"
+                onSubmitEditing={() => passwordInputRef.current?.focus()}
                 editable={!isLoading}
                 erro={emailError}
               />
               <PasswordInput
+                ref={passwordInputRef}
                 rotulo="Senha"
                 placeholder="Digite sua senha"
                 labelAccessory={
@@ -271,6 +293,7 @@ export default function LoginScreen() {
         </AppText>
 
         <AppInput
+          ref={recoveryEmailInputRef}
           rotulo="E-mail da conta"
           placeholder="seu@email.com"
           value={recoveryEmail}
@@ -291,8 +314,17 @@ export default function LoginScreen() {
         />
 
         {recoveryError ? (
-          <View style={[styles.feedbackBanner, styles.errorBanner]}>
-            <MaterialIcons name="error-outline" size={18} color={colors.dangerText} />
+          <View
+            style={[styles.feedbackBanner, styles.errorBanner]}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="assertive">
+            <MaterialIcons
+              name="error-outline"
+              size={18}
+              color={colors.dangerText}
+              accessible={false}
+              importantForAccessibility="no"
+            />
             <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.errorText]}>
               {recoveryError}
             </AppText>
@@ -300,8 +332,16 @@ export default function LoginScreen() {
         ) : null}
 
         {recoverySuccess ? (
-          <View style={[styles.feedbackBanner, styles.successBanner]}>
-            <MaterialIcons name="mark-email-read" size={18} color={colors.successText} />
+          <View
+            style={[styles.feedbackBanner, styles.successBanner]}
+            accessibilityLiveRegion="polite">
+            <MaterialIcons
+              name="mark-email-read"
+              size={18}
+              color={colors.successText}
+              accessible={false}
+              importantForAccessibility="no"
+            />
             <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
               {recoverySuccess}
             </AppText>

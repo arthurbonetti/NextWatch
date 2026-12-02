@@ -9,6 +9,7 @@ import {
   loginWithCredentials,
   onAuthStateChange,
   registerAccount,
+  type RegistrationResult,
   requestPasswordReset,
   restoreAuthSession,
 } from '@/services/authService';
@@ -25,9 +26,9 @@ import {
   completePasswordRecovery as completePasswordRecoveryService,
   type RecoverySessionHandle,
 } from '@/services/recoveryService';
+import { initializeUserProfile } from '@/services/repositories/profileRepo';
 import { clearSubscriptionsLocalCache } from '@/services/subscriptionsLocalCache';
 import {
-  type AuthSession,
   type AuthStatus,
   type AuthUser,
   type UpdatePasswordPayload,
@@ -73,7 +74,7 @@ type AuthContextValue = {
   needsPostSignupOnboarding: boolean;
   needsHomeWelcomeTour: boolean;
   signIn: (email: string, password: string) => Promise<boolean>;
-  signUp: (name: string, email: string, password: string) => Promise<boolean>;
+  signUp: (name: string, email: string, password: string) => Promise<RegistrationResult['status'] | 'error'>;
   signOut: () => Promise<void>;
   updatePassword: (payload: UpdatePasswordPayload) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
@@ -111,7 +112,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => readPersistedRecoveryLock());
   const [needsPostSignupOnboarding, setNeedsPostSignupOnboarding] = useState(false);
   const [needsHomeWelcomeTour, setNeedsHomeWelcomeTour] = useState(false);
-  const signingUpRef = useRef(false);
+  const authActionInFlight = useRef(false);
 
   const setRecoveryLocked = useCallback((locked: boolean) => {
     writePersistedRecoveryLock(locked);
@@ -127,15 +128,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setRecoveryLocked(true);
       }
       if (session) {
-        if (signingUpRef.current) {
-          setNeedsPostSignupOnboarding(true);
-          void writePendingOnboardingUserId(session.user.id);
-        }
+        if (authActionInFlight.current) return;
         setUser((prev) => mergeSessionUser(prev, session.user));
         setToken(session.accessToken);
         setStatus('success');
       } else if (event === 'SIGNED_OUT') {
-        signingUpRef.current = false;
+        authActionInFlight.current = false;
         setNeedsPostSignupOnboarding(false);
         setNeedsHomeWelcomeTour(false);
         void clearPendingOnboardingUserId();
@@ -161,9 +159,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           );
           setNeedsPostSignupOnboarding(pending);
           setNeedsHomeWelcomeTour(pendingTour);
-          if (!pending && pendingUserId) {
-            void clearPendingOnboardingUserId();
-          }
+          if (pending) void initializeUserProfile(session.user.id, session.user.name);
           if (!pendingTour && pendingTourUserId && !pending) {
             void clearPendingHomeTourUserId();
           }
@@ -173,9 +169,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
         } else {
           setNeedsPostSignupOnboarding(false);
           setNeedsHomeWelcomeTour(false);
-          if (pendingUserId) {
-            void clearPendingOnboardingUserId();
-          }
           if (pendingTourUserId) {
             void clearPendingHomeTourUserId();
           }
@@ -203,58 +196,55 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const runAuthAction = useCallback(
     async (
-      action: () => Promise<AuthSession>,
+      action: () => Promise<RegistrationResult>,
       fallbackMessage: string,
-      options?: { markPendingOnboarding?: boolean },
-    ) => {
-      const markPendingOnboarding = Boolean(options?.markPendingOnboarding);
+      isSignup = false,
+    ): Promise<RegistrationResult['status'] | 'error'> => {
+      if (authActionInFlight.current) return 'error';
+      authActionInFlight.current = true;
       setStatus('loading');
       setErrorMessage(null);
 
-      if (markPendingOnboarding) {
-        signingUpRef.current = true;
-        setNeedsPostSignupOnboarding(true);
-        setNeedsHomeWelcomeTour(false);
-        void clearPendingHomeTourUserId();
-      } else {
-        signingUpRef.current = false;
-        setNeedsPostSignupOnboarding(false);
-        setNeedsHomeWelcomeTour(false);
-        void clearPendingOnboardingUserId();
-        void clearPendingHomeTourUserId();
-      }
-
       try {
-        const session = await action();
-        if (markPendingOnboarding) {
-          await writePendingOnboardingUserId(session.user.id);
-          signingUpRef.current = false;
+        const result = await action();
+        if (result.status === 'confirmation-pending') {
+          if (result.userId) await writePendingOnboardingUserId(result.userId);
+          setStatus('idle');
+          return result.status;
         }
+
+        const { session } = result;
+        const pending = isSignup || shouldRequirePostSignupOnboarding(
+          session.user.id,
+          await readPendingOnboardingUserId(),
+        );
+        if (isSignup) await writePendingOnboardingUserId(session.user.id);
+        if (pending) await initializeUserProfile(session.user.id, session.user.name);
+        await clearPendingHomeTourUserId();
+        setNeedsPostSignupOnboarding(pending);
+        setNeedsHomeWelcomeTour(false);
         setRecoveryLocked(false);
         setUser((prev) => mergeSessionUser(prev, session.user));
         setToken(session.accessToken);
         setStatus('success');
-        return true;
+        return result.status;
       } catch (error) {
-        if (markPendingOnboarding) {
-          signingUpRef.current = false;
-          setNeedsPostSignupOnboarding(false);
-          void clearPendingOnboardingUserId();
-        }
         setStatus('error');
         setErrorMessage(error instanceof Error ? error.message : fallbackMessage);
-        return false;
+        return 'error';
+      } finally {
+        authActionInFlight.current = false;
       }
     },
     [setRecoveryLocked],
   );
 
   const signIn = useCallback(
-    (email: string, password: string) =>
-      runAuthAction(
-        () => loginWithCredentials({ email, password }),
+    async (email: string, password: string) =>
+      (await runAuthAction(
+        async () => ({ status: 'authenticated', session: await loginWithCredentials({ email, password }) }),
         'Não foi possível autenticar. Verifique sua conexão e tente novamente.',
-      ),
+      )) === 'authenticated',
     [runAuthAction],
   );
 
@@ -263,13 +253,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
       runAuthAction(
         () => registerAccount({ name, email, password }),
         'Não foi possível criar sua conta. Tente novamente.',
-        { markPendingOnboarding: true },
+        true,
       ),
     [runAuthAction],
   );
 
   const signOut = useCallback(async () => {
-    signingUpRef.current = false;
+    authActionInFlight.current = false;
     setNeedsPostSignupOnboarding(false);
     setNeedsHomeWelcomeTour(false);
     void clearPendingOnboardingUserId();
@@ -310,7 +300,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const cancelPasswordRecovery = useCallback(async () => {
     const hadRecoveryLock = isPasswordRecovery || readPersistedRecoveryLock();
-    signingUpRef.current = false;
+    authActionInFlight.current = false;
     setNeedsPostSignupOnboarding(false);
     setNeedsHomeWelcomeTour(false);
     void clearPendingOnboardingUserId();
@@ -330,7 +320,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const completePasswordRecovery = useCallback(
     async (newPassword: string, handle?: RecoverySessionHandle | null) => {
       await completePasswordRecoveryService(newPassword, handle);
-      signingUpRef.current = false;
+      authActionInFlight.current = false;
       setNeedsPostSignupOnboarding(false);
       setNeedsHomeWelcomeTour(false);
       void clearPendingOnboardingUserId();
@@ -347,7 +337,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const completePostSignupOnboarding = useCallback(async () => {
-    signingUpRef.current = false;
     const currentUserId = user?.id ?? null;
     if (currentUserId) {
       await writePendingHomeTourUserId(currentUserId);

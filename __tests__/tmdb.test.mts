@@ -33,8 +33,9 @@ registerHooks({
 });
 
 const { searchCatalogTitles } = await import('../services/tmdb/search.ts');
-const { fetchAllCatalogForProviders } = await import('../services/tmdb/details.ts');
+const { fetchAllCatalogForProviders, fetchTitleById } = await import('../services/tmdb/details.ts');
 const { request } = await import('../services/tmdb/client.ts');
+const { extractProvidersFromDetails } = await import('../services/tmdb/providers.ts');
 const { withRequestTimeout } = await import('../utils/http.ts');
 
 type ProxyCall = { endpoint: string; params: Record<string, string> };
@@ -76,7 +77,7 @@ test('search publishes both media types before progressively enriching providers
     return rejectOnAbort(signal);
   });
 
-  const search = searchCatalogTitles('teste', ['Netflix'], controller.signal, (batch) => {
+  const search = searchCatalogTitles('teste', controller.signal, (batch) => {
     batches.push(batch);
     if (batches.length === 1) firstResults.resolve(batch);
     if (batches.length === 2) allBasicResults.resolve(batch);
@@ -87,14 +88,15 @@ test('search publishes both media types before progressively enriching providers
   releaseTvSearch.resolve();
   const basic = await allBasicResults.promise;
   assert.deepEqual(basic.map(({ id, service }) => [id, service]), [
-    ['tmdb-movie-1', 'Netflix'],
-    ['tmdb-tv-2', 'Netflix'],
+    ['tmdb-movie-1', undefined],
+    ['tmdb-tv-2', undefined],
   ]);
   releaseMovies.resolve();
   await movieEnriched.promise;
   assert.equal(batches[2][1]?.id, 'tmdb-tv-2');
   assert.equal(batches[2][1], basic[1]);
-  assert.equal(basic[0].service, 'Netflix');
+  assert.equal(basic[0].service, undefined);
+  assert.equal(batches[2][0].providerRegion, 'BR');
 
   controller.abort();
   await assert.rejects(search, { name: 'AbortError' });
@@ -126,12 +128,16 @@ test('search keeps movie results if TV fails and limits provider enrichment', { 
   });
 
   const onBatch = t.mock.fn();
-  const search = searchCatalogTitles('teste', [], undefined, onBatch);
+  const search = searchCatalogTitles('teste', undefined, onBatch);
   await firstSixStarted.promise;
   assert.equal(onBatch.mock.calls[0].arguments[0].length, 20);
   assert.equal(providerCalls, 6);
   releaseProviders.resolve();
-  assert.equal((await search).length, 20);
+  const result = await search;
+  assert.equal(result.coverage, 'partial');
+  assert.equal(result.titles.length, 20);
+  assert.equal(result.titles.filter((title) => title.providerRegion === 'BR').length, 16);
+  assert.ok(result.titles.every((title) => title.service === undefined));
   assert.equal(peakProviders, 6);
   assert.equal(providerCalls, 16);
 });
@@ -225,6 +231,87 @@ test('catalog aborts active discover bodies and prevents the remaining pages fro
   await assert.rejects(catalog, { name: 'AbortError' });
   assert.equal(signals.length, 6);
   assert.ok(signals.every((signal) => signal.aborted));
+});
+
+test('catalog keeps successful pages and retries only the failed page', async (t) => {
+  let failPage = true;
+  const requests: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+    const { endpoint, params } = readProxyCall(init);
+    if (endpoint.startsWith('/watch/providers/')) {
+      return Response.json({ results: [{ provider_id: 1, provider_name: 'Netflix' }] });
+    }
+    requests.push(`${endpoint}/${params.page}`);
+    if (endpoint === '/discover/movie' && params.page === '2' && failPage) {
+      return new Response(null, { status: 503, headers: { 'Retry-After': '30' } });
+    }
+    const id = Number(params.page);
+    return Response.json({ total_pages: 3, results: [{ id, title: `Título ${id}` }] });
+  });
+
+  const partial = await fetchAllCatalogForProviders(['Netflix']);
+  assert.equal(partial.coverage, 'partial');
+  assert.equal(partial.titles.length, 5);
+  assert.deepEqual(partial.failedPages?.map(({ endpoint, page }) => [endpoint, page]), [['movie', 2]]);
+
+  failPage = false;
+  requests.length = 0;
+  const recovered = await fetchAllCatalogForProviders(['Netflix'], undefined, undefined, partial);
+  assert.equal(recovered.coverage, 'complete');
+  assert.equal(recovered.titles.length, 6);
+  assert.deepEqual(requests, ['/discover/movie/2']);
+});
+
+test('a detail 404 is cached as missing while a 503 can recover on retry', async (t) => {
+  const { queryClient } = await import('../services/queryClient.ts');
+  t.after(() => queryClient.clear());
+  let temporaryFailure = true;
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+    const { endpoint } = readProxyCall(init);
+    if (endpoint === '/movie/5001') {
+      return new Response(null, { status: 404, headers: { 'X-Cache': 'BYPASS' } });
+    }
+    if (endpoint === '/movie/5003') return new Response(null, { status: 404 });
+    assert.equal(endpoint, '/tv/5002');
+    if (temporaryFailure) {
+      return new Response(null, { status: 503, headers: { 'Retry-After': '30' } });
+    }
+    return Response.json({ id: 5002, name: 'Série', 'watch/providers': { results: {} } });
+  });
+
+  assert.equal(await fetchTitleById('tmdb-movie-5001'), null);
+  assert.equal(await fetchTitleById('tmdb-movie-5001'), null);
+  assert.equal(fetch.mock.callCount(), 1);
+  await assert.rejects(fetchTitleById('tmdb-tv-5002'), { status: 503 });
+  temporaryFailure = false;
+  const recovered = await fetchTitleById('tmdb-tv-5002');
+  assert.equal(recovered?.duration, '');
+  assert.equal(recovered?.providerRegion, 'BR');
+  assert.deepEqual(recovered?.services, []);
+  assert.equal(fetch.mock.callCount(), 3);
+  await assert.rejects(fetchTitleById('tmdb-movie-5003'), { status: 404, fromUpstream: false });
+});
+
+test('a failed provider lookup keeps availability unknown', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+    const { endpoint } = readProxyCall(init);
+    if (endpoint === '/search/movie') return Response.json({ results: [{ id: 1, title: 'Teste' }] });
+    if (endpoint === '/search/tv') return Response.json({ results: [] });
+    return new Response(null, { status: 503, headers: { 'Retry-After': '30' } });
+  });
+
+  const { titles } = await searchCatalogTitles('teste');
+  assert.equal(titles.length, 1);
+  assert.equal(titles[0].providerRegion, undefined);
+  assert.equal(titles[0].services, undefined);
+});
+
+test('regional availability keeps a third-party channel separate from a standalone subscription', () => {
+  assert.deepEqual(extractProvidersFromDetails({
+    'watch/providers': { results: { BR: { flatrate: [
+      { provider_id: 1, provider_name: 'Crunchyroll Amazon Channel' },
+    ] } } },
+  }), ['Crunchyroll Amazon Channel']);
 });
 
 test('request distinguishes timeouts from consumer aborts and respects long Retry-After values', async (t) => {

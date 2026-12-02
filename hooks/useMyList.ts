@@ -38,7 +38,7 @@ function parseStoredTitlesData(data: unknown): MediaTitle[] {
   return Array.isArray(data)
     ? data
         .filter(isMediaTitle)
-        .map((item) => (item.catalogSource === 'tmdb' ? { ...item, metacriticScore: null } : item))
+        .map((item) => (item.catalogSource === 'tmdb' ? { ...item, metacriticScore: null, providerRegion: undefined } : item))
     : [];
 }
 

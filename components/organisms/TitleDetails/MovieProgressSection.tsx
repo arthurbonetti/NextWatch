@@ -8,17 +8,25 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 type MovieProgressSectionProps = {
   titleName: string;
   watched: boolean;
+  isSerial?: boolean;
   onToggleWatched: () => void;
 };
 
-/** Bloco de progresso para filmes com barra visual e ação de marcar/desmarcar como assistido. */
+/** Bloco de progresso direto com barra visual e ação de marcar/desmarcar como assistido. */
 export function MovieProgressSection({
   titleName,
   watched,
+  isSerial = false,
   onToggleWatched,
 }: MovieProgressSectionProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+
+  const hintText = watched
+    ? isSerial
+      ? 'Você marcou esta obra como assistida. Toque para desmarcar ou acompanhe episódios abaixo.'
+      : 'Você já assistiu a este filme. Toque para desmarcar.'
+    : 'Ainda não marcado como assistido.';
 
   return (
     <View style={styles.movieProgressSection}>
@@ -50,9 +58,7 @@ export function MovieProgressSection({
 
         <View style={styles.movieProgressRow}>
           <AppText tipo="legenda" style={styles.movieProgressHint}>
-            {watched
-              ? 'Você já assistiu a este filme. Toque para desmarcar.'
-              : 'Ainda não marcado como assistido.'}
+            {hintText}
           </AppText>
           <Pressable
             onPress={onToggleWatched}

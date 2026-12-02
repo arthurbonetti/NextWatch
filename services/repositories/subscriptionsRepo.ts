@@ -1,6 +1,7 @@
 import type { Subscription } from '@/types/subscription';
 import {
   classifySupabaseError,
+  getConfiguredSupabaseClient,
   type SupabaseOutcome,
   withSupabaseClient,
 } from '@/services/supabase';
@@ -56,21 +57,21 @@ function mapRowToSubscription(row: Partial<DbSubscriptionRow>): Subscription | n
   return isSubscription(mapped) ? mapped : null;
 }
 
-export async function fetchSubscriptions(userId: string): Promise<Subscription[] | null> {
-  if (!userId) return null;
+export async function fetchSubscriptions(userId: string, signal: AbortSignal): Promise<Subscription[]> {
+  const client = getConfiguredSupabaseClient();
+  if (!userId || !client) throw new Error('Serviço de assinaturas indisponível.');
 
-  return withSupabaseClient<Subscription[] | null>(null, async (client) => {
-    const { data, error } = await client
-      .from(TABLE_NAME)
-      .select('*')
-      .eq('user_id', userId);
+  const { data, error } = await client
+    .from(TABLE_NAME)
+    .select('*')
+    .eq('user_id', userId)
+    .abortSignal(signal);
 
-    if (error || !Array.isArray(data)) return null;
+  if (error || !Array.isArray(data)) throw new Error('Não foi possível carregar suas assinaturas.');
 
-    return (data as Partial<DbSubscriptionRow>[])
-      .map(mapRowToSubscription)
-      .filter((item): item is Subscription => item !== null);
-  });
+  return (data as Partial<DbSubscriptionRow>[])
+    .map(mapRowToSubscription)
+    .filter((item): item is Subscription => item !== null);
 }
 
 export async function upsertSubscription(

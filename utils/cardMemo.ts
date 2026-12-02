@@ -41,8 +41,8 @@ export function areMediaTitleCardFieldsEqual(
   if (prev === next) return true;
   if (!prev || !next) return false;
 
-  const prevServices = prev.services ?? [prev.service];
-  const nextServices = next.services ?? [next.service];
+  const prevServices = prev.services ?? [];
+  const nextServices = next.services ?? [];
 
   return (
     prev.id === next.id &&
@@ -57,6 +57,7 @@ export function areMediaTitleCardFieldsEqual(
     prev.tmdbPosterPath === next.tmdbPosterPath &&
     prev.tmdbBackdropPath === next.tmdbBackdropPath &&
     prev.service === next.service &&
+    prev.providerRegion === next.providerRegion &&
     areStringArraysEqual(prevServices, nextServices) &&
     areStringArraysEqual(prev.genres, next.genres, 2)
   );

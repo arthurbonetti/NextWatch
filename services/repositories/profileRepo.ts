@@ -148,6 +148,15 @@ export async function fetchUserProfile(userId: string): Promise<UserProfileRecor
   });
 }
 
+export async function initializeUserProfile(userId: string, displayName: string): Promise<void> {
+  await withSupabaseClient(undefined, async (client) => {
+    await client.from(TABLE_NAME).upsert(
+      { user_id: userId, display_name: displayName },
+      { onConflict: 'user_id', ignoreDuplicates: true },
+    );
+  });
+}
+
 export async function upsertUserProfile(
   userId: string,
   input: UpsertUserProfileInput,

@@ -24,7 +24,10 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitlesByIds, useTitlesDurations } from '@/hooks/useCatalog';
 import { DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
-import { useWatchedProgressIds } from '@/hooks/useSeriesProgress';
+import {
+  useReconcileLegacyRouletteWatched,
+  useWatchedProgressIds,
+} from '@/hooks/useSeriesProgress';
 import { useTitleRatingSummaries } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { triggerSelectionHaptic } from '@/utils/haptics';
@@ -33,7 +36,6 @@ import {
   extractVisibleIndexRange,
   type VisibleIndexRange,
 } from '@/utils/ratingSummaryWindow';
-import { buildWatchedTitleIdsOrdered } from '@/utils/watchedProgress';
 
 type ListsTab = 'fila' | 'assistidos';
 
@@ -55,6 +57,13 @@ export default function MyListScreen() {
   const { history, storageReady: historyReady, refreshDrawHistory } = useDrawHistory();
   const { progressTitleIds, progressByTitleId, progressReady, refreshProgressIds } =
     useWatchedProgressIds(user?.id ?? null, token);
+  useReconcileLegacyRouletteWatched(
+    user?.id ?? null,
+    token,
+    history,
+    progressTitleIds,
+    Boolean(historyReady && progressReady),
+  );
 
   const [activeTab, setActiveTab] = useState<ListsTab>('fila');
   const [visitedTabs, setVisitedTabs] = useState<Record<ListsTab, boolean>>({
@@ -84,10 +93,7 @@ export default function MyListScreen() {
     return map;
   }, [history]);
 
-  const watchedIds = useMemo(
-    () => buildWatchedTitleIdsOrdered(history, progressTitleIds),
-    [history, progressTitleIds],
-  );
+  const watchedIds = progressTitleIds;
 
   const windowedSavedTitles = useMemo(
     () =>

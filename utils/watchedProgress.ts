@@ -60,8 +60,26 @@ export function applySeasonToggle(
   return { ...prev, [key]: targetNumbers };
 }
 
-export function isMovieCompleted(progressMap: SeriesProgressMap | undefined): boolean {
+export function isTitleMarkedWatched(progressMap: SeriesProgressMap | undefined): boolean {
   return Boolean(progressMap?.['0']?.includes(1));
+}
+
+export function applyTitleWatchedState(
+  prev: SeriesProgressMap,
+  watched: boolean,
+): SeriesProgressMap {
+  if (watched) {
+    if (isTitleMarkedWatched(prev)) return prev;
+    return { ...prev, '0': [1] };
+  }
+  if (!prev['0']) return prev;
+  const rest = { ...prev };
+  delete rest['0'];
+  return rest;
+}
+
+export function isMovieCompleted(progressMap: SeriesProgressMap | undefined): boolean {
+  return isTitleMarkedWatched(progressMap);
 }
 
 export function isSeriesCompleted(
@@ -196,7 +214,7 @@ export function countWatchedSeriesEpisodes(progressMap: SeriesProgressMap | unde
   return total;
 }
 
-/** Retorna verdadeiro quando o usuário assistiu qualquer porcentagem (> 0%) da obra. */
+/** Retorna verdadeiro quando o usuário assistiu qualquer parte da obra (episódio ou marcação direta). */
 export function hasWatchedAnyPart(input: {
   isSerial: boolean;
   progressMap?: SeriesProgressMap;
@@ -204,10 +222,34 @@ export function hasWatchedAnyPart(input: {
 }): boolean {
   if (input.hasRouletteWatched) return true;
   if (!input.progressMap) return false;
-  if (!input.isSerial) {
-    return isMovieCompleted(input.progressMap);
+  if (isTitleMarkedWatched(input.progressMap)) return true;
+  if (input.isSerial) {
+    return countWatchedSeriesEpisodes(input.progressMap) > 0;
   }
-  return countWatchedSeriesEpisodes(input.progressMap) > 0;
+  return false;
+}
+
+/** Seleciona IDs marcados como "assistiu" no histórico legado que ainda não foram migrados nem desfeitos. */
+export function selectLegacyWatchedIdsToReconcile(
+  history: readonly { tmdbId: string; acao: string }[],
+  progressTitleIds: readonly string[],
+  reconciledIds: ReadonlySet<string>,
+): string[] {
+  const existingProgressSet = new Set(progressTitleIds);
+  const seen = new Set<string>();
+  const toReconcile: string[] = [];
+
+  for (const entry of history) {
+    if (entry.acao !== 'assistiu') continue;
+    const id = entry.tmdbId;
+    if (!id || seen.has(id) || existingProgressSet.has(id) || reconciledIds.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    toReconcile.push(id);
+  }
+
+  return toReconcile;
 }
 
 export function summarizeWatchedProgress(input: {
@@ -221,6 +263,9 @@ export function summarizeWatchedProgress(input: {
 
   const watched = countWatchedSeriesEpisodes(input.progressMap);
   if (watched === 0) {
+    if (isTitleMarkedWatched(input.progressMap)) {
+      return { label: 'Assistido', percent: null, completed: true };
+    }
     return { label: 'Assistido pela Roleta', percent: null, completed: true };
   }
 

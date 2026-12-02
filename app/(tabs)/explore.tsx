@@ -47,6 +47,8 @@ export default function ExploreScreen() {
   );
 
   const explore = useExploreCatalog();
+  const resultError = explore.search.trim().length >= 2 ? explore.searchError : explore.catalogError;
+  const retryResults = explore.search.trim().length >= 2 ? explore.retrySearch : explore.handlePullRefresh;
   const { getDuration } = explore;
   const { getSummary } = useTitleRatingSummaries(explore.visibleRatingIds);
   const [filtersVisible, setFiltersVisible] = useState(false);
@@ -275,7 +277,7 @@ export default function ExploreScreen() {
                       : explore.isInitialCatalogLoading
                         ? 'Carregando catálogo…'
                         : explore.hasActiveFilter
-                          ? `${formatCount(explore.results.length)} de ${formatCount(explore.availableTitles.length)} títulos`
+                          ? `${formatCount(explore.results.length)} de ${formatCount(explore.availableTitles.length)} títulos${explore.isSortedByRelevance ? ' · Ordenado por relevância' : ''}`
                           : explore.isFetchingCatalog
                             ? `${formatCount(explore.availableTitles.length)} ${explore.availableTitles.length === 1 ? 'título disponível' : 'títulos disponíveis'} · carregando mais…`
                             : `${formatCount(explore.availableTitles.length)} ${explore.availableTitles.length === 1 ? 'título disponível' : 'títulos disponíveis'}`}
@@ -283,22 +285,34 @@ export default function ExploreScreen() {
                 </View>
               </View>
 
-              {explore.searchError && (
-                <AppText tipo="legenda" style={styles.searchError}>
-                  {explore.searchError}
-                </AppText>
+              {resultError && explore.results.length > 0 && (
+                <View style={styles.resultNotice} accessibilityLiveRegion="polite">
+                  <AppText tipo="legenda" style={styles.searchError}>{resultError}</AppText>
+                  <Pressable accessibilityRole="button" onPress={() => { void retryResults(); }}>
+                    <AppText tipo="legenda" peso="forte" style={styles.retryText}>Tentar novamente</AppText>
+                  </Pressable>
+                </View>
               )}
             </FadeInBlock>
           </View>
         }
         ListEmptyComponent={
           <FadeInBlock delay={60}>
-            {explore.isInitialCatalogLoading ? (
+            {resultError ? (
+              <EmptyStateCard
+                icon="error-outline"
+                title="Não foi possível carregar os resultados"
+                description={resultError}
+                actionLabel="Tentar novamente"
+                onAction={() => { void retryResults(); }}
+                style={styles.emptyState}
+              />
+            ) : explore.isInitialCatalogLoading || explore.searchLoading ? (
               <EmptyStateCard
                 icon="autorenew"
                 spinIcon
-                title="Carregando catálogo…"
-                description="Buscando os primeiros títulos dos seus streamings ativos."
+                title={explore.searchLoading ? 'Pesquisando…' : 'Carregando catálogo…'}
+                description={explore.searchLoading ? 'Buscando títulos no catálogo online.' : 'Buscando os primeiros títulos dos seus streamings ativos.'}
                 style={styles.emptyState}
               />
             ) : (
@@ -487,7 +501,9 @@ const createStyles = (theme: Theme) => ({
   resultsHeaderCopy: { flex: 1 },
   resultsTitle: { color: theme.colors.textPrimary, fontSize: 18, lineHeight: 23 },
   resultsSubtitle: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 2 },
-  searchError: { color: theme.colors.dangerText, marginBottom: 8 },
+  resultNotice: { gap: 4, marginBottom: 8 },
+  searchError: { color: theme.colors.dangerText },
+  retryText: { color: theme.colors.accentLink },
   savedButtonActive: {
     backgroundColor: theme.colors.savedActiveBg,
     borderWidth: 1,

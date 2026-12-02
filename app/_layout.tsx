@@ -100,6 +100,14 @@ function RootLayoutShell() {
       const styleEl = document.createElement('style');
       styleEl.id = styleId;
       styleEl.textContent = `
+        :root {
+          --nw-focus-ring: #9C5A14;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --nw-focus-ring: #F2AE30;
+          }
+        }
         *:focus:not(:focus-visible) {
           outline: none !important;
         }
@@ -114,7 +122,7 @@ function RootLayoutShell() {
         [role="radio"]:focus-visible,
         [role="checkbox"]:focus-visible,
         [role="switch"]:focus-visible {
-          outline: 2px solid var(--nw-focus-ring, #F2AE30);
+          outline: 2px solid var(--nw-focus-ring, #9C5A14);
           outline-offset: 2px;
         }
       `;

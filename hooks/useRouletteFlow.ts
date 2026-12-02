@@ -7,12 +7,15 @@ import { useCatalog, useTitleQuickDetails } from '@/hooks/useCatalog';
 import { useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { usePersistedDrawFilters } from '@/hooks/usePersistedDrawFilters';
-import { useWatchedProgressSummary } from '@/hooks/useSeriesProgress';
+import {
+  useReconcileLegacyRouletteWatched,
+  useSeriesProgress,
+  useWatchedProgressSummary,
+} from '@/hooks/useSeriesProgress';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import type { DrawAction } from '@/types/drawHistory';
 import type { MediaTitle } from '@/types/media';
 import {
-  buildWatchedTitleIds,
   filterRouletteCandidates,
   filterTitlesByActiveServices,
   isEligibleForDraw,
@@ -41,13 +44,20 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   const { drawGenre, drawKind, autoSpin, drawNonce } = params;
   const reducedMotion = useReducedMotion();
   const { user, token } = useAuth();
-  const { titles, status: catalogStatus, isFetchingCatalog } = useCatalog();
+  const { titles, status: catalogStatus, isFetchingCatalog, errorMessage: catalogError, refreshCatalog } = useCatalog();
   const { subscriptions, storageReady } = useSubscriptions();
-  const { history, recordDrawAction, updateDrawAction } = useDrawHistory();
+  const { history, storageReady: historyReady, recordDrawAction, updateDrawAction } = useDrawHistory();
   const { isSaved, toggleSavedTitle, removeFromMyList } = useMyList();
-  const { progressTitleIds, refreshProgressIds } = useWatchedProgressSummary(
+  const { progressTitleIds, progressReady, refreshProgressIds } = useWatchedProgressSummary(
     user?.id ?? null,
     token,
+  );
+  useReconcileLegacyRouletteWatched(
+    user?.id ?? null,
+    token,
+    history,
+    progressTitleIds,
+    Boolean(historyReady && progressReady),
   );
 
   const [drawModalVisible, setDrawModalVisible] = useState(false);
@@ -97,8 +107,8 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   const availableGenres = useMemo(() => getDrawGenres(eligibleTitles), [eligibleTitles]);
 
   const watchedTitleIds = useMemo(
-    () => buildWatchedTitleIds(history, progressTitleIds),
-    [history, progressTitleIds],
+    () => new Set(progressTitleIds),
+    [progressTitleIds],
   );
 
   const enabledServiceSet = useMemo(() => new Set(enabledServices), [enabledServices]);
@@ -162,6 +172,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   }, [drawCandidates, lastDrawnId, reducedMotion]);
 
   const activeWinner = spinSession?.winner ?? null;
+  const winnerProgress = useSeriesProgress(user?.id ?? null, activeWinner?.id ?? '', token);
   const { duration: resolvedWinnerDuration, trailerUrl: winnerTrailerUrl } =
     useTitleQuickDetails(activeWinner);
 
@@ -252,6 +263,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
 
   const handleWatchWinner = useCallback(() => {
     if (spinSession?.winner) {
+      winnerProgress.setTitleWatched(true);
       commitDrawAction(spinSession.winner, 'assistiu');
       if (isSaved(spinSession.winner.id)) {
         removeFromMyList(spinSession.winner.id);
@@ -259,12 +271,16 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
       setPersonalRatingWinner(spinSession.winner);
     }
     handleClose();
-  }, [commitDrawAction, handleClose, isSaved, removeFromMyList, spinSession]);
+  }, [commitDrawAction, handleClose, isSaved, removeFromMyList, spinSession, winnerProgress]);
 
   const handleMarkWinnerWatched = useCallback(() => {
     if (!spinSession?.winner) return;
-    const alreadyWatched = watchedTitleIds.has(spinSession.winner.id);
+    const alreadyWatched =
+      winnerProgress.isTitleMarkedWatched ||
+      winnerProgress.totalWatchedEpisodes > 0 ||
+      watchedTitleIds.has(spinSession.winner.id);
     if (alreadyWatched) {
+      winnerProgress.setTitleWatched(false);
       if (drawEntryPromiseRef.current) {
         commitDrawAction(
           spinSession.winner,
@@ -273,12 +289,13 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
       }
       return;
     }
+    winnerProgress.setTitleWatched(true);
     commitDrawAction(spinSession.winner, 'assistiu');
     if (isSaved(spinSession.winner.id)) {
       removeFromMyList(spinSession.winner.id);
     }
     setPersonalRatingWinner(spinSession.winner);
-  }, [commitDrawAction, isSaved, removeFromMyList, spinSession, watchedTitleIds]);
+  }, [commitDrawAction, isSaved, removeFromMyList, spinSession, watchedTitleIds, winnerProgress]);
 
   const handleToggleWinnerSaved = useCallback(() => {
     if (!spinSession?.winner) return;
@@ -291,7 +308,11 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
 
   const winnerDuration = resolvedWinnerDuration ?? '';
   const isWinnerSaved = activeWinner ? isSaved(activeWinner.id) : false;
-  const isWinnerWatched = activeWinner ? watchedTitleIds.has(activeWinner.id) : false;
+  const isWinnerWatched = activeWinner
+    ? winnerProgress.isTitleMarkedWatched ||
+      winnerProgress.totalWatchedEpisodes > 0 ||
+      watchedTitleIds.has(activeWinner.id)
+    : false;
 
   const openWinnerRating = useCallback(() => {
     if (!spinSession?.winner || !isWinnerWatched) return;
@@ -306,6 +327,8 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     featuredSample,
     catalogStatus,
     isFetchingCatalog,
+    catalogError,
+    refreshCatalog,
     storageReady,
     refreshProgressIds,
     isTitleSaved: isSaved,

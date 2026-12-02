@@ -10,7 +10,8 @@ export type MediaTitle = {
   year: number;
   duration: string;
   genres: string[];
-  service: string;
+  service?: string;
+  providerRegion?: 'BR';
   services?: string[];
   imdbRating: string;
   metacriticScore?: number | null;

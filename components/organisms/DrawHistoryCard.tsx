@@ -19,7 +19,7 @@ function getActionMeta(
 ): Record<DrawAction, { label: string; icon: MaterialIconName; bg: string; color: string }> {
   return {
     assistiu: { label: 'Assistiu', icon: 'check-circle', bg: colors.bgSuccess, color: colors.successText },
-    salvou: { label: 'Salvou', icon: 'bookmark', bg: colors.savedActiveBg, color: colors.savedActiveIcon },
+    salvou: { label: 'Salvou', icon: 'bookmark', bg: colors.savedActiveBg, color: colors.savedActiveText },
     'sorteou outro': { label: 'Sorteou outro', icon: 'casino', bg: colors.bgWarning, color: colors.accentLink },
     ignorou: { label: 'Ignorou', icon: 'close', bg: colors.bgSurfaceAlt, color: colors.textSecondary },
   };

@@ -5,10 +5,13 @@ import { useCatalog } from '@/hooks/useCatalog';
 import { useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { useProfile } from '@/hooks/useProfile';
-import { useWatchedProgressSummary } from '@/hooks/useSeriesProgress';
+import {
+  useReconcileLegacyRouletteWatched,
+  useWatchedProgressSummary,
+} from '@/hooks/useSeriesProgress';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import type { MediaTitle } from '@/types/media';
-import { buildWatchedTitleIdsOrdered, computeMyListsCounts } from '@/utils/watchedProgress';
+import { computeMyListsCounts } from '@/utils/watchedProgress';
 
 const DEFAULT_PREVIEW_HISTORY_LIMIT = 3;
 const MIN_MANUAL_REFRESH_DURATION_MS = 650;
@@ -29,8 +32,18 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
   const { profile, refreshProfile } = useProfile();
   const { subscriptions } = useSubscriptions();
   const { savedTitles, findSavedTitle, refreshMyList } = useMyList();
-  const { history, refreshDrawHistory } = useDrawHistory();
-  const { progressTitleIds, refreshProgressIds } = useWatchedProgressSummary(user?.id ?? null, token);
+  const { history, storageReady: historyReady, refreshDrawHistory } = useDrawHistory();
+  const { progressTitleIds, progressReady, refreshProgressIds } = useWatchedProgressSummary(
+    user?.id ?? null,
+    token,
+  );
+  useReconcileLegacyRouletteWatched(
+    user?.id ?? null,
+    token,
+    history,
+    progressTitleIds,
+    Boolean(historyReady && progressReady),
+  );
   const { titles, status, isFetchingCatalog, errorMessage, findTitle, refreshCatalog } = useCatalog();
 
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
@@ -82,18 +95,13 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     [activeSubscriptions],
   );
 
-  const watchedIds = useMemo(
-    () => buildWatchedTitleIdsOrdered(history, progressTitleIds),
-    [history, progressTitleIds],
-  );
-
   const { watchedCount, totalCount: myListsCount } = useMemo(
     () =>
       computeMyListsCounts(
         savedTitles.map((title) => title.id),
-        watchedIds,
+        progressTitleIds,
       ),
-    [savedTitles, watchedIds],
+    [progressTitleIds, savedTitles],
   );
 
   const previewHistory = useMemo(

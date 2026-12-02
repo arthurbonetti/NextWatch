@@ -11,7 +11,8 @@ type NormalizedTitleSearchIndex = {
   rawOriginalTitle: string | undefined;
   rawGenres: MediaTitle['genres'];
   rawServices: MediaTitle['services'];
-  rawService: string;
+  rawService: MediaTitle['service'];
+  rawProviderRegion: MediaTitle['providerRegion'];
   rawVoteCount: MediaTitle['voteCount'];
   rawPopularity: MediaTitle['popularity'];
   rawImdbRating: MediaTitle['imdbRating'];
@@ -74,6 +75,7 @@ function buildTitleSearchIndex(title: MediaTitle): NormalizedTitleSearchIndex {
     rawGenres: title.genres,
     rawServices: title.services,
     rawService: title.service,
+    rawProviderRegion: title.providerRegion,
     rawVoteCount: title.voteCount,
     rawPopularity: title.popularity,
     rawImdbRating: title.imdbRating,
@@ -102,6 +104,7 @@ function getTitleSearchIndex(title: MediaTitle): NormalizedTitleSearchIndex {
     cached.rawGenres === title.genres &&
     cached.rawServices === title.services &&
     cached.rawService === title.service &&
+    cached.rawProviderRegion === title.providerRegion &&
     cached.rawVoteCount === title.voteCount &&
     cached.rawPopularity === title.popularity &&
     cached.rawImdbRating === title.imdbRating &&

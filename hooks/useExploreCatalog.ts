@@ -14,6 +14,7 @@ import {
   getSearchRelevanceScoreForPreparedQuery,
   prepareSearchQuery,
 } from '@/utils/catalogSearch';
+import { type ExploreSortOption, sortExploreTitles } from '@/utils/exploreSort';
 import {
   computeWindowedSlice,
   extractVisibleIndexRange,
@@ -21,7 +22,7 @@ import {
 } from '@/utils/ratingSummaryWindow';
 
 export type RatingFilter = 'Qualquer nota' | '6+' | '7+' | '8+';
-export type SortOption = 'default' | 'rating' | 'year' | 'title';
+export type SortOption = ExploreSortOption;
 
 export const EXPLORE_SORT_OPTIONS: { value: SortOption; label: string; icon: MaterialIconName }[] = [
   { value: 'default', label: 'Mais populares', icon: 'trending-up' },
@@ -42,7 +43,7 @@ export type ActiveFilterChip = {
  * do catálogo na tela Explorar (`app/(tabs)/explore.tsx`).
  */
 export function useExploreCatalog() {
-  const { titles, status: catalogStatus, isFetchingCatalog, refreshCatalog } = useCatalog();
+  const { titles, status: catalogStatus, isFetchingCatalog, errorMessage: catalogError, refreshCatalog } = useCatalog();
   const { subscriptions, storageReady } = useSubscriptions();
   const { prefetchDurations, getDuration } = useTitleDurationPrefetch();
 
@@ -60,6 +61,7 @@ export function useExploreCatalog() {
     isSearching: searchLoading,
     isMatch: remoteSearchMatched,
     errorMessage: searchError,
+    retrySearch,
   } = useCatalogSearch(search);
 
   const handlePullRefresh = useCallback(async () => {
@@ -175,7 +177,7 @@ export function useExploreCatalog() {
         mergedById.set(item.id, item);
       }
       for (const item of remoteResults) {
-        if (!mergedById.has(item.id)) {
+        if (!mergedById.has(item.id) || item.providerRegion === 'BR') {
           mergedById.set(item.id, item);
         }
       }
@@ -196,38 +198,11 @@ export function useExploreCatalog() {
       return matchesKind && matchesGenre && matchesService && matchesRating;
     });
 
-    if (sortBy === 'rating') {
-      return [...filtered].sort((a, b) => {
-        const ratingDiff = getTitleAverageRating(b) - getTitleAverageRating(a);
-        if (ratingDiff !== 0) return ratingDiff;
-        return (b.popularity ?? 0) - (a.popularity ?? 0);
-      });
-    }
-    if (sortBy === 'year') {
-      return [...filtered].sort((a, b) => {
-        const yearDiff = (b.year || 0) - (a.year || 0);
-        if (yearDiff !== 0) return yearDiff;
-        return getTitleAverageRating(b) - getTitleAverageRating(a);
-      });
-    }
-    if (sortBy === 'title') {
-      return [...filtered].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
-    }
-
-    if (hasQuery) {
-      return filtered
-        .map((title, index) => ({
-          title,
-          index,
-          score:
-            scoreById.get(title.id) ??
-            getSearchRelevanceScoreForPreparedQuery(title, preparedQuery),
-        }))
-        .sort((a, b) => b.score - a.score || a.index - b.index)
-        .map((entry) => entry.title);
-    }
-
-    return filtered;
+    return sortExploreTitles(filtered, sortBy, {
+      hasQuery,
+      scoreById,
+      fallbackScore: (title) => getSearchRelevanceScoreForPreparedQuery(title, preparedQuery),
+    });
   }, [
     availableTitles,
     effectiveSelectedGenres,
@@ -240,10 +215,10 @@ export function useExploreCatalog() {
     sortBy,
   ]);
 
-  const activeSortLabel =
-    sortBy === 'default' && search.trim().length > 0
-      ? 'Relevância'
-      : (EXPLORE_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Mais populares');
+  const isSortedByRelevance = sortBy === 'default' && search.trim().length > 0;
+  const activeSortLabel = isSortedByRelevance
+    ? 'Relevância'
+    : (EXPLORE_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? 'Mais populares');
 
   const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
     const chips: ActiveFilterChip[] = [];
@@ -348,6 +323,8 @@ export function useExploreCatalog() {
     setRatingFilter,
     sortBy,
     setSortBy,
+    activeSortLabel,
+    isSortedByRelevance,
     clearAllFilters,
     activeServicesCount: activeServices.size,
     availableTitles,
@@ -361,6 +338,8 @@ export function useExploreCatalog() {
     isFetchingCatalog,
     searchLoading,
     searchError,
+    catalogError,
+    retrySearch,
     pullRefreshing,
     handlePullRefresh,
     getDuration,

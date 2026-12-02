@@ -26,7 +26,10 @@ export default function SubscriptionsScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const { subscriptions, saveSubscription, toggleSubscription, removeSubscription } = useSubscriptions();
+  const {
+    subscriptions, source, isLoading, isFetching, errorMessage, refreshSubscriptions,
+    saveSubscription, toggleSubscription, removeSubscription,
+  } = useSubscriptions();
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSubscription, setEditingSubscription] = useState<Subscription | undefined>();
   const [actionSubscription, setActionSubscription] = useState<Subscription | null>(null);
@@ -46,6 +49,32 @@ export default function SubscriptionsScreen() {
   if (!authReady) return null;
   if (isPasswordRecovery) return <Redirect href="/(auth)/reset-password" />;
   if (!user) return <Redirect href="/(auth)/login" />;
+
+  if (!source) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <ScreenHeader eyebrow="SEU PAINEL" title="Assinaturas" showBack fallbackHref="/(tabs)/profile" />
+        <View style={styles.container} accessibilityLiveRegion="polite">
+          {isLoading ? (
+            <EmptyStateCard
+              icon="autorenew"
+              spinIcon
+              title="Carregando assinaturas…"
+              description="Buscando os serviços do seu painel."
+            />
+          ) : (
+            <EmptyStateCard
+              icon="error-outline"
+              title="Não foi possível carregar suas assinaturas"
+              description="Verifique sua conexão e tente novamente."
+              actionLabel="Tentar novamente"
+              onAction={() => { void refreshSubscriptions(); }}
+            />
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const addSubscription = () => {
     setEditingSubscription(undefined);
@@ -89,6 +118,23 @@ export default function SubscriptionsScreen() {
           { paddingBottom: Math.max(42, insets.bottom + 20) },
         ]}
         showsVerticalScrollIndicator={false}>
+
+        {(errorMessage || isFetching || source === 'local') && (
+          <View style={styles.loadNotice} accessibilityLiveRegion="polite">
+            <AppText tipo="legenda" style={styles.loadNoticeText}>
+              {errorMessage
+                ? 'Mostrando os dados salvos. A atualização falhou.'
+                : isFetching
+                  ? 'Atualizando assinaturas…'
+                  : 'Mostrando os dados salvos no app.'}
+            </AppText>
+            {errorMessage && (
+              <Pressable accessibilityRole="button" onPress={() => { void refreshSubscriptions(); }}>
+                <AppText tipo="legenda" peso="forte" style={styles.costLinkText}>Tentar novamente</AppText>
+              </Pressable>
+            )}
+          </View>
+        )}
 
         <FadeInBlock delay={35}>
           <View style={styles.totalCard}>
@@ -194,11 +240,11 @@ export default function SubscriptionsScreen() {
                       </AppText>
                     </View>
 
-                    {subscription.active && subscription.renewalAlert && (
+                    {subscription.renewalAlert && (
                       <View style={styles.reminderBadge}>
-                        <MaterialIcons name="notifications-none" size={14} color={colors.savedActiveText} />
+                        <MaterialIcons name="event-note" size={14} color={colors.savedActiveText} />
                         <AppText tipo="legenda" peso="forte" tabular style={styles.reminderText} numberOfLines={1}>
-                          Aviso {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
+                          Prazo salvo · {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
                         </AppText>
                       </View>
                     )}
@@ -344,6 +390,8 @@ export default function SubscriptionsScreen() {
 const createStyles = (theme: Theme) => ({
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 42 },
+  loadNotice: { marginBottom: 12, gap: 4 },
+  loadNoticeText: { color: theme.colors.textSecondary },
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
   headerActionBtn: { minHeight: 40, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 5, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 13, backgroundColor: theme.colors.accentPrimary },
   headerActionText: { color: theme.colors.textOnAccent, fontSize: 13 },

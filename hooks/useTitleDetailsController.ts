@@ -6,7 +6,7 @@ import { Share } from 'react-native';
 import {
   formatAverageRating,
   getMetacriticScore,
-  getTitleServices,
+  getConfirmedTitleServices,
   isSerialTitle as checkIsSerialTitle,
 } from '@/constants/catalog';
 import { useAuth } from '@/contexts/AuthContext';
@@ -16,7 +16,6 @@ import {
   useTitleById,
   useTitleDetails,
 } from '@/hooks/useCatalog';
-import { useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { usePersonalRating } from '@/hooks/usePersonalRating';
 import { useSeriesProgress } from '@/hooks/useSeriesProgress';
@@ -43,9 +42,8 @@ import {
  */
 export function useTitleDetailsController(rawId: string | string[] | undefined) {
   const { user, token, authReady, isPasswordRecovery } = useAuth();
-  const { status, findTitle } = useCatalog();
+  const { findTitle } = useCatalog();
   const { isSaved, toggleSavedTitle, removeFromMyList, findSavedTitle, storageReady } = useMyList();
-  const { history } = useDrawHistory();
   const { subscriptions } = useSubscriptions();
 
   const normalizedId = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
@@ -62,7 +60,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
   const title =
     liveTitle ?? (savedSnapshot?.id === normalizedId ? savedSnapshot : undefined) ?? fallbackTitle;
   const resolvingFallback = Boolean(
-    normalizedId && !title && (titleByIdQuery.isLoading || titleByIdQuery.isFetching),
+    normalizedId && !title && (titleByIdQuery.isPending || titleByIdQuery.isFetching),
   );
   const saved = title ? isSaved(title.id) : false;
 
@@ -121,18 +119,10 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     [subscriptions],
   );
 
-  const allServices = useMemo(() => {
-    if (!title) return [];
-    const base = getTitleServices(title);
-    const enriched = richDetails?.providers ?? [];
-    const merged = [...base];
-    for (const provider of enriched) {
-      if (!merged.includes(provider)) {
-        merged.push(provider);
-      }
-    }
-    return merged;
-  }, [richDetails?.providers, title]);
+  const allServices = useMemo(
+    () => richDetails?.providers ?? (title ? getConfirmedTitleServices(title) : []),
+    [richDetails?.providers, title],
+  );
 
   const subscribedServices = useMemo(
     () => allServices.filter((service) => activeProviderNames.has(service)),
@@ -143,13 +133,9 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
   const hasMultipleWatchOptions = watchOptions.length > 1;
   const primaryWatchService = watchOptions[0] ?? null;
 
-  const rawDuration = richDetails?.duration ?? cachedDuration ?? title?.duration;
-  const safeDuration = title
-    ? rawDuration && rawDuration !== 'Duração não informada' && rawDuration !== title.kind
-      ? rawDuration
-      : isSerialTitle
-        ? '1 temporada'
-        : 'Filme'
+  const rawDuration = (richDetails?.duration || cachedDuration || title?.duration)?.trim();
+  const safeDuration = rawDuration && rawDuration !== 'Duração não informada' && rawDuration !== title?.kind
+    ? rawDuration
     : '';
 
   const metacritic = title ? getMetacriticScore(title) : null;
@@ -159,16 +145,9 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
   const synopsisText = title
     ? title.synopsis.trim() || 'Sinopse indisponível para este título no momento.'
     : '';
-  // shortcut: reuses season 0 / ep 1 in user_series_progress for movies; split into its own column only if partial movie timestamps are ever added
-  const movieWatched = Boolean(title && !isSerialTitle && seriesProgress.isEpisodeWatched(0, 1));
-  const hasRouletteWatched = useMemo(
-    () =>
-      Boolean(
-        titleId &&
-          history.some((entry) => entry.tmdbId === titleId && entry.acao === 'assistiu'),
-      ),
-    [history, titleId],
-  );
+  // shortcut: reuses season 0 / ep 1 in user_series_progress for direct watched marks (movies & roulette)
+  const titleMarkedWatched = Boolean(title && seriesProgress.isTitleMarkedWatched);
+  const movieWatched = Boolean(title && !isSerialTitle && titleMarkedWatched);
   const canRate = useMemo(
     () =>
       Boolean(
@@ -176,10 +155,9 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
           hasWatchedAnyPart({
             isSerial: isSerialTitle,
             progressMap: seriesProgress.progressMap,
-            hasRouletteWatched,
           }),
       ),
-    [hasRouletteWatched, isSerialTitle, seriesProgress.progressMap, title],
+    [isSerialTitle, seriesProgress.progressMap, title],
   );
   const watchRequirementHint = isSerialTitle
     ? 'Assista a pelo menos 1 episódio para avaliar.'
@@ -250,18 +228,18 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
 
   const handleToggleMovieWatched = useCallback(() => {
     if (!title) return;
-    if (movieWatched) {
+    if (titleMarkedWatched) {
       triggerSelectionHaptic();
     } else {
       triggerSuccessHaptic();
     }
-    const nextCompleted = !movieWatched;
-    seriesProgress.toggleEpisode(0, 1);
+    const nextCompleted = !titleMarkedWatched;
+    seriesProgress.setTitleWatched(nextCompleted);
     if (nextCompleted) {
       setPersonalRatingVisible(true);
       if (saved) removeFromMyList(title.id);
     }
-  }, [movieWatched, removeFromMyList, saved, seriesProgress, title]);
+  }, [removeFromMyList, saved, seriesProgress, title, titleMarkedWatched]);
 
   const handleToggleSaved = useCallback(() => {
     if (!title) return;
@@ -386,9 +364,10 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     user,
     authReady,
     isPasswordRecovery,
-    catalogStatus: status,
     storageReady,
     resolvingFallback,
+    titleLoadError: titleByIdQuery.isError && !titleByIdQuery.isFetching,
+    retryTitle: titleByIdQuery.refetch,
     title,
     saved,
     subscriptions,
@@ -407,6 +386,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     personalRatingVisible,
     streamingDrawerOpen,
     movieWatched,
+    titleMarkedWatched,
     allServices,
     watchOptions,
     hasMultipleWatchOptions,

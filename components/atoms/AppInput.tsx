@@ -1,11 +1,12 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { ReactNode, useState } from 'react';
+import { type ReactNode, type Ref, useId, useState } from 'react';
 import {
+  Platform,
   Pressable,
-  StyleProp,
+  type StyleProp,
   TextInput,
-  TextInputProps,
-  TextStyle,
+  type TextInputProps,
+  type TextStyle,
   View,
 } from 'react-native';
 
@@ -16,14 +17,18 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { AppText } from './AppText';
 
 export type AppInputProps = TextInputProps & {
+  ref?: Ref<TextInput>;
   rotulo?: string;
   erro?: string;
   helperText?: string;
   labelAccessory?: ReactNode;
   estilo?: StyleProp<TextStyle>;
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
 };
 
 export function AppInput({
+  ref,
   rotulo,
   erro,
   helperText,
@@ -32,21 +37,50 @@ export function AppInput({
   secureTextEntry,
   onFocus,
   onBlur,
+  nativeID,
+  accessibilityLabel,
+  accessibilityHint,
+  'aria-labelledby': callerAriaLabelledBy,
+  'aria-describedby': callerAriaDescribedBy,
+  'aria-invalid': callerAriaInvalid,
   ...props
 }: AppInputProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const reactId = useId();
 
   const isSecure = Boolean(secureTextEntry);
+  const isWeb = Platform.OS === 'web';
+  const inputId = nativeID ?? `nw-input-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const labelId = `${inputId}-label`;
+  const errorId = `${inputId}-error`;
+  const helperId = `${inputId}-helper`;
+
+  const hasError = Boolean(erro);
+  const describedBy =
+    [
+      callerAriaDescribedBy,
+      hasError ? errorId : null,
+      !hasError && helperText ? helperId : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
+
+  const resolvedAriaLabelledBy =
+    callerAriaLabelledBy ?? (isWeb && !accessibilityLabel && rotulo ? labelId : undefined);
+  const resolvedAccessibilityLabel =
+    accessibilityLabel ?? (!isWeb ? rotulo : undefined);
+  const resolvedAccessibilityHint =
+    accessibilityHint ?? (!isWeb ? erro || helperText || undefined : undefined);
 
   return (
     <View style={styles.wrapper}>
       {(rotulo || labelAccessory) ? (
         <View style={styles.labelRow}>
           {rotulo ? (
-            <AppText tipo="legenda" peso="semiforte" style={styles.rotulo}>
+            <AppText nativeID={labelId} tipo="legenda" peso="semiforte" style={styles.rotulo}>
               {rotulo}
             </AppText>
           ) : (
@@ -61,13 +95,20 @@ export function AppInput({
           styles.inputContainer,
           isSecure && styles.inputContainerSecure,
           focused && styles.inputFocado,
-          !!erro && styles.inputErro,
+          hasError && styles.inputErro,
         ]}
       >
         <TextInput
+          ref={ref}
+          nativeID={inputId}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accentLink}
           secureTextEntry={isSecure && !passwordVisible}
+          accessibilityLabel={resolvedAccessibilityLabel}
+          accessibilityHint={resolvedAccessibilityHint}
+          aria-labelledby={resolvedAriaLabelledBy}
+          aria-invalid={callerAriaInvalid ?? hasError}
+          {...(describedBy ? ({ 'aria-describedby': describedBy } as object) : undefined)}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -91,17 +132,26 @@ export function AppInput({
               name={passwordVisible ? 'visibility-off' : 'visibility'}
               size={20}
               color={focused ? colors.textPrimary : colors.textSecondary}
+              accessible={false}
+              importantForAccessibility="no"
             />
           </Pressable>
         )}
       </View>
 
       {erro ? (
-        <AppText tipo="legenda" peso="medio" style={styles.textoErro}>
+        <AppText
+          nativeID={errorId}
+          tipo="legenda"
+          peso="medio"
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={styles.textoErro}
+        >
           {erro}
         </AppText>
       ) : helperText ? (
-        <AppText tipo="legenda" style={styles.helperText}>
+        <AppText nativeID={helperId} tipo="legenda" style={styles.helperText}>
           {helperText}
         </AppText>
       ) : null}

@@ -364,7 +364,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Consultar tamanho e dimensões disponíveis antes da leitura. Redimensionar para o maior avatar exibido e usar arquivo ou bytes diretamente quando a plataforma permitir. Manter a validação final de formato e tamanho.
     2. Testar seleção, recorte e cancelamento com fotos pequenas e grandes em aparelho de pouca memória. Comparar o pico de memória e confirmar o resultado após upload.
 
-27. [ ] **AUD-027 · Distinguir cadastro concluído de confirmação de e-mail pendente**
+27. [x] **AUD-027 · Distinguir cadastro concluído de confirmação de e-mail pendente**
 
     **Design · Média**  
     **Local** — `services/authService.ts:173,185` (registerAccount) · `contexts/AuthContext.tsx:204,261` (runAuthAction, signUp) · `app/(auth)/register.tsx:79,129` (RegisterScreen)
@@ -376,7 +376,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Retornar estados distintos para sessão criada e solicitação recebida sem sessão. No segundo caso, apresentar orientação neutra para consultar o e-mail e permitir reenvio conforme o limite do servidor.
     2. Inicializar perfil e onboarding após sessão confirmada de novo usuário. Testar confirmação ligada e desligada, reenvio e endereço já cadastrado sem revelar a existência da conta.
 
-28. [ ] **AUD-028 · Mostrar apenas plataformas e metadados confirmados**
+28. [x] **AUD-028 · Mostrar apenas plataformas e metadados confirmados**
 
     **Design · Média**  
     **Local** — `services/tmdb/search.ts:116` (searchCatalogTitles) · `services/tmdb/mappers.ts:139` (mapMedia) · `hooks/useTitleDetailsController.ts:124,146` (allServices, safeDuration)
@@ -388,7 +388,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Representar desconhecido, consulta em andamento, lista confirmada e ausência de serviço. Exibir “Assistir em” apenas para dados confirmados da região. Ajustar o modelo e a leitura de snapshots legados para permitir plataforma ausente.
     2. Usar duração ou total de temporadas apenas quando fornecidos. Testar título fora dos 16 enriquecidos, título sem oferta no Brasil, falha de rede e série com contagem desconhecida.
 
-29. [ ] **AUD-029 · Distinguir falha, resultado parcial e ausência no catálogo**
+29. [x] **AUD-029 · Distinguir falha, resultado parcial e ausência no catálogo**
 
     **Design · Média**  
     **Local** — `services/tmdb/details.ts:250,347,493` (fetchAllCatalogForProviders, loadTitleById) · `services/tmdb/search.ts:136` (searchCatalogTitles) · `services/tmdb/client.ts:24` (isUpstreamUnavailable) · `hooks/useCatalog.ts:121,248` (useCatalog, useTitleById) · `app/title/[id].tsx:73` (TitleDetailsScreen)
@@ -400,7 +400,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Retornar dados junto à origem e cobertura e propagar erros transitórios como recuperáveis. Reservar “não encontrado” para ausência confirmada. Limitar a duração da flag de indisponibilidade e permitir nova tentativa.
     2. Preservar itens já exibidos e oferecer repetir apenas a busca, o título ou a página que falhou. Testar 404, erro temporário, 503 seguido de recuperação e falha de uma página no meio de uma carga.
 
-30. [ ] **AUD-030 · Separar “carregando” de “sem assinaturas”**
+30. [x] **AUD-030 · Separar “carregando” de “sem assinaturas”**
 
     **Design · Média**  
     **Local** — `app/subscriptions.tsx:29,97,145` (SubscriptionsScreen) · `hooks/useSubscriptions.ts:43,53` (useSubscriptions) · `services/repositories/subscriptionsRepo.ts:59` (fetchSubscriptions)
@@ -412,12 +412,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Expor estado de hidratação, origem local/remota e erro no hook. Mostrar totais e chamada para a primeira assinatura somente quando houver dados carregados ou vazio confirmado.
     2. Manter dados anteriores com indicação de atualização pendente. Oferecer nova tentativa quando faltar cache e testar carga fria lenta, conta realmente vazia e dispositivo offline.
 
-31. [ ] **AUD-031 · Persistir o estado de assistido independentemente do histórico**
+31. [x] **AUD-031 · Persistir o estado de assistido independentemente do histórico**
 
     **Design · Média**  
-    **Local** — `hooks/useRouletteFlow.ts:253,264` (handleMarkWinnerWatched e ações do resultado) · `hooks/useTitleDetailsController.ts:163,172` (movieWatched, canRate) · `components/organisms/TitleDetails/MovieProgressSection.tsx:15` (MovieProgressSection) · `app/my-list.tsx:70` (MyListScreen)
+    **Local** — `hooks/useRouletteFlow.ts` (`handleWatchWinner`, `handleMarkWinnerWatched`) · `hooks/useTitleDetailsController.ts` (`titleMarkedWatched`, `movieWatched`, `canRate`) · `hooks/useSeriesProgress.ts` (`useSeriesProgress`, `useReconcileLegacyRouletteWatched`) · `utils/watchedProgress.ts` (`isTitleMarkedWatched`, `applyTitleWatchedState`, `selectLegacyWatchedIdsToReconcile`) · `components/organisms/TitleDetails/MovieProgressSection.tsx` · `app/title/[id].tsx` · `app/my-list.tsx` · `hooks/useProfileSummary.ts`
 
     A roleta registra “assistiu” no histórico. Para o mesmo filme, o detalhe consulta o progresso e pode mostrar 0% enquanto já permite avaliar com base no histórico. Limpar o histórico pode mudar a interpretação do estado.
+
+    **Concluído** — A roleta (`handleWatchWinner` e `handleMarkWinnerWatched`) e a tela de detalhes (`handleToggleMovieWatched`) agora compartilham `setTitleWatched` em `user_series_progress`, gravando/removendo o marcador de obra assistida (`{ '0': [1] }`) sem depender de `history` para `canRate`, `watchedTitleIds`, Minha Lista ou Perfil. `useReconcileLegacyRouletteWatched` migra uma única vez marcações legadas de `'assistiu'` sem ressuscitar itens já desmarcados, e séries marcadas pela roleta exibem `MovieProgressSection` para desmarcação nos detalhes. Testes em `__tests__/watchedProgress.test.mts` cobrem `applyTitleWatchedState`, `isTitleMarkedWatched`, `hasWatchedAnyPart` e `selectLegacyWatchedIdsToReconcile`.
 
     **Como corrigir e verificar**
 
@@ -436,24 +438,28 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Incluir no histórico um identificador de evento do cliente, único por usuário. Reutilizá-lo em cada tentativa, recuperando o ID remoto existente. Preservar registros antigos e migrar eventos ainda na fila.
     2. Persistir a última alteração de ação até sua confirmação. Simular perda de resposta após a gravação, reiniciar e reenviar. Verificar um único sorteio com a ação mais recente.
 
-33. [ ] **AUD-033 · Associar rótulos e mensagens de erro aos campos**
+33. [x] **AUD-033 · Associar rótulos e mensagens de erro aos campos**
 
     **Design · Média**  
-    **Local** — `components/atoms/AppInput.tsx:46,67,99` (AppInput) · `components/organisms/AuthStatusBanners.tsx:55` (StatusFeedbackBanner) · `components/organisms/SubscriptionEditorModal.tsx:179,197` (SubscriptionEditorModal)
+    **Local** — `components/atoms/AppInput.tsx` (`AppInput`) · `components/organisms/AuthStatusBanners.tsx` (`StatusFeedbackBanner`) · `components/organisms/SubscriptionEditorModal.tsx` (`SubscriptionEditorModal`) · `app/(auth)/login.tsx` · `app/(auth)/register.tsx` · `app/(auth)/reset-password.tsx`
 
     Rótulos e erros aparecem como textos irmãos. No login web, os inputs não têm associação explícita com os rótulos visíveis. Nos campos de preço e vencimento, exemplos numéricos não descrevem o propósito. O feedback dinâmico pode passar despercebido por quem usa leitor de tela.
+
+    **Concluído** — `AppInput` e `SubscriptionEditorModal` geram IDs estáveis (`useId`), associam rótulos, sufixo/ajuda, mensagens de erro e `aria-invalid` via `aria-labelledby`/`aria-describedby` na web e `accessibilityLabel`/`accessibilityHint` no nativo (preservando overrides dos chamadores). Banners em `AuthStatusBanners`, `login.tsx`, `register.tsx` e `reset-password.tsx` anunciam erros e confirmações (`accessibilityRole="alert"` / `accessibilityLiveRegion`), e a validação foca o primeiro campo inválido ao enviar.
 
     **Como corrigir e verificar**
 
     1. Gerar IDs estáveis. Associar nome, ajuda, erro e estado inválido às entradas na web e fornecer rótulo e dica equivalentes no nativo. Preservar rótulos personalizados já fornecidos pelos chamadores.
     2. Ao enviar, focar o primeiro inválido e anunciar o erro uma vez. Verificar que o campo preenchido continua com nome compreensível e que a correção é anunciada.
 
-34. [ ] **AUD-034 · Corrigir contraste de estados, nota e indicador de foco**
+34. [x] **AUD-034 · Corrigir contraste de estados, nota e indicador de foco**
 
     **Design · Média**  
-    **Local** — `constants/theme.ts:205,230` (tokens de cor) · `components/organisms/DrawHistoryCard.tsx:20,78` (getActionMeta) · `components/organisms/PersonalRatingModal.tsx:322,395` (PersonalRatingModal) · `app/+html.tsx:19` (WEB_FOCUS_STYLES) · `app/_layout.tsx:113` (RootLayoutShell)
+    **Local** — `constants/themeColors.ts` (`lightColors`, `darkColors`) · `constants/theme.ts` · `components/organisms/DrawHistoryCard.tsx` (`getActionMeta`) · `components/organisms/PersonalRatingModal.tsx` (`AnimatedStarButton`, `PersonalRatingModal`) · `contexts/ThemeContext.tsx` · `app/+html.tsx` · `app/_layout.tsx`
 
     No tema claro, o texto pequeno “Salvou” tem contraste calculado de 2,33:1 (#E58C34 sobre #FFF2D8). O número grande da nota tem 1,84:1 sobre branco e o contorno de foco dourado, 1,93:1. [Critério de contraste de texto da W3C](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+
+    **Concluído** — `DrawHistoryCard` passou a usar `savedActiveText` (`#9C5A14` sobre `#FFF2D8` no claro), `constants/themeColors.ts` adicionou tokens semânticos `ratingScoreText` e `focusRing` (`#9C5A14` no claro e `#F2AE30` no escuro) e ajustou `savedActiveIcon` (`#B86514` no claro), `PersonalRatingModal` adotou `ratingScoreText` para a nota e estrelas preenchidas, e `app/+html.tsx`, `app/_layout.tsx` e `ThemeContext.tsx` sincronizam `--nw-focus-ring` com `prefers-color-scheme` e o tema ativo. `__tests__/themeContrast.test.mts` valida os limiares WCAG (≥ 4,5:1 para textos e ≥ 3:1 para foco/ícones).
 
     **Como corrigir e verificar**
 
@@ -484,7 +490,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Distinguir seleção única de múltipla. Usar grupo de opções e checked para rádio, inclusive o dia do lembrete. Separar a aparência preenchida da estrela da opção efetivamente escolhida.
     2. Percorrer com teclado e leitor de tela. Com nota 3, confirmar que apenas “3 de 5” está marcada e que a mudança é anunciada.
 
-37. [ ] **AUD-037 · Alinhar o lembrete de cobrança à entrega disponível**
+37. [x] **AUD-037 · Alinhar o lembrete de cobrança à entrega disponível**
 
     **Design · Média**  
     **Local** — `components/organisms/SubscriptionEditorModal.tsx:217` (SubscriptionEditorModal) · `app/subscriptions.tsx:197` (SubscriptionsScreen) · `services/repositories/subscriptionsRepo.ts:92` (upsertSubscription)
@@ -634,12 +640,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Preparar tokens uma vez por consulta, reaproveitar campos normalizados enquanto o título não mudar e usar o mesmo score para filtrar e ordenar.
     2. Comparar o custo por tecla numa coleção grande e verificar acentuação, nomes originais, gêneros e critérios de desempate.
 
-49. [ ] **AUD-049 · Ordenar “Mais populares” por popularidade real**
+49. [x] **AUD-049 · Ordenar “Mais populares” por popularidade real**
 
     **Design · Baixa**  
-    **Local** — `hooks/useExploreCatalog.ts:18,195` (EXPLORE_SORT_OPTIONS, useExploreCatalog) · `services/tmdb/details.ts:228,320` (fetchAllCatalogForProviders)
+    **Local** — `utils/exploreSort.ts` (`sortExploreTitles`) · `hooks/useExploreCatalog.ts` (`EXPLORE_SORT_OPTIONS`, `useExploreCatalog`) · `app/(tabs)/explore.tsx` (`ExploreScreen`)
 
     Sem termo de busca a opção padrão mantém a ordem de inserção. Como as páginas são embaralhadas ou chegam em paralelo, a posição pode refletir a ordem da rede.
+
+    **Concluído** — `sortExploreTitles` ordena "Mais populares" de forma decrescente por `popularity` (tratando valores ausentes/inválidos abaixo dos válidos) com desempate determinístico por média, votos, título e `id`, preservando o sorteio aleatório na roleta. Na busca textual com ordenação padrão, `app/(tabs)/explore.tsx` indica explicitamente "Ordenado por relevância". Testes em `__tests__/exploreSort.test.mts` validam resultados idênticos mesmo quando páginas chegam em ordem inversa.
 
     **Como corrigir e verificar**
 
@@ -658,12 +666,14 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Consultar a preferência de movimento e iniciar no estado visual final quando ativa, inclusive ao retomar foco.
     2. Marcar os títulos efetivos com semântica de cabeçalho e nível apropriado na web. Testar troca de abas com movimento reduzido e navegação por cabeçalhos no leitor.
 
-51. [ ] **AUD-051 · Identificar os streamings enquanto os logos carregam**
+51. [x] **AUD-051 · Identificar os streamings enquanto os logos carregam**
 
     **Design · Baixa**  
-    **Local** — `components/atoms/ServiceLogo.tsx:28` (ServiceLogo) · `app/(auth)/login.tsx:151` (LoginScreen)
+    **Local** — `components/atoms/ServiceLogo.tsx` (`ServiceLogo`) · `app/(auth)/login.tsx:155` (`LoginScreen`)
 
     Na captura inicial do login a 320 px, os cinco espaços de plataformas estavam vazios. O componente já tem um símbolo local, mas só o mostra se faltar URL ou a imagem falhar. Durante a espera, o cartão não identifica os serviços.
+
+    **Concluído** — `ServiceLogo` renderiza o fundo colorido com o símbolo/iniciais do provedor desde o primeiro quadro, sobrepõe a imagem apenas após `onLoad` (`opacity: 0` enquanto carrega) e mantém o fallback visível em caso de erro, consolidando o nome acessível uma única vez no contêiner externo (`accessibilityRole="image"`).
 
     **Como corrigir e verificar**
 

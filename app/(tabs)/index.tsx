@@ -27,7 +27,7 @@ import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEdit
 import { TitleDetailsModal } from '@/components/organisms/TitleDetailsModal';
 import {
   formatAverageRating,
-  getTitleServices,
+  getConfirmedTitleServices,
 } from '@/constants/catalog';
 import { Theme, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
@@ -66,6 +66,8 @@ export default function HomeScreen() {
     featuredSample,
     catalogStatus,
     isFetchingCatalog,
+    catalogError,
+    refreshCatalog,
     storageReady,
     refreshProgressIds,
     isTitleSaved,
@@ -255,6 +257,14 @@ export default function HomeScreen() {
               <AppText tipo="legenda" peso="medio" style={styles.statLabel}>nota 6,0+</AppText>
             </View>
           </View>
+          {catalogError && (
+            <View style={styles.syncNotice} accessibilityLiveRegion="polite">
+              <AppText tipo="legenda" style={[styles.syncNoticeText, styles.catalogError]}>{catalogError}</AppText>
+              <Pressable accessibilityRole="button" onPress={() => { void refreshCatalog(); }}>
+                <AppText tipo="legenda" peso="forte" style={styles.retryCatalog}>Tentar novamente</AppText>
+              </Pressable>
+            </View>
+          )}
           {isFetchingCatalog && availableTitles.length > 0 && (
             <View style={styles.syncNotice}>
               <SpinningIcon name="autorenew" size={14} color={colors.accentLink} />
@@ -279,7 +289,9 @@ export default function HomeScreen() {
                   ? `${formatCount(eligibleTitles.length)} obras com nota 6,0+ prontas para sortear nos seus streamings.`
                   : isInitialCatalogLoading
                     ? 'Carregando o catálogo dos seus streamings ativos…'
-                    : 'Ative seus serviços em Assinaturas para liberar o sorteio personalizado.'}
+                    : catalogError
+                      ? 'Tente atualizar para carregar os títulos dos seus streamings.'
+                      : 'Ative seus serviços em Assinaturas para liberar o sorteio personalizado.'}
               </AppText>
               <Pressable
                 style={({ pressed }) => [
@@ -390,10 +402,11 @@ export default function HomeScreen() {
                 posterPath: title.tmdbPosterPath,
                 backdropPath: title.tmdbBackdropPath,
               }) !== null;
-              const titleActiveServices = getTitleServices(title).filter((service) =>
+              const verifiedServices = getConfirmedTitleServices(title);
+              const titleActiveServices = verifiedServices.filter((service) =>
                 activeServiceSet.has(service),
               );
-              const badgeServices = titleActiveServices.length > 0 ? titleActiveServices : getTitleServices(title);
+              const badgeServices = titleActiveServices.length > 0 ? titleActiveServices : verifiedServices;
               return (
                 <Pressable
                   style={({ pressed }) => [styles.titleCard, pressed && styles.pressed]}
@@ -603,6 +616,8 @@ const createStyles = (theme: Theme) => ({
   statsRow: { flexDirection: 'row' as const, alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.borderSubtle, paddingVertical: 15, paddingHorizontal: 10, marginBottom: 22 },
   statsRowSyncing: { marginBottom: 10 },
   syncNotice: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 6, marginBottom: 18 },
+  catalogError: { flexShrink: 1 },
+  retryCatalog: { color: theme.colors.accentLink },
   syncNoticeText: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
   statBlock: { flex: 1, alignItems: 'center' as const, paddingHorizontal: 6 },
   statNumber: { color: theme.colors.textPrimary, fontSize: 21, lineHeight: 25, letterSpacing: -0.3, marginBottom: 4 },

@@ -8,7 +8,7 @@ import { AppText } from '@/components/atoms/AppText';
 import { BookmarkIcon } from '@/components/atoms/BookmarkIcon';
 import { ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { TitleArtwork } from '@/components/atoms/TitleArtwork';
-import { formatAverageRating, getTitleServices } from '@/constants/catalog';
+import { formatAverageRating, getConfirmedTitleServices } from '@/constants/catalog';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
@@ -95,7 +95,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
           {title.genres.slice(0, 2).join(' · ')}
         </AppText>
         <View style={styles.serviceLine}>
-          <ServiceLogoList services={getTitleServices(title)} size={20} maxVisible={3} gap={5} overflowGap={4} />
+          <ServiceLogoList services={getConfirmedTitleServices(title)} size={20} maxVisible={3} gap={5} overflowGap={4} />
           {averageRating !== '—' && (
             <View style={styles.ratingBadge} accessibilityLabel={`Nota ${averageRating} de 10`}>
               <MaterialIcons name="star" size={12} color={colors.accentPrimary} />

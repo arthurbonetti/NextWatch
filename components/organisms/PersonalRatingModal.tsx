@@ -80,7 +80,7 @@ function AnimatedStarButton({ star, filled, checked, tabStop, onPress }: Animate
         <MaterialIcons
           name={filled ? 'star' : 'star-border'}
           size={29}
-          color={filled ? colors.accentPrimary : colors.textMuted}
+          color={filled ? colors.ratingScoreText : colors.textMuted}
         />
       </Animated.View>
     </Pressable>
@@ -415,7 +415,7 @@ const createStyles = (theme: Theme) => ({
     alignItems: 'baseline' as const,
   },
   score: {
-    color: theme.colors.accentPrimary,
+    color: theme.colors.ratingScoreText,
     fontSize: 40,
     lineHeight: 46,
   },

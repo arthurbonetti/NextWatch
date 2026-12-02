@@ -73,6 +73,7 @@ export {
 export {
   CatalogBackendNotConfiguredError,
   type CatalogFetchResult,
+  type CatalogSearchResult,
   type MediaEndpoint,
   type TmdbCatalogBatchCallback,
   type TmdbMediaDetails,

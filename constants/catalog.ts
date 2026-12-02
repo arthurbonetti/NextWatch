@@ -106,8 +106,8 @@ export function isMediaTitle(value: unknown): value is MediaTitle {
     typeof item.duration === 'string' &&
     Array.isArray(item.genres) &&
     item.genres.every((genre) => typeof genre === 'string') &&
-    typeof item.service === 'string' &&
-    item.service.length > 0 &&
+    (item.service === undefined || (typeof item.service === 'string' && item.service.length > 0)) &&
+    (item.providerRegion === undefined || item.providerRegion === 'BR') &&
     (item.services === undefined ||
       (Array.isArray(item.services) && item.services.every((service) => typeof service === 'string'))) &&
     typeof item.imdbRating === 'string' &&
@@ -129,7 +129,13 @@ export function isMediaTitle(value: unknown): value is MediaTitle {
 }
 
 export function getTitleServices(title: MediaTitle): string[] {
-  return title.services && title.services.length > 0 ? title.services : [title.service];
+  if (title.providerRegion === 'BR') return title.services ?? [];
+  if (title.catalogSource === 'tmdb' || title.id.startsWith('tmdb-')) return [];
+  return title.services?.length ? title.services : (title.service ? [title.service] : []);
+}
+
+export function getConfirmedTitleServices(title: MediaTitle): string[] {
+  return title.providerRegion === 'BR' ? getTitleServices(title) : [];
 }
 
 export function getMetacriticScore(title: MediaTitle): number | null {

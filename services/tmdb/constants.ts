@@ -14,7 +14,7 @@ export const PROVIDER_ALIASES: Record<string, string[]> = {
   'Prime Video': ['amazon prime video', 'prime video', 'amazon prime video with ads'],
   'Apple TV+': ['apple tv plus', 'apple tv'],
   Globoplay: ['globoplay'],
-  Crunchyroll: ['crunchyroll', 'crunchyroll amazon channel'],
+  Crunchyroll: ['crunchyroll'],
 };
 
 export const GENRE_NAMES: Record<MediaEndpoint, Record<number, string>> = {

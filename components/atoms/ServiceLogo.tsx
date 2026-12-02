@@ -24,9 +24,19 @@ type ServiceLogoListProps = {
   onPressOverflow?: () => void;
 };
 
+function getServiceInitials(name: string, symbol?: string): string {
+  if (symbol) return symbol;
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0]!.slice(0, 1)}${words[1]!.slice(0, 1)}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || '?';
+}
+
 // Logo do streaming (TMDB) com moldura hairline padrão para separar logos claros/escuros da superfície.
 export const ServiceLogo = memo(function ServiceLogo({ name, size }: ServiceLogoProps) {
   const styles = useThemedStyles(createStyles);
+  const [loadedLogoPath, setLoadedLogoPath] = useState<string | null>(null);
   const [failedLogoPath, setFailedLogoPath] = useState<string | null>(null);
   const provider = SUBSCRIPTION_PROVIDERS.find((item) => item.name === name);
   const box = { width: size, height: size, borderRadius: Math.round(size * 0.29) };
@@ -35,26 +45,36 @@ export const ServiceLogo = memo(function ServiceLogo({ name, size }: ServiceLogo
   const uri = logoPath && failedLogoPath !== logoPath
     ? tmdbImageUri(logoPath, size > 30 ? 'w154' : 'w92')
     : null;
+  const isImageLoaded = Boolean(uri && logoPath && loadedLogoPath === logoPath);
+  const symbol = getServiceInitials(name, provider?.symbol);
+  const symbolFontSize = Math.round(size * (symbol.length > 1 ? 0.36 : 0.48));
 
   return (
-    <View style={[styles.frame, box]} accessibilityLabel={uri ? undefined : name}>
+    <View
+      style={[styles.frame, box]}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={name}>
+      <View
+        style={[styles.fallback, { backgroundColor: provider?.color ?? '#5d6670' }]}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants">
+        <AppText peso="forte" style={[styles.symbol, { fontSize: symbolFontSize }]}>
+          {symbol}
+        </AppText>
+      </View>
       {uri && logoPath ? (
         <Image
           source={{ uri }}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, !isImageLoaded && styles.imageHidden]}
           contentFit="cover"
           cachePolicy="memory-disk"
           recyclingKey={uri}
-          accessibilityLabel={name}
+          accessible={false}
+          onLoad={() => setLoadedLogoPath(logoPath)}
           onError={() => setFailedLogoPath(logoPath)}
         />
-      ) : (
-        <View style={[styles.fallback, { backgroundColor: provider?.color ?? '#5d6670' }]}>
-          <AppText peso="forte" style={[styles.symbol, { fontSize: Math.round(size * 0.48) }]}>
-            {provider?.symbol ?? name.slice(0, 1).toUpperCase()}
-          </AppText>
-        </View>
-      )}
+      ) : null}
     </View>
   );
 });
@@ -130,9 +150,12 @@ const createStyles = (theme: Theme) => ({
     backgroundColor: theme.colors.bgSurface,
   },
   fallback: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
+  },
+  imageHidden: {
+    opacity: 0,
   },
   symbol: { color: '#FFFFFF' },
   list: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 1 },

@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/atoms/AppButton';
@@ -33,6 +33,8 @@ export default function ResetPasswordScreen() {
   const [submitError, setSubmitError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const newPasswordInputRef = useRef<TextInput>(null);
+  const confirmPasswordInputRef = useRef<TextInput>(null);
 
   const handleBackToLogin = useCallback(async () => {
     clearRecoveryState();
@@ -52,7 +54,14 @@ export default function ResetPasswordScreen() {
       validNew ? '' : `Use pelo menos ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`,
     );
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
-    if (!validNew || !passwordsMatch) return;
+    if (!validNew) {
+      newPasswordInputRef.current?.focus();
+      return;
+    }
+    if (!passwordsMatch) {
+      confirmPasswordInputRef.current?.focus();
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -119,6 +128,7 @@ export default function ResetPasswordScreen() {
               ) : (
                 <>
                   <PasswordInput
+                    ref={newPasswordInputRef}
                     rotulo="Nova senha"
                     placeholder="Digite a nova senha"
                     helperText={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres com letras e números`}
@@ -131,11 +141,13 @@ export default function ResetPasswordScreen() {
                     autoComplete="new-password"
                     textContentType="newPassword"
                     returnKeyType="next"
+                    onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
                     editable={!isSubmitting}
                     erro={newPasswordError}
                   />
 
                   <PasswordInput
+                    ref={confirmPasswordInputRef}
                     rotulo="Confirmar nova senha"
                     placeholder="Repita a nova senha"
                     value={confirmPassword}
@@ -155,8 +167,17 @@ export default function ResetPasswordScreen() {
                   />
 
                   {submitError ? (
-                    <View style={[styles.feedbackBanner, styles.errorBanner]}>
-                      <MaterialIcons name="error-outline" size={18} color={colors.dangerText} />
+                    <View
+                      style={[styles.feedbackBanner, styles.errorBanner]}
+                      accessibilityRole="alert"
+                      accessibilityLiveRegion="assertive">
+                      <MaterialIcons
+                        name="error-outline"
+                        size={18}
+                        color={colors.dangerText}
+                        accessible={false}
+                        importantForAccessibility="no"
+                      />
                       <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.errorText]}>
                         {submitError}
                       </AppText>
@@ -164,8 +185,16 @@ export default function ResetPasswordScreen() {
                   ) : null}
 
                   {successMessage ? (
-                    <View style={[styles.feedbackBanner, styles.successBanner]}>
-                      <MaterialIcons name="check-circle-outline" size={18} color={colors.successText} />
+                    <View
+                      style={[styles.feedbackBanner, styles.successBanner]}
+                      accessibilityLiveRegion="polite">
+                      <MaterialIcons
+                        name="check-circle-outline"
+                        size={18}
+                        color={colors.successText}
+                        accessible={false}
+                        importantForAccessibility="no"
+                      />
                       <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
                         {successMessage}
                       </AppText>

@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/atoms/AppButton';
@@ -13,6 +13,7 @@ import { AuthStatusBanners } from '@/components/organisms/AuthStatusBanners';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { resendSignupConfirmation } from '@/services/authService';
 import { isStrongPassword, isValidEmail, MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from '@/types/auth';
 
 export default function RegisterScreen() {
@@ -29,6 +30,9 @@ export default function RegisterScreen() {
     isConnected,
     clearAuthError,
   } = useAuth();
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,6 +42,10 @@ export default function RegisterScreen() {
   const [passwordError, setPasswordError] = useState('');
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [backPressAnim] = useState(() => new Animated.Value(0));
+  const nameInputRef = useRef<TextInput>(null);
+  const emailInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInput>(null);
+  const confirmPasswordInputRef = useRef<TextInput>(null);
   const isLoading = status === 'loading';
 
   const animateBack = (toValue: number) => {
@@ -49,10 +57,11 @@ export default function RegisterScreen() {
     }).start();
   };
 
-  if (authReady && isPasswordRecovery) {
+  if (!authReady) return null;
+  if (isPasswordRecovery) {
     return <Redirect href="/(auth)/reset-password" />;
   }
-  if (authReady && user) {
+  if (user) {
     return <Redirect href={needsPostSignupOnboarding ? '/onboarding/avatar' : '/(tabs)'} />;
   }
 
@@ -74,11 +83,42 @@ export default function RegisterScreen() {
         : `Use pelo menos ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`,
     );
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
-    if (!validName || !validEmail || !validPassword || !passwordsMatch) return;
+    if (!validName) {
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (!validEmail) {
+      emailInputRef.current?.focus();
+      return;
+    }
+    if (!validPassword) {
+      passwordInputRef.current?.focus();
+      return;
+    }
+    if (!passwordsMatch) {
+      confirmPasswordInputRef.current?.focus();
+      return;
+    }
 
-    const ok = await signUp(normalizedName, normalizedEmail, password);
-    if (ok) {
-      router.replace('/onboarding/avatar');
+    const result = await signUp(normalizedName, normalizedEmail, password);
+    if (result === 'confirmation-pending') {
+      setPendingEmail(normalizedEmail);
+      setPassword('');
+      setConfirmPassword('');
+    }
+  };
+
+  const handleResend = async () => {
+    if (!pendingEmail || resending) return;
+    setResending(true);
+    setResendMessage('');
+    try {
+      await resendSignupConfirmation(pendingEmail);
+      setResendMessage('Se houver uma confirmação pendente, você receberá um novo link.');
+    } catch (error) {
+      setResendMessage(error instanceof Error ? error.message : 'Não foi possível solicitar o reenvio.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -94,7 +134,7 @@ export default function RegisterScreen() {
           showsVerticalScrollIndicator={false}>
           <View style={styles.container}>
             <Pressable
-              onPress={() => { clearAuthError(); router.back(); }}
+              onPress={() => { clearAuthError(); router.replace('/(auth)/login'); }}
               onPressIn={() => animateBack(1)}
               onPressOut={() => animateBack(0)}
               disabled={isLoading}
@@ -119,84 +159,112 @@ export default function RegisterScreen() {
 
             <AuthBrandHeader />
 
-            <View style={styles.card}>
-              <AppText tipo="titulo" peso="forte" style={styles.title}>Crie sua conta</AppText>
-              <AppText tipo="texto" style={styles.subtitle}>
-                Monte seu painel de assinaturas e descubra o que assistir hoje.
-              </AppText>
+            {pendingEmail ? (
+              <View style={styles.card}>
+                <AppText tipo="titulo" peso="forte" style={styles.title}>Verifique seu e-mail</AppText>
+                <AppText tipo="texto" style={styles.subtitle} accessibilityLiveRegion="polite">
+                  Confira a caixa de entrada e o spam de {pendingEmail}. Se receber um link de confirmação,
+                  abra-o e depois faça login. Se seu e-mail já estiver confirmado, você pode entrar agora.
+                </AppText>
+                <AppButton
+                  titulo={resending ? 'Solicitando reenvio…' : 'Reenviar e-mail de confirmação'}
+                  onPress={() => { void handleResend(); }}
+                  disabled={resending}
+                  estilo={styles.submitButton}
+                />
+                {resendMessage !== '' && (
+                  <AppText tipo="legenda" style={styles.subtitle} accessibilityLiveRegion="polite">
+                    {resendMessage}
+                  </AppText>
+                )}
+              </View>
+            ) : (
+              <View style={styles.card}>
+                <AppText tipo="titulo" peso="forte" style={styles.title}>Crie sua conta</AppText>
+                <AppText tipo="texto" style={styles.subtitle}>
+                  Monte seu painel de assinaturas e descubra o que assistir hoje.
+                </AppText>
 
-              <AuthStatusBanners
-                isConnected={isConnected}
-                offlineMessage="Sem conexão com a internet. Conecte-se para sincronizar sua nova conta."
-                status={status}
-                errorMessage={errorMessage}
-                errorTitle="Não foi possível criar a conta"
-                onRetry={() => { void handleRegister(); }}
-              />
+                <AuthStatusBanners
+                  isConnected={isConnected}
+                  offlineMessage="Sem conexão com a internet. Conecte-se para sincronizar sua nova conta."
+                  status={status}
+                  errorMessage={errorMessage}
+                  errorTitle="Não foi possível criar a conta"
+                  onRetry={() => { void handleRegister(); }}
+                />
 
-              <AppInput
-                rotulo="Nome"
-                placeholder="Como podemos chamar você?"
-                value={name}
-                onChangeText={(value) => { setName(value); setNameError(''); clearAuthError(); }}
-                autoCapitalize="words"
-                autoComplete="name"
-                textContentType="name"
-                returnKeyType="next"
-                editable={!isLoading}
-                erro={nameError}
-              />
-              <AppInput
-                rotulo="E-mail"
-                placeholder="seu@email.com"
-                value={email}
-                onChangeText={(value) => { setEmail(value); setEmailError(''); clearAuthError(); }}
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                returnKeyType="next"
-                editable={!isLoading}
-                erro={emailError}
-              />
-              <PasswordInput
-                rotulo="Senha"
-                placeholder="Crie uma senha"
-                helperText={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres com letras e números`}
-                value={password}
-                onChangeText={(value) => { setPassword(value); setPasswordError(''); clearAuthError(); }}
-                autoComplete="new-password"
-                textContentType="newPassword"
-                returnKeyType="next"
-                editable={!isLoading}
-                erro={passwordError}
-              />
-              <PasswordInput
-                rotulo="Confirmar senha"
-                placeholder="Repita sua senha"
-                value={confirmPassword}
-                onChangeText={(value) => { setConfirmPassword(value); setConfirmPasswordError(''); clearAuthError(); }}
-                autoComplete="new-password"
-                textContentType="newPassword"
-                returnKeyType="done"
-                editable={!isLoading}
-                onSubmitEditing={() => { void handleRegister(); }}
-                erro={confirmPasswordError}
-              />
+                <AppInput
+                  ref={nameInputRef}
+                  rotulo="Nome"
+                  placeholder="Como podemos chamar você?"
+                  value={name}
+                  onChangeText={(value) => { setName(value); setNameError(''); clearAuthError(); }}
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  textContentType="name"
+                  returnKeyType="next"
+                  onSubmitEditing={() => emailInputRef.current?.focus()}
+                  editable={!isLoading}
+                  erro={nameError}
+                />
+                <AppInput
+                  ref={emailInputRef}
+                  rotulo="E-mail"
+                  placeholder="seu@email.com"
+                  value={email}
+                  onChangeText={(value) => { setEmail(value); setEmailError(''); clearAuthError(); }}
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
+                  editable={!isLoading}
+                  erro={emailError}
+                />
+                <PasswordInput
+                  ref={passwordInputRef}
+                  rotulo="Senha"
+                  placeholder="Crie uma senha"
+                  helperText={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres com letras e números`}
+                  value={password}
+                  onChangeText={(value) => { setPassword(value); setPasswordError(''); clearAuthError(); }}
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  returnKeyType="next"
+                  onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
+                  editable={!isLoading}
+                  erro={passwordError}
+                />
+                <PasswordInput
+                  ref={confirmPasswordInputRef}
+                  rotulo="Confirmar senha"
+                  placeholder="Repita sua senha"
+                  value={confirmPassword}
+                  onChangeText={(value) => { setConfirmPassword(value); setConfirmPasswordError(''); clearAuthError(); }}
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  returnKeyType="done"
+                  editable={!isLoading}
+                  onSubmitEditing={() => { void handleRegister(); }}
+                  erro={confirmPasswordError}
+                />
 
-              <AppButton
-                titulo={isLoading ? 'Criando conta…' : 'Criar minha conta'}
-                onPress={() => { void handleRegister(); }}
-                disabled={isLoading}
-                estilo={styles.submitButton}
-              />
-              {isLoading && (
-                <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color={colors.accentLink} />
-                  <AppText tipo="legenda" style={styles.loadingText}>Preparando seu catálogo e painel…</AppText>
-                </View>
-              )}
-            </View>
+                <AppButton
+                  titulo={isLoading ? 'Criando conta…' : 'Criar minha conta'}
+                  onPress={() => { void handleRegister(); }}
+                  disabled={isLoading}
+                  estilo={styles.submitButton}
+                />
+                {isLoading && (
+                  <View style={styles.loadingRow}>
+                    <ActivityIndicator size="small" color={colors.accentLink} />
+                    <AppText tipo="legenda" style={styles.loadingText}>Enviando seu cadastro…</AppText>
+                  </View>
+                )}
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

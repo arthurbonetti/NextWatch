@@ -27,7 +27,7 @@ export type RouletteTitle = {
   id: string;
   kind: RouletteMediaKind;
   genres: readonly string[];
-  service: string;
+  service?: string;
   services?: readonly string[];
 };
 
@@ -45,7 +45,7 @@ export type RouletteHistoryEntry = {
 export function getRouletteTitleServices(
   title: Pick<RouletteTitle, 'service' | 'services'>,
 ): readonly string[] {
-  return title.services && title.services.length > 0 ? title.services : [title.service];
+  return title.services?.length ? title.services : (title.service ? [title.service] : []);
 }
 
 export function filterTitlesByActiveServices<T extends RouletteTitle>(

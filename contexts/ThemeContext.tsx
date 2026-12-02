@@ -114,14 +114,11 @@ export function ThemeProvider({ children }: PropsWithChildren) {
     const root = document.documentElement;
     root.style.backgroundColor = theme.colors.bgPrimary;
     root.style.colorScheme = resolvedMode;
-    root.style.setProperty(
-      '--nw-focus-ring',
-      theme.isDark ? theme.colors.accentPrimary : theme.colors.accentLink,
-    );
+    root.style.setProperty('--nw-focus-ring', theme.colors.focusRing);
     if (document.body) {
       document.body.style.backgroundColor = theme.colors.bgPrimary;
     }
-  }, [resolvedMode, theme.colors.accentLink, theme.colors.accentPrimary, theme.colors.bgPrimary, theme.isDark]);
+  }, [resolvedMode, theme.colors.bgPrimary, theme.colors.focusRing]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

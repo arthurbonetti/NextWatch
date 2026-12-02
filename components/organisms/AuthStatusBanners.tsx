@@ -53,8 +53,17 @@ export function StatusFeedbackBanner({
           : styles.errorText;
 
   return (
-    <View style={[styles.bannerBase, containerToneStyle, style]}>
-      <MaterialIcons name={iconName} size={18} color={iconColor} />
+    <View
+      style={[styles.bannerBase, containerToneStyle, style]}
+      accessibilityRole={tone === 'error' ? 'alert' : undefined}
+      accessibilityLiveRegion={tone === 'error' ? 'assertive' : 'polite'}>
+      <MaterialIcons
+        name={iconName}
+        size={18}
+        color={iconColor}
+        accessible={false}
+        importantForAccessibility="no"
+      />
       {title ? (
         <View style={styles.copy}>
           <AppText tipo="legenda" peso="forte" style={styles.errorTitle}>

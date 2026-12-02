@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
@@ -16,6 +16,7 @@ import {
   buildValidatedSubscription,
   RENEWAL_ALERT_DAY_OPTIONS,
   sanitizeBillingDayInput,
+  type SubscriptionFormField,
 } from '@/utils/subscriptionForm';
 
 type SubscriptionEditorModalProps = {
@@ -41,6 +42,14 @@ export function SubscriptionEditorModal({
   const [alertDays, setAlertDays] = useState<1 | 3 | 7>(initialSubscription?.alertDays ?? 3);
   const [focusedField, setFocusedField] = useState<'price' | 'day' | null>(null);
   const [error, setError] = useState('');
+  const [errorField, setErrorField] = useState<SubscriptionFormField | null>(null);
+  const formIdPrefix = `nw-sub-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const priceLabelId = `${formIdPrefix}-price-label`;
+  const dayLabelId = `${formIdPrefix}-day-label`;
+  const daySuffixId = `${formIdPrefix}-day-suffix`;
+  const errorId = `${formIdPrefix}-error`;
+  const priceInputRef = useRef<TextInput>(null);
+  const dayInputRef = useRef<TextInput>(null);
   const providersScrollRef = useRef<ScrollView>(null);
   const providersViewportWidthRef = useRef(0);
   const providerLayoutsRef = useRef<Record<string, { x: number; width: number }>>({});
@@ -75,6 +84,7 @@ export function SubscriptionEditorModal({
       setAlertDays(initialSubscription?.alertDays ?? 3);
       setFocusedField(null);
       setError('');
+      setErrorField(null);
       hasInitialScrolledRef.current = false;
     }
 
@@ -99,9 +109,17 @@ export function SubscriptionEditorModal({
     });
     if (!result.ok) {
       setError(result.error);
+      setErrorField(result.field);
+      if (result.field === 'monthlyPrice') {
+        priceInputRef.current?.focus();
+      } else if (result.field === 'billingDay') {
+        dayInputRef.current?.focus();
+      }
       return;
     }
 
+    setError('');
+    setErrorField(null);
     onSave(result.subscription);
   };
 
@@ -183,38 +201,81 @@ export function SubscriptionEditorModal({
 
         <View style={styles.fieldsRow}>
           <View style={styles.priceField}>
-            <AppText tipo="legenda" peso="forte" style={styles.label}>VALOR MENSAL</AppText>
-            <View style={[styles.inputWrap, focusedField === 'price' && styles.inputWrapFocused]}>
-              <AppText tipo="legenda" peso="forte" style={styles.currency}>R$</AppText>
+            <AppText nativeID={priceLabelId} tipo="legenda" peso="forte" style={styles.label}>
+              VALOR MENSAL
+            </AppText>
+            <View
+              style={[
+                styles.inputWrap,
+                focusedField === 'price' && styles.inputWrapFocused,
+                errorField === 'monthlyPrice' && styles.inputWrapError,
+              ]}>
+              <AppText tipo="legenda" peso="forte" style={styles.currency} accessible={false}>
+                R$
+              </AppText>
               <TextInput
+                ref={priceInputRef}
                 value={monthlyPrice}
-                onChangeText={(value) => { setMonthlyPrice(value); setError(''); }}
+                onChangeText={(value) => {
+                  setMonthlyPrice(value);
+                  setError('');
+                  setErrorField(null);
+                }}
                 onFocus={() => setFocusedField('price')}
                 onBlur={() => setFocusedField((prev) => (prev === 'price' ? null : prev))}
                 keyboardType="decimal-pad"
                 placeholder="39,90"
                 placeholderTextColor={colors.textMuted}
+                accessibilityLabel={Platform.OS === 'web' ? undefined : 'Valor mensal em reais'}
+                aria-labelledby={Platform.OS === 'web' ? priceLabelId : undefined}
+                accessibilityHint="Exemplo: 39,90"
+                aria-invalid={errorField === 'monthlyPrice'}
+                {...(errorField === 'monthlyPrice' ? ({ 'aria-describedby': errorId } as object) : undefined)}
                 style={styles.input}
                 selectionColor={colors.accentLink}
               />
             </View>
           </View>
           <View style={styles.dayField}>
-            <AppText tipo="legenda" peso="forte" style={styles.label}>DIA DA COBRANÇA</AppText>
-            <View style={[styles.inputWrap, focusedField === 'day' && styles.inputWrapFocused]}>
+            <AppText nativeID={dayLabelId} tipo="legenda" peso="forte" style={styles.label}>
+              DIA DA COBRANÇA
+            </AppText>
+            <View
+              style={[
+                styles.inputWrap,
+                focusedField === 'day' && styles.inputWrapFocused,
+                errorField === 'billingDay' && styles.inputWrapError,
+              ]}>
               <TextInput
+                ref={dayInputRef}
                 value={billingDay}
-                onChangeText={(value) => { setBillingDay(sanitizeBillingDayInput(value)); setError(''); }}
+                onChangeText={(value) => {
+                  setBillingDay(sanitizeBillingDayInput(value));
+                  setError('');
+                  setErrorField(null);
+                }}
                 onFocus={() => setFocusedField('day')}
                 onBlur={() => setFocusedField((prev) => (prev === 'day' ? null : prev))}
                 keyboardType="number-pad"
                 placeholder="18"
                 placeholderTextColor={colors.textMuted}
+                accessibilityLabel={Platform.OS === 'web' ? undefined : 'Dia da cobrança'}
+                aria-labelledby={Platform.OS === 'web' ? dayLabelId : undefined}
+                accessibilityHint="Dia de cada mês, entre 1 e 31"
+                aria-invalid={errorField === 'billingDay'}
+                {...({
+                  'aria-describedby':
+                    [daySuffixId, errorField === 'billingDay' ? errorId : null]
+                      .filter(Boolean)
+                      .join(' ') || undefined,
+                } as object)}
                 style={styles.input}
                 selectionColor={colors.accentLink}
                 maxLength={2}
               />
-              <AppText tipo="legenda" style={styles.daySuffix}>de cada mês</AppText>
+              <AppText nativeID={daySuffixId} tipo="legenda" style={styles.daySuffix}>
+                de cada mês
+              </AppText>
             </View>
           </View>
         </View>
@@ -222,21 +283,21 @@ export function SubscriptionEditorModal({
         <View style={styles.alertCard}>
           <View style={styles.alertHeader}>
             <View style={styles.alertIcon}>
-              <MaterialIcons name="notifications-active" size={19} color={colors.accentLink} />
+              <MaterialIcons name="event-note" size={19} color={colors.accentLink} />
             </View>
             <View style={styles.alertCopy}>
-              <AppText tipo="legenda" peso="forte" style={styles.alertTitle}>Avisar antes de renovar</AppText>
-              <AppText tipo="legenda" style={styles.helper}>Receba um lembrete antes da cobrança</AppText>
+              <AppText tipo="legenda" peso="forte" style={styles.alertTitle}>Preferência de renovação</AppText>
+              <AppText tipo="legenda" style={styles.helper}>Escolha com quantos dias de antecedência você prefere acompanhar a cobrança. O prazo fica visível no painel.</AppText>
             </View>
             <SwitchToggle
               value={renewalAlert}
               onToggle={() => setRenewalAlert((prev) => !prev)}
-              accessibilityLabel="Alternar lembrete de renovação"
+              accessibilityLabel="Registrar preferência de renovação"
               style={styles.switchToggle}
             />
           </View>
           {renewalAlert && (
-            <View accessibilityRole="radiogroup" accessibilityLabel="Antecedência do lembrete" style={styles.reminderOptions}>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Antecedência para acompanhar a renovação" style={styles.reminderOptions}>
               {RENEWAL_ALERT_DAY_OPTIONS.map((days) => (
                 <Pressable
                   key={days}
@@ -261,7 +322,17 @@ export function SubscriptionEditorModal({
           )}
         </View>
 
-        {error ? <AppText tipo="legenda" peso="medio" style={styles.error}>{error}</AppText> : null}
+        {error ? (
+          <AppText
+            nativeID={errorId}
+            tipo="legenda"
+            peso="medio"
+            accessibilityRole="alert"
+            accessibilityLiveRegion="assertive"
+            style={styles.error}>
+            {error}
+          </AppText>
+        ) : null}
         <Pressable style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]} onPress={save} accessibilityRole="button">
           <AppText peso="forte" style={styles.saveText}>
             {initialSubscription ? 'Salvar alterações' : 'Adicionar assinatura'}
@@ -290,6 +361,7 @@ const createStyles = (theme: Theme) => ({
   dayField: { flex: 0.85 },
   inputWrap: { minHeight: theme.touchTarget.button, flexDirection: 'row' as const, alignItems: 'center' as const, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurfaceAlt, paddingHorizontal: theme.spacing.lg },
   inputWrapFocused: { borderColor: theme.colors.borderFocused, backgroundColor: theme.colors.bgSurface },
+  inputWrapError: { borderColor: theme.colors.dangerText, backgroundColor: theme.colors.dangerIconBg },
   currency: { color: theme.colors.accentLink, marginRight: 7 },
   input: { flex: 1, color: theme.colors.textPrimary, fontFamily: theme.fonts.sans.semibold, fontSize: 16, lineHeight: 22, fontVariant: ['tabular-nums' as const], paddingVertical: 9 },
   daySuffix: { color: theme.colors.textMuted, fontSize: theme.fontSizes.caption },

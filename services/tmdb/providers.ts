@@ -65,43 +65,27 @@ export async function fetchTitleProvidersInBrazil(
   endpoint: MediaEndpoint,
   tmdbId: number,
   signal?: AbortSignal,
-): Promise<string[]> {
+): Promise<string[] | null> {
   try {
     const response = await request<TmdbTitleWatchProvidersResponse>(
       `/${endpoint}/${tmdbId}/watch/providers`,
       {},
       { signal },
     );
-    const br = response.results?.BR;
-    if (!br) return [];
-    const rawProviders = [...(br.flatrate ?? []), ...(br.free ?? []), ...(br.ads ?? [])];
-    const matchedNames: string[] = [];
-
-    for (const provider of rawProviders) {
-      const canonical = matchCanonicalProviderName(provider.provider_name);
-      if (canonical && !matchedNames.includes(canonical)) {
-        matchedNames.push(canonical);
-      }
-    }
-    return matchedNames;
+    return extractProvidersFromDetails({ 'watch/providers': response });
   } catch (error) {
-    if (signal?.aborted || isAbortError(error)) {
-      throw createAbortError();
-    }
-    return [];
+    if (signal?.aborted || isAbortError(error)) throw createAbortError();
+    return null;
   }
 }
 
 export function extractProvidersFromDetails(details: TmdbMediaDetails): string[] | null {
-  const br = details['watch/providers']?.results?.BR;
-  if (!br) return null;
+  const regions = details['watch/providers']?.results;
+  if (!regions) return null;
+  const br = regions.BR;
+  if (!br) return [];
   const rawProviders = [...(br.flatrate ?? []), ...(br.free ?? []), ...(br.ads ?? [])];
-  const matchedNames: string[] = [];
-  for (const provider of rawProviders) {
-    const canonical = matchCanonicalProviderName(provider.provider_name);
-    if (canonical && !matchedNames.includes(canonical)) {
-      matchedNames.push(canonical);
-    }
-  }
-  return matchedNames;
+  return [...new Set(rawProviders.map(({ provider_name }) =>
+    matchCanonicalProviderName(provider_name) ?? provider_name,
+  ))];
 }

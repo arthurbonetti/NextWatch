@@ -1,4 +1,4 @@
-import { isMediaTitle, sanitizeHexColor, sanitizeTmdbPath } from '@/constants/catalog';
+import { getTitleServices, isMediaTitle, sanitizeHexColor, sanitizeTmdbPath } from '@/constants/catalog';
 import {
   classifySupabaseError,
   type SupabaseOutcome,
@@ -17,6 +17,8 @@ import {
 } from '@/utils/paginatedCollection';
 
 const TABLE_NAME = 'user_my_list';
+// A coluna service legada exige texto não vazio.
+const NO_SAVED_SERVICE = '—';
 
 export type DbMyListRow = {
   user_id: string;
@@ -53,9 +55,13 @@ export function mapRowToMediaTitle(row: Partial<DbMyListRow> | null | undefined)
     year: Math.max(0, Math.trunc(Number(row.year) || 0)),
     duration: String(row.duration ?? ''),
     genres: Array.isArray(row.genres) ? row.genres.filter((genre): genre is string => typeof genre === 'string') : [],
-    service: String(row.service ?? ''),
-    ...(Array.isArray(row.services)
-      ? { services: row.services.filter((service): service is string => typeof service === 'string') }
+    ...(row.catalog_source !== 'tmdb' && !row.title_id?.startsWith('tmdb-')
+      ? {
+        service: row.service && row.service !== NO_SAVED_SERVICE ? row.service : undefined,
+        ...(Array.isArray(row.services)
+          ? { services: row.services.filter((service): service is string => typeof service === 'string') }
+          : {}),
+      }
       : {}),
     imdbRating: String(row.imdb_rating ?? ''),
     metacriticScore:
@@ -90,10 +96,10 @@ export function mapMediaTitleToDbRow(
   title: MediaTitle,
   createdAt?: string,
 ): DbMyListRow {
-  const safeService = (title.service || title.services?.[0] || 'Netflix').trim().slice(0, 64) || 'Netflix';
-  const safeServices = Array.isArray(title.services)
-    ? title.services.map((service) => String(service).trim().slice(0, 64)).filter(Boolean).slice(0, 20)
-    : null;
+  const safeServices = getTitleServices(title)
+    .map((service) => service.trim().slice(0, 64))
+    .filter(Boolean)
+    .slice(0, 20);
 
   return {
     user_id: userId,
@@ -106,8 +112,8 @@ export function mapMediaTitleToDbRow(
       .map((genre) => String(genre).trim())
       .filter(Boolean)
       .slice(0, 20),
-    service: safeService,
-    services: safeServices && safeServices.length > 0 ? safeServices : null,
+    service: safeServices[0] ?? NO_SAVED_SERVICE,
+    services: safeServices.length > 0 ? safeServices : null,
     imdb_rating: (title.imdbRating ?? '').slice(0, 16),
     metacritic_score:
       typeof title.metacriticScore === 'number' && Number.isFinite(title.metacriticScore)

@@ -2,6 +2,14 @@ import { ScrollViewStyleReset } from 'expo-router/html';
 import type { PropsWithChildren } from 'react';
 
 const WEB_FOCUS_STYLES = `
+:root {
+  --nw-focus-ring: #9C5A14;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --nw-focus-ring: #F2AE30;
+  }
+}
 *:focus:not(:focus-visible) {
   outline: none !important;
 }
@@ -16,7 +24,7 @@ a:focus-visible,
 [role="radio"]:focus-visible,
 [role="checkbox"]:focus-visible,
 [role="switch"]:focus-visible {
-  outline: 2px solid var(--nw-focus-ring, #F2AE30);
+  outline: 2px solid var(--nw-focus-ring, #9C5A14);
   outline-offset: 2px;
 }
 `;

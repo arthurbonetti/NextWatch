@@ -4,12 +4,15 @@ import test from 'node:test';
 import {
   applyEpisodeToggle,
   applySeasonToggle,
+  applyTitleWatchedState,
   buildWatchedTitleIdsOrdered,
   computeMyListsCounts,
   hasWatchedAnyPart,
   isMovieCompleted,
   isSeriesCompleted,
+  isTitleMarkedWatched,
   mergeWatchedProgress,
+  selectLegacyWatchedIdsToReconcile,
   summarizeWatchedProgress,
 } from '../utils/watchedProgress.ts';
 
@@ -57,6 +60,11 @@ test('summarizeWatchedProgress formats movies, anime movies, partial/complete se
   );
 
   assert.deepEqual(
+    summarizeWatchedProgress({ isSerial: true, progressMap: { '0': [1] }, totalEpisodes: 12 }),
+    { label: 'Assistido', percent: null, completed: true },
+  );
+
+  assert.deepEqual(
     summarizeWatchedProgress({ isSerial: true, progressMap: undefined, totalEpisodes: 12 }),
     { label: 'Assistido pela Roleta', percent: null, completed: true },
   );
@@ -97,13 +105,52 @@ test('buildWatchedTitleIdsOrdered and computeMyListsCounts keep Profile count al
   assert.deepEqual(counts, { queueCount: 2, watchedCount: 3, totalCount: 5 });
 });
 
-test('hasWatchedAnyPart unlocks user rating for any watched percentage (> 0%)', () => {
+test('hasWatchedAnyPart unlocks user rating for any watched percentage (> 0%) or direct title mark', () => {
   assert.equal(hasWatchedAnyPart({ isSerial: false, progressMap: {} }), false);
   assert.equal(hasWatchedAnyPart({ isSerial: false, progressMap: { '0': [1] } }), true);
   assert.equal(hasWatchedAnyPart({ isSerial: false, progressMap: {}, hasRouletteWatched: true }), true);
 
   assert.equal(hasWatchedAnyPart({ isSerial: true, progressMap: {} }), false);
   assert.equal(hasWatchedAnyPart({ isSerial: true, progressMap: { '1': [1] } }), true);
-  assert.equal(hasWatchedAnyPart({ isSerial: true, progressMap: { '0': [1] } }), false);
+  assert.equal(hasWatchedAnyPart({ isSerial: true, progressMap: { '0': [1] } }), true);
   assert.equal(hasWatchedAnyPart({ isSerial: true, progressMap: {}, hasRouletteWatched: true }), true);
+});
+
+test('applyTitleWatchedState and isTitleMarkedWatched share the same progress record across roulette and details', () => {
+  let movieMap = applyTitleWatchedState({}, true);
+  assert.deepEqual(movieMap, { '0': [1] });
+  assert.equal(isTitleMarkedWatched(movieMap), true);
+  assert.equal(isMovieCompleted(movieMap), true);
+
+  movieMap = applyTitleWatchedState(movieMap, false);
+  assert.deepEqual(movieMap, {});
+  assert.equal(isTitleMarkedWatched(movieMap), false);
+  assert.equal(isMovieCompleted(movieMap), false);
+
+  // Preserva episódios de série já marcados ao marcar ou desmarcar título visto pela roleta.
+  let seriesMap = applyTitleWatchedState({ '1': [1, 2] }, true);
+  assert.deepEqual(seriesMap, { '1': [1, 2], '0': [1] });
+  assert.equal(isTitleMarkedWatched(seriesMap), true);
+
+  seriesMap = applyTitleWatchedState(seriesMap, false);
+  assert.deepEqual(seriesMap, { '1': [1, 2] });
+  assert.equal(isTitleMarkedWatched(seriesMap), false);
+});
+
+test('selectLegacyWatchedIdsToReconcile migrates legacy history once without resurrecting unmarked titles', () => {
+  const history = [
+    { tmdbId: 'm1', acao: 'assistiu' },
+    { tmdbId: 'm2', acao: 'assistiu' },
+    { tmdbId: 'm3', acao: 'salvou' },
+    { tmdbId: 's1', acao: 'assistiu' },
+  ];
+
+  // m1 já está em progressTitleIds; m2 foi desmarcado (presente em reconciledIds).
+  const toReconcile = selectLegacyWatchedIdsToReconcile(
+    history,
+    ['m1'],
+    new Set(['m2']),
+  );
+
+  assert.deepEqual(toReconcile, ['s1']);
 });

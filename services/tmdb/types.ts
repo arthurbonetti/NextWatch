@@ -115,12 +115,36 @@ export type MediaEndpoint = 'movie' | 'tv';
 
 export type TmdbCatalogBatchCallback = (titles: MediaTitle[]) => void;
 
-export type CatalogFetchResult = {
+export type CatalogPage = {
+  endpoint: MediaEndpoint;
+  providerName: string;
+  params: Record<string, string>;
+  page: number;
+};
+
+export type CatalogSearchResult = {
   titles: MediaTitle[];
   source: 'tmdb' | 'static-fallback';
+  coverage: 'complete' | 'partial' | 'local';
   reason?: 'not-configured' | 'error';
   errorMessage?: string;
 };
+
+export type CatalogFetchResult = CatalogSearchResult & {
+  failedPages?: CatalogPage[];
+};
+
+export class CatalogRequestError extends Error {
+  readonly status: number;
+  readonly fromUpstream: boolean;
+
+  constructor(status: number, fromUpstream: boolean) {
+    super(`Serviço de catálogo respondeu com erro ${status}. Tente novamente.`);
+    this.name = 'CatalogRequestError';
+    this.status = status;
+    this.fromUpstream = fromUpstream;
+  }
+}
 
 export class CatalogBackendNotConfiguredError extends Error {
   constructor(

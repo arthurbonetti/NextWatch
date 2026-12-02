@@ -6,6 +6,7 @@ import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { queryKeys } from '@/services/queryKeys';
 import {
   type CatalogFetchResult,
+  type CatalogSearchResult,
   fetchAllCatalogForProviders,
   findCachedRelatedTitle,
   getCachedTitleDuration,
@@ -37,7 +38,9 @@ let devFirstUiBatchLogged = false;
 export function useCatalog() {
   const { token } = useAuth();
   const hasAuthSession = Boolean(token);
-  const { subscriptions, storageReady } = useSubscriptions();
+  const {
+    subscriptions, storageReady, errorMessage: subscriptionsError, refreshSubscriptions,
+  } = useSubscriptions();
   const queryClient = useQueryClient();
 
   const providerKey = useMemo(
@@ -72,29 +75,32 @@ export function useCatalog() {
     });
   }, [providerKey, queryClient, storageReady]);
 
-  const { data, isLoading, isFetching, isError } = useQuery<CatalogFetchResult>({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery<CatalogFetchResult>({
     queryKey: catalogKey,
+    networkMode: 'always',
     enabled: Boolean(hasAuthSession && storageReady && activeProviders.length > 0),
     staleTime: 1000 * 60 * 30,
     gcTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 0,
-    queryFn: ({ signal }) =>
-      fetchAllCatalogForProviders(
+    queryFn: ({ signal }) => {
+      const previous = queryClient.getQueryData<CatalogFetchResult>(catalogKey);
+      return fetchAllCatalogForProviders(
         activeProviders,
         (batchTitles) => {
-          if (!signal.aborted) {
-            // A cancelled query can keep its last batch in the cache.
+          if (!signal.aborted && previous?.coverage !== 'complete' && batchTitles.length > 0) {
             queryClient.setQueryData<CatalogFetchResult>(
               catalogKey,
-              { titles: batchTitles, source: 'tmdb' },
+              { ...previous, titles: batchTitles, source: 'tmdb', coverage: 'partial' },
               { updatedAt: 0 },
             );
           }
         },
         signal,
-      ),
+        previous,
+      );
+    },
   });
 
   const titles = useMemo(
@@ -126,25 +132,25 @@ export function useCatalog() {
       return 'loading';
     }
     if (activeProviders.length === 0) {
-      return 'ready';
+      return subscriptionsError ? 'error' : 'ready';
     }
-    if (data?.source === 'static-fallback') {
-      return isFetching ? 'loading' : data.reason === 'not-configured' ? 'needs-api-key' : 'error';
+    if (!isFetching && (data?.errorMessage || isError)) {
+      return 'error';
     }
+    if (data?.reason === 'not-configured') return 'needs-api-key';
     if (titles.length > 0) {
       return 'ready';
     }
     if (isLoading || isFetching) {
       return 'loading';
     }
-    if (isError) {
-      return 'error';
-    }
     return data ? 'ready' : 'loading';
-  }, [activeProviders.length, data, hasAuthSession, isError, isFetching, isLoading, storageReady, titles.length]);
+  }, [activeProviders.length, data, hasAuthSession, isError, isFetching, isLoading, storageReady, subscriptionsError, titles.length]);
 
-  const errorMessage =
-    hasAuthSession && data?.source === 'static-fallback' ? (data.errorMessage ?? null) : null;
+  const errorMessage = hasAuthSession
+    ? (subscriptionsError ?? (isFetching ? null : data?.errorMessage) ??
+      (isError && !isFetching ? 'Não foi possível atualizar o catálogo.' : null))
+    : null;
 
   const titlesById = useMemo(() => {
     const map = new Map<string, MediaTitle>();
@@ -163,9 +169,10 @@ export function useCatalog() {
   );
 
   const refreshCatalog = useCallback(async () => {
-    if (!hasAuthSession || !storageReady || activeProviders.length === 0) return;
-    await queryClient.refetchQueries({ queryKey: catalogKey, exact: true });
-  }, [activeProviders.length, catalogKey, hasAuthSession, queryClient, storageReady]);
+    if (!hasAuthSession || !storageReady) return;
+    if (subscriptionsError) await refreshSubscriptions();
+    if (activeProviders.length > 0) await refetch();
+  }, [activeProviders.length, hasAuthSession, refetch, refreshSubscriptions, storageReady, subscriptionsError]);
 
   return {
     titles,
@@ -180,26 +187,7 @@ export function useCatalog() {
 export function useCatalogSearch(rawQuery: string, debounceMs = 350) {
   const { token } = useAuth();
   const hasAuthSession = Boolean(token);
-  const { subscriptions } = useSubscriptions();
   const queryClient = useQueryClient();
-
-  const providerKey = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          subscriptions
-            .filter((subscription) => subscription.active)
-            .map((subscription) => subscription.provider),
-        ),
-      )
-        .sort()
-        .join('|'),
-    [subscriptions],
-  );
-  const activeProviders = useMemo(
-    () => (providerKey ? providerKey.split('|') : []),
-    [providerKey],
-  );
 
   const [debouncedRaw, setDebouncedRaw] = useState('');
   const trimmedCurrent = rawQuery.trim();
@@ -220,44 +208,62 @@ export function useCatalogSearch(rawQuery: string, debounceMs = 350) {
       ? debouncedRaw.trim().toLocaleLowerCase()
       : '';
   const isMatch = normalizedCurrent.length >= 2 && normalizedDebounced === normalizedCurrent;
-  const searchKey = queryKeys.catalogSearch(isMatch ? normalizedDebounced : '', providerKey);
+  const searchKey = queryKeys.catalogSearch(isMatch ? normalizedDebounced : '');
 
-  const { data, isFetching, isError } = useQuery<MediaTitle[]>({
+  const { data, isPending, isFetching, isError, refetch } = useQuery<CatalogSearchResult>({
     queryKey: searchKey,
+    networkMode: 'always',
     enabled: hasAuthSession && isMatch,
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 0,
     queryFn: async ({ signal }) => {
-      const results = await searchCatalogTitles(
-        normalizedDebounced,
-        activeProviders,
-        signal,
-        (batch) => {
-          if (!signal.aborted) queryClient.setQueryData(searchKey, batch, { updatedAt: 0 });
-        },
-      );
-      if (!signal.aborted) {
-        for (const item of results) {
-          queryClient.setQueryData<MediaTitle>(queryKeys.titleById(item.id), item);
+      const previous = queryClient.getQueryData<CatalogSearchResult>(searchKey);
+      const result = await searchCatalogTitles(normalizedDebounced, signal, (titles) => {
+        if (!signal.aborted && !previous?.titles.length) {
+          queryClient.setQueryData<CatalogSearchResult>(
+            searchKey,
+            { titles, source: 'tmdb', coverage: 'partial' },
+            { updatedAt: 0 },
+          );
         }
+      });
+      if (signal.aborted) return result;
+      for (const item of result.titles) {
+        queryClient.setQueryData<MediaTitle>(queryKeys.titleById(item.id), (existing) =>
+          existing?.providerRegion && !item.providerRegion ? existing : item,
+        );
       }
-      return results;
+      if (result.errorMessage && previous?.source === 'tmdb') {
+        const titles = new Map(previous.titles.map((title) => [title.id, title]));
+        for (const title of result.titles) {
+          if (!titles.get(title.id)?.providerRegion || title.providerRegion) titles.set(title.id, title);
+        }
+        return { ...result, titles: [...titles.values()], source: 'tmdb', coverage: 'partial' };
+      }
+      return result;
     },
   });
 
   return {
-    results: isMatch ? (data ?? EMPTY_TITLES) : EMPTY_TITLES,
-    isSearching: Boolean(hasAuthSession && isMatch && isFetching && !data),
+    results: isMatch ? (data?.titles ?? EMPTY_TITLES) : EMPTY_TITLES,
+    isSearching: Boolean(
+      hasAuthSession && normalizedCurrent.length >= 2 &&
+        (!isMatch || ((isFetching || isPending) && !data?.titles.length)),
+    ),
     isMatch,
-    errorMessage: isError ? 'Não foi possível pesquisar no catálogo online. Tente novamente.' : null,
+    errorMessage: isMatch && !isFetching
+      ? (data?.errorMessage ?? (isError ? 'Não foi possível pesquisar no catálogo online.' : null))
+      : null,
+    retrySearch: refetch,
   };
 }
 
 export function useTitleById(titleId: string, enabled = true) {
   return useQuery<MediaTitle | null>({
     queryKey: queryKeys.titleById(titleId),
+    networkMode: 'always',
     enabled: Boolean(enabled && titleId),
     staleTime: 1000 * 60 * 30,
     gcTime: 1000 * 60 * 60,
@@ -506,6 +512,7 @@ export function useTitleDetails(title: MediaTitle | undefined) {
 
   const query = useQuery<RichTitleDetails | null>({
     queryKey: queryKeys.titleDetails(titleId),
+    networkMode: 'always',
     enabled: Boolean(titleId),
     staleTime: 1000 * 60 * 30,
     gcTime: 1000 * 60 * 60,

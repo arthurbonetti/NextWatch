@@ -2,11 +2,10 @@ import { getSupabaseAnonKey, getSupabaseUrl, hasSupabaseConfig } from '@/service
 import { withRequestTimeout } from '@/utils/http';
 
 import { REQUEST_TIMEOUT_MS } from './constants';
-import { CatalogBackendNotConfiguredError } from './types';
+import { CatalogBackendNotConfiguredError, CatalogRequestError } from './types';
 
 let devCatalogFetchCount = 0;
 let devLastCatalogFetchStartedAt: number | null = null;
-let upstreamUnavailable = false;
 
 export function getDevCatalogMetrics() {
   return {
@@ -19,14 +18,6 @@ export function recordCatalogFetchStart(startedAt: number): number {
   devCatalogFetchCount += 1;
   devLastCatalogFetchStartedAt = startedAt;
   return devCatalogFetchCount;
-}
-
-export function isUpstreamUnavailable(): boolean {
-  return upstreamUnavailable;
-}
-
-export function setUpstreamUnavailable(value: boolean): void {
-  upstreamUnavailable = value;
 }
 
 export function hasCatalogBackend(): boolean {
@@ -142,11 +133,6 @@ export async function request<T>(
   if ('data' in result) return result.data;
   const { response } = result;
 
-  if (response.status === 503 && response.headers.get('X-Cache') !== 'BYPASS') {
-    upstreamUnavailable = true;
-    throw new CatalogBackendNotConfiguredError();
-  }
-
   if ((response.status === 429 || response.status >= 500) && retries > 0) {
     const retryAfter = response.headers.get('Retry-After')?.trim();
     const serverDelayMs = retryAfter
@@ -158,5 +144,5 @@ export async function request<T>(
     if (delayMs <= REQUEST_TIMEOUT_MS) return retryRequest(delayMs);
   }
 
-  throw new Error(`Serviço de catálogo respondeu com erro ${response.status}. Tente novamente.`);
+  throw new CatalogRequestError(response.status, response.headers.get('X-Cache') === 'BYPASS');
 }

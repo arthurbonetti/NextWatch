@@ -38,26 +38,19 @@ export function extractRegularTmdbSeasons(
 }
 
 export function resolveTvDuration(
-  title: MediaTitle,
-  details: Pick<TmdbMediaDetails, 'seasons' | 'number_of_seasons' | 'number_of_episodes'>,
+  duration: string,
+  details: Pick<TmdbMediaDetails, 'seasons' | 'number_of_seasons'>,
   regularSeasons = extractRegularTmdbSeasons(details),
 ): string {
   const seasonCount =
-    regularSeasons.length > 0
-      ? regularSeasons.length
-      : details.number_of_seasons && details.number_of_seasons > 0
-        ? details.number_of_seasons
-        : 0;
+    details.number_of_seasons && details.number_of_seasons > 0
+      ? details.number_of_seasons
+      : regularSeasons.length;
 
   if (seasonCount > 0) {
     return formatSeasonsCount(seasonCount);
   }
-  if (details.number_of_episodes && details.number_of_episodes > 0) {
-    return details.number_of_episodes === 1
-      ? '1 episódio'
-      : `${details.number_of_episodes} episódios`;
-  }
-  return title.duration;
+  return duration;
 }
 
 export function resolveTmdbEndpointAndId(
@@ -122,7 +115,7 @@ export function extractBrCertification(
 export function mapMedia(
   item: TmdbMediaResult,
   endpoint: MediaEndpoint,
-  services: string[],
+  services: string[] | null,
 ): MediaTitle {
   const genres = (item.genre_ids ?? [])
     .map((genreId) => GENRE_NAMES[endpoint][genreId])
@@ -131,12 +124,11 @@ export function mapMedia(
     genres.includes('Animação') &&
     (item.original_language === 'ja' ||
       item.origin_country?.includes('JP') === true ||
-      services.includes('Crunchyroll'));
+      services?.includes('Crunchyroll'));
   const title = item.title ?? item.name ?? 'Título sem nome';
   const releaseDate = item.release_date ?? item.first_air_date ?? '';
   const icon: MediaIcon = endpoint === 'movie' ? 'movie' : 'live-tv';
   const rating = item.vote_average ?? 0;
-  const resolvedServices = services.length > 0 ? services : ['Netflix'];
   const id = `tmdb-${endpoint}-${item.id}`;
   const duration = queryClient.getQueryData<string>(queryKeys.titleDuration(id)) ?? '';
 
@@ -147,8 +139,7 @@ export function mapMedia(
     year: Number(releaseDate.slice(0, 4)) || 0,
     duration,
     genres: genres.length ? genres : ['Outros'],
-    service: resolvedServices[0]!,
-    services: resolvedServices,
+    ...(services !== null ? { providerRegion: 'BR', services, service: services[0] } : {}),
     imdbRating: rating > 0 ? rating.toFixed(1).replace('.', ',') : '—',
     metacriticScore: null,
     synopsis: item.overview?.trim() || 'Sinopse indisponível no TMDB.',

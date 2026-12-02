@@ -11,8 +11,7 @@ export const queryKeys = {
   watchedProgressSummary: (userId: string | null) => ['watchedProgressSummary', userId] as const,
   watchedProgressSummaryGuest: () => ['watchedProgressSummary', 'guest'] as const,
   catalog: (providerKey: string) => ['catalog', providerKey] as const,
-  catalogSearch: (normalizedQuery: string, providerKey: string) =>
-    ['catalogSearch', normalizedQuery, providerKey] as const,
+  catalogSearch: (normalizedQuery: string) => ['catalogSearch', normalizedQuery] as const,
   titleById: (titleId: string) => ['titleById', titleId] as const,
   relatedTitle: (titleId: string) => ['relatedTitle', titleId] as const,
   titleDetails: (titleId: string) => ['titleDetails', titleId] as const,

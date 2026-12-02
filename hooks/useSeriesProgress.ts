@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import {
   createOperationSequencer,
@@ -24,14 +24,19 @@ import { createProgressIndexStore } from '@/utils/progressIndexStore';
 import {
   applyEpisodeToggle,
   applySeasonToggle,
+  applyTitleWatchedState,
+  countWatchedSeriesEpisodes,
+  isTitleMarkedWatched as checkIsTitleMarkedWatched,
   mergeWatchedProgress,
   mergeWatchedTitleIds,
+  selectLegacyWatchedIdsToReconcile,
   type SeriesProgressMap,
 } from '@/utils/watchedProgress';
 
 const BASE_STORAGE_KEY = '@nextwatch/series-progress';
 const PENDING_SYNC_PREFIX = '@nextwatch/series-progress-pending';
 const INDEX_STORAGE_PREFIX = '@nextwatch/series-progress-index';
+const LEGACY_RECONCILED_PREFIX = '@nextwatch/legacy-watched-reconciled';
 const WATCHED_PROGRESS_STALE_MS = 30_000;
 const EMPTY_MAP: SeriesProgressMap = {};
 const EMPTY_IDS: string[] = [];
@@ -42,6 +47,59 @@ const seriesProgressStorage = createVersionedStorage<SeriesProgressMap>({
   fallback: EMPTY_MAP,
   parse: sanitizeProgressObject,
 });
+
+const legacyReconciledStorage = createVersionedStorage<string[]>({
+  version: 1,
+  fallback: EMPTY_IDS,
+  parse: (raw) =>
+    Array.isArray(raw)
+      ? Array.from(new Set(raw.filter((id): id is string => typeof id === 'string' && id.length > 0)))
+      : EMPTY_IDS,
+});
+
+const legacyReconciledCache = new Map<string, Set<string>>();
+const legacyReconcileQueues = new Map<string, Promise<unknown>>();
+
+function enqueueLegacyReconcileTask<T>(scope: string, task: () => Promise<T>): Promise<T> {
+  const prev = legacyReconcileQueues.get(scope) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  const tracked = next.finally(() => {
+    if (legacyReconcileQueues.get(scope) === tracked) {
+      legacyReconcileQueues.delete(scope);
+    }
+  });
+  legacyReconcileQueues.set(scope, tracked);
+  return next;
+}
+
+async function readLegacyReconciledSet(scope: string): Promise<Set<string>> {
+  const cached = legacyReconciledCache.get(scope);
+  if (cached) return cached;
+  const list = await legacyReconciledStorage.read(`${LEGACY_RECONCILED_PREFIX}:${scope}`);
+  const set = new Set(list);
+  legacyReconciledCache.set(scope, set);
+  return set;
+}
+
+async function markLegacyWatchedReconciled(scope: string, titleIds: readonly string[]): Promise<void> {
+  if (titleIds.length === 0) return;
+  await enqueueLegacyReconcileTask(scope, async () => {
+    const existing = await readLegacyReconciledSet(scope);
+    let changed = false;
+    for (const id of titleIds) {
+      if (id && !existing.has(id)) {
+        existing.add(id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      await legacyReconciledStorage.write(
+        `${LEGACY_RECONCILED_PREFIX}:${scope}`,
+        Array.from(existing),
+      );
+    }
+  });
+}
 
 const progressIndexStore = createProgressIndexStore({
   storage: AsyncStorage,
@@ -357,20 +415,35 @@ export function useSeriesProgress(
     [mutateProgress, titleId],
   );
 
-  const totalWatchedEpisodes = useMemo(() => {
-    let total = 0;
-    for (const episodes of Object.values(activeMap)) {
-      total += episodes.length;
-    }
-    return total;
-  }, [activeMap]);
+  const setTitleWatched = useCallback(
+    (watched: boolean) => {
+      if (!titleId) return;
+      void markLegacyWatchedReconciled(scope, [titleId]);
+      mutateProgress({
+        updater: (prev) => applyTitleWatchedState(prev, watched),
+      });
+    },
+    [mutateProgress, scope, titleId],
+  );
+
+  const isTitleMarkedWatched = useMemo(
+    () => checkIsTitleMarkedWatched(activeMap),
+    [activeMap],
+  );
+
+  const totalWatchedEpisodes = useMemo(
+    () => countWatchedSeriesEpisodes(activeMap),
+    [activeMap],
+  );
 
   return {
     ready: Boolean(titleId) && !activeQuery.isLoading,
     progressMap: activeMap,
+    isTitleMarkedWatched,
     isEpisodeWatched,
     getSeasonWatchedCount,
     isSeasonCompleted,
+    setTitleWatched,
     toggleEpisode,
     toggleSeason,
     totalWatchedEpisodes,
@@ -530,4 +603,90 @@ export function useWatchedProgressSummary(userId: string | null, token: string |
     progressReady: !activeQuery.isLoading,
     refreshProgressIds,
   };
+}
+
+/**
+ * Migra uma única vez marcações legadas de "assistiu" do histórico da roleta para
+ * `user_series_progress`, preservando itens que o usuário já desmarcou posteriormente.
+ */
+export function useReconcileLegacyRouletteWatched(
+  userId: string | null,
+  token: string | null,
+  history: readonly { tmdbId: string; acao: string }[],
+  progressTitleIds: readonly string[],
+  ready: boolean,
+) {
+  const queryClient = useQueryClient();
+  const hasToken = Boolean(token);
+  const scope = userId ?? 'guest';
+
+  useEffect(() => {
+    if (!ready || history.length === 0) return;
+    let cancelled = false;
+
+    void enqueueLegacyReconcileTask(scope, async () => {
+      if (cancelled) return;
+      const reconciledSet = await readLegacyReconciledSet(scope);
+      const toReconcile = selectLegacyWatchedIdsToReconcile(
+        history,
+        progressTitleIds,
+        reconciledSet,
+      );
+      if (toReconcile.length === 0 || cancelled) return;
+
+      for (const id of toReconcile) {
+        reconciledSet.add(id);
+      }
+      await legacyReconciledStorage.write(
+        `${LEGACY_RECONCILED_PREFIX}:${scope}`,
+        Array.from(reconciledSet),
+      );
+
+      const watchedQueryKey = userId
+        ? queryKeys.watchedProgressIds(userId)
+        : queryKeys.watchedProgressIdsGuest();
+      const watchedSummaryQueryKey = userId
+        ? queryKeys.watchedProgressSummary(userId)
+        : queryKeys.watchedProgressSummaryGuest();
+
+      for (const titleId of toReconcile) {
+        if (cancelled) return;
+        const storageKey = `${BASE_STORAGE_KEY}:${scope}:${titleId}`;
+        const pendingKey = `${PENDING_SYNC_PREFIX}:${scope}:${titleId}`;
+        const titleQueryKey = userId
+          ? queryKeys.seriesProgress(userId, titleId)
+          : queryKeys.seriesProgressGuest(titleId);
+
+        const prevMap = await seriesProgressStorage.read(storageKey);
+        const nextMap = applyTitleWatchedState(prevMap, true);
+        await seriesProgressStorage.write(storageKey, nextMap);
+
+        queryClient.setQueryData<SeriesProgressMap>(titleQueryKey, nextMap);
+        queryClient.setQueryData<WatchedProgressData | undefined>(watchedQueryKey, (current) =>
+          updateWatchedCacheEntry(current, titleId, nextMap),
+        );
+        queryClient.setQueryData<string[] | undefined>(watchedSummaryQueryKey, (current) =>
+          updateWatchedSummaryEntry(current, titleId, nextMap),
+        );
+
+        await progressIndexStore.recordTitleState(scope, titleId, {
+          hasProgress: true,
+          isPending: Boolean(userId),
+        });
+
+        if (userId && hasToken && hasSupabaseConfig()) {
+          await writeStorageFlag(pendingKey, true);
+          const outcome = await upsertSeriesProgress(userId, titleId, nextMap);
+          if (outcome === 'ok' || outcome === 'drop') {
+            await writeStorageFlag(pendingKey, false);
+            await progressIndexStore.setPendingState(scope, titleId, false);
+          }
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasToken, history, progressTitleIds, queryClient, ready, scope, userId]);
 }

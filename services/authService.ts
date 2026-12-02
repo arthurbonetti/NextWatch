@@ -6,7 +6,6 @@ import type {
 } from '@supabase/supabase-js';
 
 import { getPasswordResetRedirectUrl } from '@/services/recoveryService';
-import { upsertUserProfile } from '@/services/repositories/profileRepo';
 import {
   migrateLegacySupabaseSession,
   purgeLegacyAuthTokens,
@@ -27,6 +26,9 @@ import {
 } from '@/types/auth';
 
 export type AuthChangeEvent = Parameters<Parameters<SupabaseClient['auth']['onAuthStateChange']>[0]>[0];
+export type RegistrationResult =
+  | { status: 'authenticated'; session: AuthSession }
+  | { status: 'confirmation-pending'; userId?: string };
 
 const APP_STORAGE_PREFIX = '@nextwatch/';
 const PRESERVED_STORAGE_KEYS = new Set(['@nextwatch/theme-mode']);
@@ -117,14 +119,11 @@ async function purgeLocalStorageCaches(): Promise<void> {
 async function signInInternal(
   normalizedEmail: string,
   password: string,
-  enforceRateLimit: boolean,
 ): Promise<AuthSession> {
   if (!supabase) {
     throw new Error('Serviço de autenticação não configurado corretamente.');
   }
-  if (enforceRateLimit) {
-    checkAuthRateLimit();
-  }
+  checkAuthRateLimit();
 
   const { data, error } = await supabase.auth.signInWithPassword({
     email: normalizedEmail,
@@ -148,10 +147,10 @@ export async function loginWithCredentials({ email, password }: LoginCredentials
     throw new Error('E-mail ou senha inválidos.');
   }
 
-  return signInInternal(normalizedEmail, password, true);
+  return signInInternal(normalizedEmail, password);
 }
 
-export async function registerAccount({ name, email, password }: RegisterPayload): Promise<AuthSession> {
+export async function registerAccount({ name, email, password }: RegisterPayload): Promise<RegistrationResult> {
   const normalizedName = name.trim().slice(0, MAX_NAME_LENGTH);
   const normalizedEmail = email.trim().toLowerCase();
   if (
@@ -178,22 +177,37 @@ export async function registerAccount({ name, email, password }: RegisterPayload
     },
   });
 
+  if (error?.code === 'user_already_exists' || error?.code === 'email_exists' ||
+      (error && /user already registered|already exists/i.test(error.message))) {
+    return { status: 'confirmation-pending' };
+  }
   if (error || !data.user) {
     throw new Error(formatSupabaseError(error?.message));
   }
 
-  const session = data.session
-    ? toAuthSession(data.session, normalizedEmail, normalizedName)
-    : await signInInternal(normalizedEmail, password, false);
+  if (!data.session) {
+    return {
+      status: 'confirmation-pending',
+      ...(data.user.identities?.length !== 0 && { userId: data.user.id }),
+    };
+  }
 
-  await upsertUserProfile(session.user.id, {
-    displayName: normalizedName,
-    avatarType: 'initials',
-    avatarPreset: null,
-    avatarPath: null,
-  }).catch(() => {});
+  return { status: 'authenticated', session: toAuthSession(data.session, normalizedEmail, normalizedName) };
+}
 
-  return session;
+export async function resendSignupConfirmation(email: string): Promise<void> {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!isValidEmail(normalizedEmail)) throw new Error('Informe um e-mail válido.');
+  if (!supabase) throw new Error('Serviço de autenticação não configurado corretamente.');
+  checkAuthRateLimit();
+
+  const { error } = await supabase.auth.resend({ type: 'signup', email: normalizedEmail });
+  if (error?.status === 429) {
+    throw new Error('Muitas solicitações. Aguarde alguns instantes e tente novamente.');
+  }
+  if (error && (!error.status || error.status >= 500)) {
+    throw new Error('Não foi possível solicitar o reenvio. Tente novamente.');
+  }
 }
 
 export async function updateAuthDisplayName(name: string): Promise<void> {
