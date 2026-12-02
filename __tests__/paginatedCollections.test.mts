@@ -123,7 +123,26 @@ const {
   fetchAllWatchedProgress,
   fetchAllWatchedProgressIds,
   fetchWatchedProgressPage,
+  sanitizeProgressObject,
 } = await import('../services/repositories/progressRepo.ts');
+
+test('sanitizeProgressObject keeps valid watched marks within the database limits', () => {
+  assert.deepEqual(sanitizeProgressObject({
+    '0': [2, 1, 1],
+    '01': [3],
+    '1': [10_001, 10_000, 2.5, 3, 3, '2', -1],
+    '1\n': [1],
+    '2': {},
+    '999': [1],
+    '1000': [1],
+  }), { '0': [1], '1': [3, 10_000], '999': [1] });
+
+  const episodes = Array.from({ length: 5_001 }, (_, index) => index + 1);
+  const longSeries = sanitizeProgressObject({ '1': episodes, '2': episodes, '3': [1] });
+  assert.deepEqual(longSeries, { '1': episodes.slice(0, 5_000), '2': episodes.slice(0, 5_000) });
+  const manySeasons = Object.fromEntries(Array.from({ length: 129 }, (_, index) => [index, [1]]));
+  assert.equal(Object.keys(sanitizeProgressObject(manySeasons)).length, 128);
+});
 
 function makeDbMyListRow(titleId: string, createdAt: string) {
   return {

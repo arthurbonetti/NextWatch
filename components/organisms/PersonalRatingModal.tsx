@@ -33,7 +33,7 @@ type PersonalRatingModalProps = {
   communitySummary?: TitleRatingSummary | null;
   canRate?: boolean;
   watchRequirementHint?: string;
-  onSave: (rating: number | null) => void;
+  onSave: (rating: number | null) => Promise<boolean>;
   onClose: () => void;
 };
 
@@ -105,11 +105,14 @@ export function PersonalRatingModal({
   const [prevVisible, setPrevVisible] = useState(visible);
   const [prevInitial, setPrevInitial] = useState(initialRating);
   const [selectedRating, setSelectedRating] = useState<number | null>(initialRating);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   if (visible && !prevVisible) {
     setPrevVisible(true);
     setPrevInitial(initialRating);
     setSelectedRating(initialRating);
+    setSaveFailed(false);
   } else if (!visible && prevVisible) {
     setPrevVisible(false);
   } else if (visible && initialRating !== prevInitial) {
@@ -119,16 +122,15 @@ export function PersonalRatingModal({
     }
   }
 
-  const handleSavePress = () => {
-    if (!canRate || selectedRating === null) return;
-    triggerSuccessHaptic();
-    onSave(selectedRating);
-    onClose();
-  };
-
-  const handleRemovePress = () => {
-    triggerSelectionHaptic();
-    onSave(null);
+  const submitRating = async (rating: number | null) => {
+    if (isSaving || (rating !== null && !canRate)) return;
+    setIsSaving(true);
+    const saved = await onSave(rating);
+    setIsSaving(false);
+    setSaveFailed(!saved);
+    if (!saved) return;
+    if (rating === null) triggerSelectionHaptic();
+    else triggerSuccessHaptic();
     onClose();
   };
 
@@ -272,10 +274,12 @@ export function PersonalRatingModal({
           </View>
         )}
 
-        {canRate && initialRating !== null && (
+        {initialRating !== null && (
           <Pressable
-            onPress={handleRemovePress}
+            onPress={() => void submitRating(null)}
+            disabled={isSaving}
             accessibilityRole="button"
+            accessibilityState={{ disabled: isSaving }}
             accessibilityLabel="Remover minha avaliação"
             style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}>
             <MaterialIcons name="delete-outline" size={15} color={colors.dangerText} />
@@ -283,6 +287,12 @@ export function PersonalRatingModal({
               Remover minha nota
             </AppText>
           </Pressable>
+        )}
+
+        {saveFailed && (
+          <AppText tipo="legenda" accessibilityLiveRegion="polite" style={styles.removeText}>
+            Não foi possível enviar sua avaliação. Tente novamente.
+          </AppText>
         )}
 
         <View style={styles.actions}>
@@ -298,14 +308,16 @@ export function PersonalRatingModal({
 
           {canRate && (
             <Pressable
-              disabled={!hasSelected}
-              onPress={handleSavePress}
+              disabled={!hasSelected || isSaving}
+              onPress={() => {
+                if (selectedRating !== null) void submitRating(selectedRating);
+              }}
               accessibilityRole="button"
-              accessibilityState={{ disabled: !hasSelected }}
+              accessibilityState={{ disabled: !hasSelected || isSaving }}
               accessibilityLabel="Salvar nota"
               style={({ pressed }) => [
                 styles.saveButton,
-                !hasSelected && styles.saveButtonDisabled,
+                (!hasSelected || isSaving) && styles.saveButtonDisabled,
                 pressed && hasSelected && styles.pressed,
               ]}>
               <MaterialIcons
@@ -320,7 +332,7 @@ export function PersonalRatingModal({
                   styles.saveButtonText,
                   !hasSelected && styles.saveButtonTextDisabled,
                 ]}>
-                Salvar nota
+                {isSaving ? 'Enviando…' : 'Salvar nota'}
               </AppText>
             </Pressable>
           )}

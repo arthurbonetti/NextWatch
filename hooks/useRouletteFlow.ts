@@ -430,11 +430,11 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     setPersonalRatingWinner(spinSession.winner);
   }, [commitDrawAction, isSaved, removeFromMyList, spinSession, watchedTitleIds, winnerProgress]);
 
-  const handleToggleWinnerSaved = useCallback(() => {
+  const handleToggleWinnerSaved = useCallback(async () => {
     if (!spinSession?.winner) return;
     const nextSaved = !isSaved(spinSession.winner.id);
-    toggleSavedTitle(spinSession.winner);
-    if (nextSaved) {
+    const outcome = await toggleSavedTitle(spinSession.winner);
+    if (outcome && nextSaved) {
       commitDrawAction(spinSession.winner, 'salvou');
     }
   }, [commitDrawAction, isSaved, spinSession, toggleSavedTitle]);

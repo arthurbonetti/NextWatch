@@ -347,18 +347,19 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
   }, []);
 
   const handleOpenPersonalRating = useCallback(() => {
-    if (!canRate) return;
+    if (!canRate && personalRating.rating === null) return;
     triggerSelectionHaptic();
     setPersonalRatingVisible(true);
-  }, [canRate]);
+  }, [canRate, personalRating.rating]);
 
   const handleClosePersonalRating = useCallback(() => {
     setPersonalRatingVisible(false);
   }, []);
 
-  const handleSavePersonalRating = useCallback((rating: number | null) => {
-    personalRating.saveRating(rating);
-  }, [personalRating]);
+  const handleSavePersonalRating = useCallback(async (rating: number | null) => {
+    if (rating !== null && !canRate) return false;
+    return personalRating.saveRating(rating);
+  }, [canRate, personalRating]);
 
   return {
     user,

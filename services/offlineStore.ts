@@ -65,6 +65,6 @@ export function readStorageFlag(key: string): Promise<boolean> {
   return readFlag(asyncStorageAdapter, key);
 }
 
-export function writeStorageFlag(key: string, enabled: boolean): Promise<void> {
+export function writeStorageFlag(key: string, enabled: boolean): Promise<boolean> {
   return writeFlag(asyncStorageAdapter, key, enabled);
 }

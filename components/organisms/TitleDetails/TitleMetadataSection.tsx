@@ -189,7 +189,7 @@ export function TitleMetadataSection({
           )}
         </View>
 
-        {canRate && onPressPersonalRating ? (
+        {(canRate || hasPersonalRating) && onPressPersonalRating ? (
           <Pressable
             onPress={onPressPersonalRating}
             style={({ pressed }) => [
@@ -200,7 +200,7 @@ export function TitleMetadataSection({
             accessibilityRole="button"
             accessibilityLabel={
               hasPersonalRating
-                ? `Alterar sua nota atual de ${personalRating} de 5`
+                ? canRate ? `Alterar sua nota atual de ${personalRating} de 5` : 'Gerenciar minha nota'
                 : 'Avaliar este título'
             }>
             <MaterialIcons
@@ -212,7 +212,7 @@ export function TitleMetadataSection({
               tipo="legenda"
               peso="forte"
               style={hasPersonalRating ? styles.rateButtonEditText : styles.rateButtonPrimaryText}>
-              {hasPersonalRating ? 'Editar nota' : 'Avaliar'}
+              {hasPersonalRating ? (canRate ? 'Editar nota' : 'Gerenciar nota') : 'Avaliar'}
             </AppText>
           </Pressable>
         ) : (

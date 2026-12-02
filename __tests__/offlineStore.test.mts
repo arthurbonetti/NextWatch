@@ -244,3 +244,61 @@ test('readFlag and writeFlag toggle storage flags safely', async () => {
   await writeFlag(storage, 'flag:1', false);
   assert.equal(await readFlag(storage, 'flag:1'), false);
 });
+
+test('storage access failures preserve pending operations and report failed persistence', async () => {
+  const storage = createMemoryStorage();
+  let failRead = false;
+  let failWrite = false;
+  const adapter: StorageAdapter = {
+    ...storage,
+    async getItem(key) {
+      if (failRead) throw new Error('storage unavailable');
+      return storage.getItem(key);
+    },
+    async setItem(key, value) {
+      if (failWrite) throw new Error('quota exceeded');
+      return storage.setItem(key, value);
+    },
+  };
+  const map = createPendingOpsMapStore({
+    storage: adapter,
+    parseOp: (value) => typeof value === 'string' ? value : null,
+  });
+  const list = createPendingListStore({
+    storage: adapter,
+    isItem: (value): value is string => typeof value === 'string',
+  });
+  const cache = createVersionedStorage({
+    storage: adapter,
+    version: 1,
+    fallback: '',
+    parse: String,
+  });
+  assert.deepEqual(await map.read('ops'), {});
+  assert.deepEqual(await list.read('list'), []);
+  await map.set('ops', 'old', 'old operation');
+  await list.prepend('list', 'old', String);
+  assert.equal(await cache.write('cache', 'old cache'), true);
+
+  failRead = true;
+  await assert.rejects(cache.read('cache'), /storage unavailable/);
+  await assert.rejects(map.set('ops', 'new', 'new operation'), /storage unavailable/);
+  await assert.rejects(map.remove('ops', 'old'), /storage unavailable/);
+  await assert.rejects(list.prepend('list', 'new', String), /storage unavailable/);
+  await assert.rejects(list.update('list', () => []), /storage unavailable/);
+
+  failRead = false;
+  failWrite = true;
+  await assert.rejects(map.set('ops', 'new', 'new operation'), /quota exceeded/);
+  await assert.rejects(list.prepend('list', 'new', String), /quota exceeded/);
+  assert.equal(await cache.write('cache', 'new cache'), false);
+
+  const reopenedMap = createPendingOpsMapStore({ storage: adapter, parseOp: String });
+  const reopenedList = createPendingListStore({
+    storage: adapter,
+    isItem: (value): value is string => typeof value === 'string',
+  });
+  assert.deepEqual(await reopenedMap.read('ops'), { old: 'old operation' });
+  assert.deepEqual(await reopenedList.read('list'), ['old']);
+  assert.equal(await cache.read('cache'), 'old cache');
+});

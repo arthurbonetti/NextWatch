@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { progressMutationScope, syncProgressBeforeRating } from '@/hooks/useSeriesProgress';
 import { queryKeys } from '@/services/queryKeys';
 import {
   deleteTitleRating,
@@ -10,11 +11,7 @@ import {
   upsertTitleRating,
 } from '@/services/repositories/ratingRepo';
 import { hasSupabaseConfig } from '@/services/supabase';
-import {
-  applyOptimisticRatingSummary,
-  normalizeUserStarRating,
-  type TitleRatingSummary,
-} from '@/utils/titleRating';
+import { normalizeUserStarRating } from '@/utils/titleRating';
 
 const CACHE_PREFIX = '@nextwatch/personal-rating:';
 
@@ -29,13 +26,11 @@ async function readCachedPersonalRating(storageKey: string): Promise<number | nu
   }
 }
 
-async function writeCachedPersonalRating(storageKey: string, rating: number | null): Promise<void> {
-  if (!storageKey) return;
-  if (rating === null) {
-    await AsyncStorage.removeItem(storageKey).catch(() => {});
-  } else {
-    await AsyncStorage.setItem(storageKey, JSON.stringify(rating)).catch(() => {});
-  }
+async function writeCachedPersonalRating(storageKey: string, rating: number | null): Promise<boolean> {
+  const write = rating === null
+    ? AsyncStorage.removeItem(storageKey)
+    : AsyncStorage.setItem(storageKey, JSON.stringify(rating));
+  return write.then(() => true, () => false);
 }
 
 export function usePersonalRating(userId: string | null, titleId: string) {
@@ -66,71 +61,37 @@ export function usePersonalRating(userId: string | null, titleId: string) {
     },
   });
 
-  const { mutate: mutateRating, isPending: isSaving } = useMutation<
-    void,
-    Error,
-    { nextRating: number | null; previousRating: number | null },
-    {
-      previousRating: number | null;
-      previousSummary: TitleRatingSummary | undefined;
-    }
-  >({
-    mutationFn: async ({ nextRating }) => {
-      if (!userId || !titleId || !hasToken || !hasSupabaseConfig()) {
-        return;
-      }
-      const outcome =
-        nextRating === null
+  const { mutateAsync, isPending: isSaving } = useMutation<boolean, Error, number | null>({
+    networkMode: 'always',
+    scope: progressMutationScope(userId, titleId),
+    mutationFn: async (nextRating) => {
+      if (userId) {
+        if (!hasToken || !hasSupabaseConfig() || !onlineManager.isOnline()) return false;
+        if (nextRating !== null && !(await syncProgressBeforeRating(userId, titleId))) return false;
+
+        const outcome = nextRating === null
           ? await deleteTitleRating(userId, titleId)
           : await upsertTitleRating(userId, titleId, nextRating);
-
-      if (outcome === 'drop') {
-        throw new Error('Não foi possível salvar sua avaliação.');
+        if (outcome !== 'ok') return false;
       }
-    },
-    onMutate: async ({ nextRating, previousRating }) => {
+
       await queryClient.cancelQueries({ queryKey });
-      await queryClient.cancelQueries({ queryKey: summaryKey });
-
-      const cachedPrevious = queryClient.getQueryData<number | null>(queryKey) ?? previousRating;
-      const previousSummary = queryClient.getQueryData<TitleRatingSummary>(summaryKey);
-
+      const stored = await writeCachedPersonalRating(storageKey, nextRating);
+      if (!stored && !userId) return false;
       queryClient.setQueryData<number | null>(queryKey, nextRating);
-      void writeCachedPersonalRating(storageKey, nextRating);
-
-      queryClient.setQueryData<TitleRatingSummary | undefined>(summaryKey, (current) =>
-        applyOptimisticRatingSummary({
-          current,
-          titleId,
-          previousUserRating: cachedPrevious,
-          nextUserRating: nextRating,
-        }),
-      );
-
-      return { previousRating: cachedPrevious, previousSummary };
-    },
-    onError: (_error, _variables, context) => {
-      if (!context) return;
-      queryClient.setQueryData<number | null>(queryKey, context.previousRating);
-      void writeCachedPersonalRating(storageKey, context.previousRating);
-      if (context.previousSummary !== undefined) {
-        queryClient.setQueryData<TitleRatingSummary>(summaryKey, context.previousSummary);
-      }
-    },
-    onSettled: () => {
-      if (!titleId || !hasToken || !hasSupabaseConfig()) return;
-      void queryClient.invalidateQueries({ queryKey: summaryKey });
+      if (userId) void queryClient.invalidateQueries({ queryKey: summaryKey });
+      return true;
     },
   });
 
   const saveRating = useCallback(
-    (nextRating: number | null) => {
-      if (!titleId) return;
+    async (nextRating: number | null): Promise<boolean> => {
+      if (!titleId) return false;
       const normalized = normalizeUserStarRating(nextRating);
-      const previousRating = queryClient.getQueryData<number | null>(queryKey) ?? query.data ?? null;
-      mutateRating({ nextRating: normalized, previousRating });
+      if (nextRating !== null && normalized === null) return false;
+      return mutateAsync(normalized).catch(() => false);
     },
-    [mutateRating, query.data, queryClient, queryKey, titleId],
+    [mutateAsync, titleId],
   );
 
   return {

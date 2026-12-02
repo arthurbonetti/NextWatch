@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo } from 'react';
 
 import {
   createOperationSequencer,
@@ -41,6 +41,7 @@ const WATCHED_PROGRESS_STALE_MS = 30_000;
 const EMPTY_MAP: SeriesProgressMap = {};
 const EMPTY_IDS: string[] = [];
 const EMPTY_BY_TITLE: Record<string, SeriesProgressMap> = {};
+const progressSequencer = createOperationSequencer();
 
 const seriesProgressStorage = createVersionedStorage<SeriesProgressMap>({
   version: 1,
@@ -63,7 +64,7 @@ const legacyReconcileQueues = new Map<string, Promise<unknown>>();
 function enqueueLegacyReconcileTask<T>(scope: string, task: () => Promise<T>): Promise<T> {
   const prev = legacyReconcileQueues.get(scope) ?? Promise.resolve();
   const next = prev.catch(() => undefined).then(task);
-  const tracked = next.finally(() => {
+  const tracked = next.catch(() => undefined).finally(() => {
     if (legacyReconcileQueues.get(scope) === tracked) {
       legacyReconcileQueues.delete(scope);
     }
@@ -122,6 +123,37 @@ type ProgressMutationInput = {
 
 type ProgressMutationOutcome = 'ok' | 'retry' | 'offline';
 
+export function progressMutationScope(userId: string | null, titleId: string) {
+  return { id: JSON.stringify(queryKeys.seriesProgress(userId, titleId)) };
+}
+
+export async function syncProgressBeforeRating(userId: string, titleId: string): Promise<boolean> {
+  const storageKey = `${BASE_STORAGE_KEY}:${userId}:${titleId}`;
+  const pendingKey = `${PENDING_SYNC_PREFIX}:${userId}:${titleId}`;
+  const seq = progressSequencer.current(storageKey);
+  const [localMap, pending] = await Promise.all([
+    seriesProgressStorage.read(storageKey),
+    readStorageFlag(pendingKey),
+  ]);
+  if (!progressSequencer.isCurrent(storageKey, seq)) return false;
+  if (Object.keys(localMap).length === 0) return !pending;
+
+  if (!pending) {
+    // Old clients may have saved progress locally before setting a sync flag.
+    const remote = await fetchSeriesProgress(userId, titleId);
+    if (!remote) return false;
+    if (remote.found) return progressSequencer.isCurrent(storageKey, seq);
+  }
+
+  if (!progressSequencer.isCurrent(storageKey, seq)) return false;
+  const outcome = await upsertSeriesProgress(userId, titleId, localMap);
+  if (outcome !== 'ok' || !progressSequencer.isCurrent(storageKey, seq)) return false;
+  if (pending && await writeStorageFlag(pendingKey, false)) {
+    await progressIndexStore.setPendingState(userId, titleId, false);
+  }
+  return true;
+}
+
 async function syncSeriesProgressEntry(
   userId: string,
   titleId: string,
@@ -130,6 +162,7 @@ async function syncSeriesProgressEntry(
   hasToken: boolean,
   signal: AbortSignal,
 ): Promise<SeriesProgressMap> {
+  const seq = progressSequencer.current(storageKey);
   const [localMap, isPending] = await Promise.all([
     seriesProgressStorage.read(storageKey),
     readStorageFlag(pendingKey),
@@ -145,7 +178,8 @@ async function syncSeriesProgressEntry(
         ? await deleteSeriesProgress(userId, titleId)
         : await upsertSeriesProgress(userId, titleId, localMap);
 
-    if (!signal.aborted && (outcome === 'ok' || outcome === 'drop')) {
+    if (!signal.aborted && progressSequencer.isCurrent(storageKey, seq)
+      && (outcome === 'ok' || outcome === 'drop')) {
       await writeStorageFlag(pendingKey, false);
       await progressIndexStore.setPendingState(userId, titleId, false);
     }
@@ -234,7 +268,6 @@ export function useSeriesProgress(
   const pendingKey = `${PENDING_SYNC_PREFIX}:${scope}:${titleId}`;
 
   const queryClient = useQueryClient();
-  const sequencerRef = useRef(createOperationSequencer());
   const authQueryKey = useMemo(
     () => queryKeys.seriesProgress(userId, titleId),
     [titleId, userId],
@@ -279,28 +312,29 @@ export function useSeriesProgress(
       seq: number;
     }
   >({
+    networkMode: 'always',
+    scope: progressMutationScope(userId, titleId),
     mutationFn: async (input) => {
       const nextMap = input.resolvedMap ?? EMPTY_MAP;
       const seq = input.seq ?? 0;
-      if (!userId || !titleId || !hasToken || !hasSupabaseConfig()) {
+      if (!userId || !titleId || !hasToken || !hasSupabaseConfig() || !onlineManager.isOnline()) {
         return 'offline';
       }
 
-      await writeStorageFlag(pendingKey, true);
       const outcome =
         Object.keys(nextMap).length === 0
           ? await deleteSeriesProgress(userId, titleId)
           : await upsertSeriesProgress(userId, titleId, nextMap);
 
       if (outcome === 'drop') {
-        if (sequencerRef.current.isCurrent(storageKey, seq)) {
+        if (progressSequencer.isCurrent(storageKey, seq)) {
           await writeStorageFlag(pendingKey, false);
           await progressIndexStore.setPendingState(scope, titleId, false);
         }
         throw new Error('Não foi possível salvar o progresso da série.');
       }
 
-      if (outcome === 'ok' && sequencerRef.current.isCurrent(storageKey, seq)) {
+      if (outcome === 'ok' && progressSequencer.isCurrent(storageKey, seq)) {
         await writeStorageFlag(pendingKey, false);
         await progressIndexStore.setPendingState(scope, titleId, false);
       }
@@ -311,8 +345,8 @@ export function useSeriesProgress(
       const previous = queryClient.getQueryData<SeriesProgressMap>(activeQueryKey);
       const previousWatched = queryClient.getQueryData<WatchedProgressData>(watchedQueryKey);
       const previousSummary = queryClient.getQueryData<string[]>(watchedSummaryQueryKey);
-      const nextMap = input.updater(previous ?? EMPTY_MAP);
-      const seq = sequencerRef.current.next(storageKey);
+      const nextMap = sanitizeProgressObject(input.updater(previous ?? EMPTY_MAP));
+      const seq = progressSequencer.next(storageKey);
       input.resolvedMap = nextMap;
       input.seq = seq;
 
@@ -335,6 +369,7 @@ export function useSeriesProgress(
       return { previous, previousWatched, previousSummary, seq };
     },
     onError: (_error, _input, context) => {
+      if (!context || !progressSequencer.isCurrent(storageKey, context.seq)) return;
       if (context?.previous !== undefined) {
         queryClient.setQueryData<SeriesProgressMap>(activeQueryKey, context.previous);
         void seriesProgressStorage.write(storageKey, context.previous);
@@ -353,6 +388,7 @@ export function useSeriesProgress(
     onSettled: (outcome) => {
       if (outcome === 'ok' && userId && hasToken) {
         void queryClient.invalidateQueries({ queryKey: activeQueryKey });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.titleRatingSummary(titleId) });
       }
     },
   });
@@ -418,7 +454,7 @@ export function useSeriesProgress(
   const setTitleWatched = useCallback(
     (watched: boolean) => {
       if (!titleId) return;
-      void markLegacyWatchedReconciled(scope, [titleId]);
+      void markLegacyWatchedReconciled(scope, [titleId]).catch(() => {});
       mutateProgress({
         updater: (prev) => applyTitleWatchedState(prev, watched),
       });
@@ -634,14 +670,6 @@ export function useReconcileLegacyRouletteWatched(
       );
       if (toReconcile.length === 0 || cancelled) return;
 
-      for (const id of toReconcile) {
-        reconciledSet.add(id);
-      }
-      await legacyReconciledStorage.write(
-        `${LEGACY_RECONCILED_PREFIX}:${scope}`,
-        Array.from(reconciledSet),
-      );
-
       const watchedQueryKey = userId
         ? queryKeys.watchedProgressIds(userId)
         : queryKeys.watchedProgressIdsGuest();
@@ -659,7 +687,13 @@ export function useReconcileLegacyRouletteWatched(
 
         const prevMap = await seriesProgressStorage.read(storageKey);
         const nextMap = applyTitleWatchedState(prevMap, true);
-        await seriesProgressStorage.write(storageKey, nextMap);
+        if (!(await seriesProgressStorage.write(storageKey, nextMap))) continue;
+        if (userId && !(await writeStorageFlag(pendingKey, true))) continue;
+        reconciledSet.add(titleId);
+        await legacyReconciledStorage.write(
+          `${LEGACY_RECONCILED_PREFIX}:${scope}`,
+          Array.from(reconciledSet),
+        );
 
         queryClient.setQueryData<SeriesProgressMap>(titleQueryKey, nextMap);
         queryClient.setQueryData<WatchedProgressData | undefined>(watchedQueryKey, (current) =>
@@ -674,8 +708,7 @@ export function useReconcileLegacyRouletteWatched(
           isPending: Boolean(userId),
         });
 
-        if (userId && hasToken && hasSupabaseConfig()) {
-          await writeStorageFlag(pendingKey, true);
+        if (userId && hasToken && hasSupabaseConfig() && onlineManager.isOnline()) {
           const outcome = await upsertSeriesProgress(userId, titleId, nextMap);
           if (outcome === 'ok' || outcome === 'drop') {
             await writeStorageFlag(pendingKey, false);
@@ -683,7 +716,7 @@ export function useReconcileLegacyRouletteWatched(
           }
         }
       }
-    });
+    }).catch(() => {});
 
     return () => {
       cancelled = true;

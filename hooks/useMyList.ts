@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
+import { Alert, Platform } from 'react-native';
 
 import { isMediaTitle } from '@/constants/catalog';
 import { useAuth } from '@/contexts/AuthContext';
@@ -27,6 +28,7 @@ const BASE_STORAGE_KEY = '@nextwatch/my-list';
 const SYNCED_FLAG_PREFIX = '@nextwatch/my-list-synced';
 const PENDING_OPS_PREFIX = '@nextwatch/my-list-pending';
 const EMPTY_TITLES: MediaTitle[] = [];
+const myListSequencer = createOperationSequencer();
 
 type PendingOp =
   | { type: 'upsert'; title: MediaTitle }
@@ -94,6 +96,15 @@ function applyPendingOps(baseItems: MediaTitle[], pendingOps: PendingOpsMap): Me
   return [...newUpserts, ...updatedBase];
 }
 
+function applyMyListOp(items: MediaTitle[], titleId: string, op: PendingOp): MediaTitle[] {
+  const remaining = items.filter((item) => item.id !== titleId);
+  return op.type === 'upsert' ? [op.title, ...remaining] : remaining;
+}
+
+function syncMyListOp(userId: string, titleId: string, op: PendingOp) {
+  return op.type === 'upsert' ? upsertMyListTitle(userId, op.title) : deleteMyListTitle(userId, titleId);
+}
+
 export function useMyList() {
   const { user, token } = useAuth();
   const userId = user?.id ?? null;
@@ -104,36 +115,43 @@ export function useMyList() {
 
   const queryClient = useQueryClient();
   const queryKey = useMemo(() => queryKeys.myList(userId), [userId]);
-  const sequencerRef = useRef(createOperationSequencer());
 
   const { data, isLoading } = useQuery<MediaTitle[]>({
     queryKey,
     enabled: Boolean(userId),
+    networkMode: 'always',
+    refetchOnReconnect: true,
     staleTime: 30_000,
     queryFn: async ({ signal }) => {
       if (!userId || !storageKey || !syncedKey || !pendingKey) return EMPTY_TITLES;
 
-      const [localCached, syncedFlag, pendingOps] = await Promise.all([
+      const [cached, syncedFlag, pendingOps] = await Promise.all([
         myListStorage.read(storageKey),
         readStorageFlag(syncedKey),
         myListPendingStore.read(pendingKey),
       ]);
 
-      if (!hasToken || !hasSupabaseConfig()) {
-        return applyPendingOps(localCached, pendingOps);
+      if (!hasToken || !hasSupabaseConfig() || !onlineManager.isOnline()) {
+        return applyPendingOps(cached, pendingOps);
       }
 
+      let localCached = cached;
       // Reenvia mutações locais pendentes antes de consultar a nuvem
       const { remaining: remainingPending, stoppedOnRetry, aborted } =
         await myListPendingStore.flush({
           pendingKey,
           scopePrefix: userId,
-          sequencer: sequencerRef.current,
+          sequencer: myListSequencer,
           signal,
-          execute: (titleId, op) =>
-            op.type === 'upsert'
-              ? upsertMyListTitle(userId, op.title)
-              : deleteMyListTitle(userId, titleId),
+          execute: async (titleId, op) => {
+            const outcome = await syncMyListOp(userId, titleId, op);
+            if (outcome !== 'ok' || signal.aborted) return outcome;
+
+            const next = applyMyListOp(localCached, titleId, op);
+            if (!(await myListStorage.write(storageKey, next))) return 'retry';
+            localCached = next;
+            return 'ok';
+          },
         });
 
       if (aborted || stoppedOnRetry) {
@@ -187,122 +205,58 @@ export function useMyList() {
       }
 
       const latestPending = await myListPendingStore.read(pendingKey);
-      const finalTitles = applyPendingOps(remoteTitles, latestPending);
-      void myListStorage.write(storageKey, finalTitles);
-      return finalTitles;
+      if (!signal.aborted) void myListStorage.write(storageKey, remoteTitles);
+      return applyPendingOps(remoteTitles, latestPending);
     },
   });
 
-  type MutationContext = { previous: MediaTitle[] | undefined; opKey: string; seq: number };
+  const { mutateAsync } = useMutation<
+    MutationOutcome,
+    Error,
+    { titleId: string; title?: MediaTitle }
+  >({
+    networkMode: 'always',
+    scope: { id: pendingKey ?? PENDING_OPS_PREFIX },
+    mutationFn: async ({ titleId, title }) => {
+      if (!userId || !storageKey || !pendingKey) throw new Error('Sessão indisponível.');
 
-  const { mutate: upsertMutate } = useMutation<MutationOutcome, Error, MediaTitle, MutationContext>({
-    mutationFn: async (snapshot) => {
-      if (!userId || !hasToken || !hasSupabaseConfig()) return 'offline';
-      const outcome = await upsertMyListTitle(userId, snapshot);
+      await queryClient.cancelQueries({ queryKey });
+      const [base, pending] = await Promise.all([
+        myListStorage.read(storageKey),
+        myListPendingStore.read(pendingKey),
+      ]);
+      const current = queryClient.getQueryData<MediaTitle[]>(queryKey) ?? applyPendingOps(base, pending);
+      const op: PendingOp = title && !current.some((item) => item.id === titleId)
+        ? { type: 'upsert', title }
+        : { type: 'delete' };
+
+      myListSequencer.next(`${userId}:${titleId}`);
+      const previousOp = await myListPendingStore.set(pendingKey, titleId, op);
+      queryClient.setQueryData<MediaTitle[]>(queryKey, applyMyListOp(current, titleId, op));
+
+      if (!hasToken || !hasSupabaseConfig() || !onlineManager.isOnline()) return 'offline';
+
+      const outcome = await syncMyListOp(userId, titleId, op);
       if (outcome === 'drop') {
-        throw new Error('Não foi possível salvar o título na sua fila.');
+        queryClient.setQueryData<MediaTitle[]>(queryKey, current);
+        if (previousOp) await myListPendingStore.set(pendingKey, titleId, previousOp);
+        else await myListPendingStore.remove(pendingKey, titleId);
+        throw new Error('Alteração recusada pelo servidor.');
+      }
+
+      if (outcome === 'ok') {
+        const stored = await myListStorage.write(storageKey, applyMyListOp(base, titleId, op));
+        if (stored) await myListPendingStore.remove(pendingKey, titleId).catch(() => {});
       }
       return outcome;
     },
-    onMutate: async (snapshot) => {
-      if (!userId || !storageKey || !pendingKey) {
-        return { previous: undefined, opKey: '', seq: 0 };
-      }
-      await queryClient.cancelQueries({ queryKey });
-      const previous = queryClient.getQueryData<MediaTitle[]>(queryKey);
-      const current = previous ?? [];
-      const next = [snapshot, ...current.filter((item) => item.id !== snapshot.id)];
-      queryClient.setQueryData<MediaTitle[]>(queryKey, next);
-      void myListStorage.write(storageKey, next);
-
-      const opKey = `${userId}:${snapshot.id}`;
-      const seq = sequencerRef.current.next(opKey);
-      void myListPendingStore.set(pendingKey, snapshot.id, { type: 'upsert', title: snapshot });
-
-      return { previous, opKey, seq };
+    onError: () => {
+      const message = 'Não foi possível atualizar sua fila. Tente novamente.';
+      if (Platform.OS === 'web') globalThis.alert(message);
+      else Alert.alert('Minha Lista', message);
     },
-    onSuccess: (outcome, snapshot, context) => {
-      if (
-        outcome === 'ok' &&
-        pendingKey &&
-        context &&
-        sequencerRef.current.isCurrent(context.opKey, context.seq)
-      ) {
-        void myListPendingStore.remove(pendingKey, snapshot.id);
-      }
-    },
-    onError: (_error, snapshot, context) => {
-      if (
-        pendingKey &&
-        context &&
-        sequencerRef.current.isCurrent(context.opKey, context.seq)
-      ) {
-        void myListPendingStore.remove(pendingKey, snapshot.id);
-      }
-      if (storageKey && context?.previous !== undefined) {
-        queryClient.setQueryData<MediaTitle[]>(queryKey, context.previous);
-        void myListStorage.write(storageKey, context.previous);
-      }
-    },
-    onSettled: (outcome) => {
-      if (outcome === 'ok' && userId && hasToken) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
-    },
-  });
-
-  const { mutate: deleteMutate } = useMutation<MutationOutcome, Error, string, MutationContext>({
-    mutationFn: async (targetId) => {
-      if (!userId || !hasToken || !hasSupabaseConfig()) return 'offline';
-      const outcome = await deleteMyListTitle(userId, targetId);
-      if (outcome === 'drop') {
-        throw new Error('Não foi possível remover o título da sua fila.');
-      }
-      return outcome;
-    },
-    onMutate: async (targetId) => {
-      if (!userId || !storageKey || !pendingKey) {
-        return { previous: undefined, opKey: '', seq: 0 };
-      }
-      await queryClient.cancelQueries({ queryKey });
-      const previous = queryClient.getQueryData<MediaTitle[]>(queryKey);
-      const next = (previous ?? []).filter((item) => item.id !== targetId);
-      queryClient.setQueryData<MediaTitle[]>(queryKey, next);
-      void myListStorage.write(storageKey, next);
-
-      const opKey = `${userId}:${targetId}`;
-      const seq = sequencerRef.current.next(opKey);
-      void myListPendingStore.set(pendingKey, targetId, { type: 'delete' });
-
-      return { previous, opKey, seq };
-    },
-    onSuccess: (outcome, targetId, context) => {
-      if (
-        outcome === 'ok' &&
-        pendingKey &&
-        context &&
-        sequencerRef.current.isCurrent(context.opKey, context.seq)
-      ) {
-        void myListPendingStore.remove(pendingKey, targetId);
-      }
-    },
-    onError: (_error, targetId, context) => {
-      if (
-        pendingKey &&
-        context &&
-        sequencerRef.current.isCurrent(context.opKey, context.seq)
-      ) {
-        void myListPendingStore.remove(pendingKey, targetId);
-      }
-      if (storageKey && context?.previous !== undefined) {
-        queryClient.setQueryData<MediaTitle[]>(queryKey, context.previous);
-        void myListStorage.write(storageKey, context.previous);
-      }
-    },
-    onSettled: (outcome) => {
-      if (outcome === 'ok' && userId && hasToken) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
+    onSuccess: (outcome) => {
+      if (outcome === 'ok') void queryClient.invalidateQueries({ queryKey });
     },
   });
 
@@ -310,11 +264,6 @@ export function useMyList() {
     () => (userId ? (data ?? EMPTY_TITLES) : EMPTY_TITLES),
     [data, userId],
   );
-
-  const savedTitlesRef = useRef(savedTitles);
-  useEffect(() => {
-    savedTitlesRef.current = savedTitles;
-  }, [savedTitles]);
 
   const savedById = useMemo(
     () => new Map(savedTitles.map((item) => [item.id, item])),
@@ -326,31 +275,21 @@ export function useMyList() {
   const findSavedTitle = useCallback((id: string) => savedById.get(id), [savedById]);
 
   const toggleSavedTitle = useCallback(
-    (title: MediaTitle) => {
-      if (!userId) return;
-      const snapshot: MediaTitle = {
-        ...title,
-        duration: getCachedTitleDuration(title),
-      };
-      if (!isMediaTitle(snapshot)) return;
-
-      const currentItems = queryClient.getQueryData<MediaTitle[]>(queryKey) ?? savedTitlesRef.current;
-      const exists = currentItems.some((item) => item.id === snapshot.id);
-      if (exists) {
-        deleteMutate(snapshot.id);
-      } else {
-        upsertMutate(snapshot);
-      }
+    async (title: MediaTitle): Promise<MutationOutcome | null> => {
+      if (!userId) return null;
+      const snapshot: MediaTitle = { ...title, duration: getCachedTitleDuration(title) };
+      if (!isMediaTitle(snapshot)) return null;
+      return mutateAsync({ titleId: snapshot.id, title: snapshot }).catch(() => null);
     },
-    [deleteMutate, queryClient, queryKey, upsertMutate, userId],
+    [mutateAsync, userId],
   );
 
   const removeFromMyList = useCallback(
-    (id: string) => {
-      if (!userId) return;
-      deleteMutate(id);
+    async (id: string): Promise<MutationOutcome | null> => {
+      if (!userId) return null;
+      return mutateAsync({ titleId: id }).catch(() => null);
     },
-    [deleteMutate, userId],
+    [mutateAsync, userId],
   );
 
   const refreshMyList = useCallback(
@@ -360,8 +299,8 @@ export function useMyList() {
         const state = queryClient.getQueryState(queryKey);
         const lastUpdated = state?.dataUpdatedAt ?? 0;
         if (Date.now() - lastUpdated < options.minIntervalMs) {
-          const pending = await myListPendingStore.read(pendingKey);
-          if (Object.keys(pending).length === 0) {
+          const pending = await myListPendingStore.read(pendingKey).catch(() => null);
+          if (pending && Object.keys(pending).length === 0) {
             return;
           }
         }

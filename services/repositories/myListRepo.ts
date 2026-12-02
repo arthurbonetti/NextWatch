@@ -109,7 +109,7 @@ export function mapMediaTitleToDbRow(
     year: Math.max(0, Math.trunc(title.year) || 0),
     duration: (title.duration ?? '').slice(0, 64),
     genres: (Array.isArray(title.genres) ? title.genres : [])
-      .map((genre) => String(genre).trim())
+      .map((genre) => Array.from(String(genre).trim()).slice(0, 64).join(''))
       .filter(Boolean)
       .slice(0, 20),
     service: safeServices[0] ?? NO_SAVED_SERVICE,

@@ -2,7 +2,7 @@
 
 **Base auditada** · commit `eee0b79` de `main`, em 1º de dezembro de 2026. Os caminhos abaixo partem da raiz do repositório. Cada tarefa inclui a evidência, os passos de correção e uma forma de verificar o resultado.
 
-**Começar pela sessão e pelo banco.** O app pode voltar a abrir uma conta após um logout sem rede. A recuperação de senha precisa distinguir prova de recuperação de estado da interface. Uma implantação nova também não consegue reconstruir todas as tabelas privadas com as migrações versionadas. Na interface, o diálogo de recuperação deixa o teclado alcançar ações do login ao fundo. No catálogo, o maior custo evitável é buscar páginas e médias para títulos que o usuário ainda não viu.
+**Revisão do estado atual** · commit `1209ca6`, em 2 de dezembro de 2026. O logout sem rede e a prova de recuperação continuam entre as prioridades. As migrações de assinaturas e histórico, o foco do diálogo e a carga paginada do catálogo foram implementados. O catálogo agora é sincronizado no PostgreSQL, com busca global e detalhes pelo proxy TMDB.
 
 | Prioridade | Segurança | Otimização | Design | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -10,12 +10,12 @@
 | Média | 10 | 8 | 14 | 32 |
 | Baixa | 3 | 2 | 3 | 8 |
 
-A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre riscos de sessão, implantação, perda perceptível de dados, barreiras de acesso e custos de grande alcance. **Média** cobre falhas em fluxos ou condições específicas. **Baixa** cobre melhorias localizadas e exposição indireta.
+A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão atual, 21 itens permanecem abertos, incluindo etapas pendentes dos itens AUD-022 e AUD-029. A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre riscos de sessão, implantação, perda perceptível de dados, barreiras de acesso e custos de grande alcance. **Média** cobre falhas em fluxos ou condições específicas. **Baixa** cobre melhorias localizadas e exposição indireta.
 
 ## Evidências e limites
 
 - Foram revisados as rotas e componentes Expo/React Native, hooks, contextos, persistência offline, repositórios, proxy TMDB, migrações, scripts, configuração e lockfile. A revisão de segredos considerou padrões de credenciais e nomes de arquivos no histórico Git local. A chave publicável do Supabase faz parte do contrato do cliente. O segredo do TMDB é lido no servidor.
-- Os **52 testes passaram**. Lint do Expo, TypeScript sem emissão e exportação web de produção concluíram com sucesso. A exportação e as verificações com dependências do lockfile foram feitas em cópia temporária. O tipo da Edge Function fica fora do tsconfig do app.
+- Na auditoria original, **52 testes passaram**, assim como lint, TypeScript e exportação web. Na revisão do commit `1209ca6`, **102 testes passaram**, além do lint e do TypeScript sem emissão. A exportação original e as verificações com dependências do lockfile foram feitas em cópia temporária. O tipo das Edge Functions fica fora do tsconfig do app.
 - O npm audit do lockfile registrou **9 pacotes sinalizados** (1 crítico, 3 altos e 5 moderados). Com `--omit=dev`, foram 7 (1 crítico, 3 altos e 3 moderados). Os números incluem pacotes que herdam avisos de dependências. As tarefas separam os quatro pacotes com avisos próprios por alcance no roteador, build e túnel.
 - O login e o diálogo de recuperação foram exercitados localmente em Chrome, a **320 × 640** e **1280 × 800**, sem credenciais de produção. Também foram inspecionados os arquivos da exportação, as cores do tema e as permissões geradas pelo Expo. As demais telas foram avaliadas pelo código.
 - Os limites de chamadas abaixo são deduzidos do fluxo. Os tamanhos vêm dos arquivos medidos. Latência real de consultas, FPS em dispositivos, configurações do Supabase hospedado e políticas efetivas do banco exigem validação em homologação. A auditoria não acessou contas de usuários nem executou testes de intrusão.
@@ -80,6 +80,8 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
 
     O proxy aceita a chave pública distribuída no aplicativo. Ela identifica o projeto, mas qualquer portador pode consumir as chamadas da função e a franquia TMDB. A lista de endpoints limita o destino e não há cota compartilhada por usuário no código. [Chaves de API do Supabase](https://supabase.com/docs/guides/getting-started/api-keys).
 
+    O catálogo principal agora vem do PostgreSQL. A busca global e os detalhes ainda usam o proxy, e a sincronização centralizada também consome a franquia do TMDB.
+
     **Como corrigir e verificar**
 
     1. Como a interface exige sessão para o catálogo, enviar o token da sessão e validar assinatura, emissor e validade na função antes de consultar cache ou TMDB. Manter o segredo do upstream exclusivamente no servidor.
@@ -142,12 +144,12 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
 
     A entrada agenda até 60 páginas de filmes e 60 de TV por streaming resolvido. Três serviços podem gerar até 360 consultas discover antes de qualquer rolagem, além da resolução de provedores e de retries. Até seis trabalhadores consomem a fila e os lotes substituem o conjunto inteiro em memória.
 
-    **Primeira etapa concluída** — A fila despacha primeiro a página 1 de cada provedor e tipo e publica cada uma assim que chega. As demais ocupam vagas livres em segundo plano até o limite de 60 por combinação. O teste com três provedores confirma a publicação antecipada e as 360 páginas ao fim da carga.
+    **Concluído** — O catálogo é sincronizado no PostgreSQL. Explorar consulta páginas de 30 títulos conforme a rolagem, e a roleta consulta candidatos separadamente no banco. O carregador TMDB anterior permanece no código e nos testes, sem chamadas pelas telas atuais. A estimativa de 360 consultas descreve o fluxo original.
 
     **Como corrigir e verificar**
 
-    1. Manter cursor e cobertura por provedor/tipo, entregar a primeira página e buscar o próximo lote conforme a rolagem. Cancelar trabalho da combinação anterior quando os filtros mudarem.
-    2. Separar a amostragem da roleta da paginação visual para preservar diversidade e filtros. Com respostas locais de três serviços, contar chamadas até a primeira tela e após rolagem, além de validar a distribuição do sorteio.
+    1. Validar a paginação, a troca de filtros e o cancelamento no fluxo com PostgreSQL.
+    2. Em homologação, medir as consultas até a primeira tela e após rolagem e validar a distribuição da roleta com o catálogo sincronizado.
 
 11. [x] **AUD-011 · Buscar médias de avaliação apenas para cartões próximos**
 
@@ -215,7 +217,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Em nova migração, revogar grants de PUBLIC, anon e authenticated nessas tabelas e conceder somente DML necessário nas tabelas pessoais e SELECT no agregado. Restringir uso do esquema privado e execução direta das funções.
     2. Conferir ACLs e privilégios efetivos das três roles em homologação. Salvar, editar e remover uma avaliação pela aplicação e confirmar que o trigger mantém a média.
 
-16. [ ] **AUD-016 · Limitar a estrutura e o volume dos dados de progresso**
+16. [x] **AUD-016 · Limitar a estrutura e o volume dos dados de progresso**
 
     **Segurança · Média**  
     **Local** — `supabase/migrations/20261118000000_create_user_series_progress.sql:6` (coluna progress) · `services/repositories/progressRepo.ts:18` (sanitizeProgressObject) · `supabase/migrations/20261117010000_harden_user_tables_and_rls.sql:115` (campos genres e services de user_my_list)
@@ -293,18 +295,18 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Usar FlatList ou SectionList com chave estável, cabeçalho e janela de renderização. Buscar dados auxiliares para a aba visível e sua próxima janela. Gerar episódios de fallback ao expandir e indexar assistidos em Set por temporada.
     2. Medir cartões montados, chamadas de detalhes e fluidez da rolagem com 200 itens e uma temporada longa. Conferir que mudar a aba ou marcar episódios preserva a posição e o estado.
 
-22. [x] **AUD-022 · Entregar resultados de busca antes da consulta às plataformas**
+22. [ ] **AUD-022 · Entregar resultados de busca antes da consulta às plataformas**
 
     **Otimização · Média**  
     **Local** — `services/tmdb/search.ts:52` (searchCatalogTitles) · `services/tmdb/providers.ts:64` (fetchTitleProvidersInBrazil) · `hooks/useCatalog.ts:180` (useCatalogSearch)
 
-    Duas pesquisas, de filmes e TV, são seguidas por até 16 consultas paralelas de disponibilidade. O primeiro resultado remoto aguarda a etapa de enriquecimento.
+    Duas pesquisas, de filmes e TV, são seguidas por até 16 consultas de disponibilidade. Os resultados básicos já são publicados antes do enriquecimento, que ainda ocorre independentemente dos cartões visíveis.
 
     **Primeira etapa concluída** — Cada resposta de filmes ou TV é publicada assim que chega. Uma falha em uma das consultas preserva os resultados da outra. A disponibilidade dos 16 títulos mais relevantes é publicada progressivamente, com até seis consultas simultâneas.
 
     **Como corrigir e verificar**
 
-    1. Publicar o resultado básico assim que a busca terminar. Consultar provedores por título/região apenas para cartões visíveis, com cache e concorrência limitada.
+    1. Manter a publicação progressiva e consultar provedores por título/região apenas para cartões visíveis, com cache e concorrência limitada.
     2. Simular respostas de provedores lentas e troca rápida de termo. Confirmar que os títulos aparecem primeiro e que os dados antigos não entram na busca atual.
 
 23. [x] **AUD-023 · Cancelar a requisição real e respeitar o intervalo do servidor**
@@ -388,17 +390,19 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Representar desconhecido, consulta em andamento, lista confirmada e ausência de serviço. Exibir “Assistir em” apenas para dados confirmados da região. Ajustar o modelo e a leitura de snapshots legados para permitir plataforma ausente.
     2. Usar duração ou total de temporadas apenas quando fornecidos. Testar título fora dos 16 enriquecidos, título sem oferta no Brasil, falha de rede e série com contagem desconhecida.
 
-29. [x] **AUD-029 · Distinguir falha, resultado parcial e ausência no catálogo**
+29. [ ] **AUD-029 · Distinguir falha, resultado parcial e ausência no catálogo**
 
     **Design · Média**  
     **Local** — `services/tmdb/details.ts:250,347,493` (fetchAllCatalogForProviders, loadTitleById) · `services/tmdb/search.ts:136` (searchCatalogTitles) · `services/tmdb/client.ts:24` (isUpstreamUnavailable) · `hooks/useCatalog.ts:121,248` (useCatalog, useTitleById) · `app/title/[id].tsx:73` (TitleDetailsScreen)
 
     Falhas de página podem virar arrays vazios em um catálogo marcado pronto. Falha de busca pode virar resultado local com aparência de sucesso. Em um link direto, uma falha de transporte pode ser armazenada como título ausente por 30 minutos. Um 503 ainda ativa uma flag global que bloqueia consultas subsequentes até nova carga do catálogo.
 
+    **Estado atual** — A descrição acima registra o fluxo original. O catálogo principal agora usa PostgreSQL, e a aplicação distingue erros de carregamento e busca. Ainda é necessário distinguir um catálogo vazio de uma sincronização ausente ou incompleta por provedor. O resumo retorna a data mais recente entre os provedores, que pode ocultar outro ainda sem carga.
+
     **Como corrigir e verificar**
 
-    1. Retornar dados junto à origem e cobertura e propagar erros transitórios como recuperáveis. Reservar “não encontrado” para ausência confirmada. Limitar a duração da flag de indisponibilidade e permitir nova tentativa.
-    2. Preservar itens já exibidos e oferecer repetir apenas a busca, o título ou a página que falhou. Testar 404, erro temporário, 503 seguido de recuperação e falha de uma página no meio de uma carga.
+    1. Expor o estado e a data de sincronização por provedor e distinguir carga inicial, falha ou cobertura incompleta de um catálogo comprovadamente vazio.
+    2. Em homologação, testar provedor sem sincronização, sincronização parcial e falha seguida de recuperação. Preservar os resultados disponíveis e oferecer uma nova tentativa quando apropriado.
 
 30. [x] **AUD-030 · Separar “carregando” de “sem assinaturas”**
 
@@ -433,9 +437,11 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
 
     Há um ID local estável, mas o INSERT cria um novo registro no servidor a cada reenvio. Se a confirmação se perder, o mesmo sorteio pode aparecer duas vezes. Alterar a ação ignora o booleano de falha e a interface pode exibir um estado que não foi salvo.
 
+    **Etapa concluída** — A migração do histórico já criou `client_event_id` e sua unicidade por usuário. O repositório ainda precisa enviá-lo e reutilizá-lo nos reenvios.
+
     **Como corrigir e verificar**
 
-    1. Incluir no histórico um identificador de evento do cliente, único por usuário. Reutilizá-lo em cada tentativa, recuperando o ID remoto existente. Preservar registros antigos e migrar eventos ainda na fila.
+    1. Usar o identificador de evento já previsto no banco em cada tentativa, recuperando o ID remoto existente. Preservar registros antigos e migrar eventos ainda na fila.
     2. Persistir a última alteração de ação até sua confirmação. Simular perda de resposta após a gravação, reiniciar e reenviar. Verificar um único sorteio com a ação mais recente.
 
 33. [x] **AUD-033 · Associar rótulos e mensagens de erro aos campos**
@@ -514,7 +520,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Assinar mudanças de conectividade do sistema no nativo e integrar o resultado ao onlineManager do React Query. Distinguir falta de rede de falha específica de um serviço.
     2. Desconectar e reconectar com a tela aberta. Conferir atualização do aviso e retomada das operações pendentes uma vez, sem exigir nova navegação.
 
-39. [ ] **AUD-039 · Preservar a regra de elegibilidade das avaliações no banco**
+39. [x] **AUD-039 · Preservar a regra de elegibilidade das avaliações no banco**
 
     **Segurança · Média**  
     **Local** — `hooks/useTitleDetailsController.ts:172` (canRate) · `supabase/migrations/20261123000000_create_user_title_ratings.sql:18` (políticas de user_title_ratings) · `supabase/migrations/20261126000000_add_title_rating_stats_and_indexes.sql:33` (manutenção de title_rating_stats)
@@ -526,7 +532,7 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Definir uma regra compartilhada para títulos e progresso elegíveis, incluindo a transição do histórico legado. Aplicá-la no servidor ao criar ou alterar uma nota e preservar o direito do titular de remover sua avaliação.
     2. Testar estados com e sem progresso salvo, envio de progresso pendente antes do voto e remoção de nota. A marcação de assistido pelo usuário continua sendo autodeclarada.
 
-40. [ ] **AUD-040 · Evitar a perda silenciosa de operações na fila local**
+40. [x] **AUD-040 · Evitar a perda silenciosa de operações na fila local**
 
     **Design · Média**  
     **Local** — `utils/offlineStoreCore.ts:66,162,259,276` (createVersionedStorage, createPendingOpsMapStore, createPendingListStore) · `hooks/useMyList.ts:194` (onMutate de useMyList)
@@ -588,17 +594,17 @@ A prioridade combina impacto, alcance e condições necessárias. **Alta** cobre
     1. Verificar se há versão compatível do túnel sem a dependência afetada. Se o fluxo ainda for necessário e não houver versão corrigida, documentar o uso de v4 e acompanhar a atualização do provedor.
     2. Validar a conexão de desenvolvimento com start:tunnel após a troca e repetir a auditoria incluindo dependências de desenvolvimento.
 
-45. [ ] **AUD-045 · Fixar as dependências da Edge Function**
+45. [ ] **AUD-045 · Fixar as dependências das Edge Functions**
 
     **Segurança · Baixa**  
-    **Local** — `supabase/functions/tmdb-proxy/index.ts:1` (import de createClient)
+    **Local** — `supabase/functions/tmdb-proxy/index.ts:1` e `supabase/functions/sync-catalog/index.ts:1` (imports de createClient)
 
-    O runtime Deno usa npm:@supabase/supabase-js@2 sem arquivo de lock versionado para a função. O lock do cliente Expo não fixa a árvore que executa com a chave administrativa.
+    As duas funções usam npm:@supabase/supabase-js@2 sem arquivo de lock Deno versionado. O lock do cliente Expo não fixa a árvore executada pelas funções com a chave administrativa.
 
     **Como corrigir e verificar**
 
-    1. Fixar a versão compatível da dependência da função, gerar o lock para o ambiente Deno do deploy e verificar a resolução congelada no pipeline.
-    2. Implantar em homologação e validar leitura, gravação e expiração do cache. Revisar as atualizações da Edge junto aos avisos de segurança.
+    1. Fixar versões compatíveis das dependências das duas funções, gerar o lock para o ambiente Deno do deploy e verificar a resolução congelada no pipeline.
+    2. Implantar em homologação e validar leitura, gravação e expiração do cache, além da sincronização do catálogo. Revisar as atualizações junto aos avisos de segurança.
 
 46. [ ] **AUD-046 · Proteger arquivos de ambiente e o segredo de artwork**
 

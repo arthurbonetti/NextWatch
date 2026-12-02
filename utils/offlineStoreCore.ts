@@ -16,7 +16,7 @@ const storageQueues = new Map<string, Promise<unknown>>();
 function enqueueStorageTask<T>(key: string, task: () => Promise<T>): Promise<T> {
   const prev = storageQueues.get(key) ?? Promise.resolve();
   const next = prev.catch(() => undefined).then(task);
-  const tracked = next.finally(() => {
+  const tracked = next.catch(() => undefined).finally(() => {
     if (storageQueues.get(key) === tracked) {
       storageQueues.delete(key);
     }
@@ -63,22 +63,19 @@ export function createVersionedStorage<T>(options: {
 
   async function read(key: string): Promise<T> {
     return enqueueStorageTask(key, async () => {
-      const raw = await storage.getItem(key).catch(() => null);
+      const raw = await storage.getItem(key);
       return parseVersionedPayload(raw, version, parse, fallback);
     });
   }
 
-  async function write(key: string, value: T): Promise<void> {
+  async function write(key: string, value: T): Promise<boolean> {
     const envelope: VersionedEnvelope<T> = { __v: version, data: value };
-    return enqueueStorageTask(key, async () => {
-      await storage.setItem(key, JSON.stringify(envelope)).catch(() => {});
-    });
+    return enqueueStorageTask(key, () => storage.setItem(key, JSON.stringify(envelope)))
+      .then(() => true, () => false);
   }
 
-  async function remove(key: string): Promise<void> {
-    return enqueueStorageTask(key, async () => {
-      await storage.removeItem(key).catch(() => {});
-    });
+  async function remove(key: string): Promise<boolean> {
+    return enqueueStorageTask(key, () => storage.removeItem(key)).then(() => true, () => false);
   }
 
   return {
@@ -130,26 +127,22 @@ export function createPendingOpsMapStore<TOp>(options: {
   const { parseOp, storage } = options;
 
   function parseMap(raw: string | null): Record<string, TOp> {
-    if (!raw) return {};
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-      const result: Record<string, TOp> = {};
-      for (const [id, entry] of Object.entries(parsed as Record<string, unknown>)) {
-        if (!id) continue;
-        const op = parseOp(entry);
-        if (op !== null) {
-          result[id] = op;
-        }
-      }
-      return result;
-    } catch {
-      return {};
+    if (raw === null) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Invalid pending operations map');
     }
+    const entries: [string, TOp][] = [];
+    for (const [id, entry] of Object.entries(parsed)) {
+      if (!id) continue;
+      const op = parseOp(entry);
+      if (op !== null) entries.push([id, op]);
+    }
+    return Object.fromEntries(entries);
   }
 
   async function readUnsafe(pendingKey: string): Promise<Record<string, TOp>> {
-    const raw = await storage.getItem(pendingKey).catch(() => null);
+    const raw = await storage.getItem(pendingKey);
     return parseMap(raw);
   }
 
@@ -157,26 +150,27 @@ export function createPendingOpsMapStore<TOp>(options: {
     return enqueueStorageTask(pendingKey, () => readUnsafe(pendingKey));
   }
 
-  async function set(pendingKey: string, itemId: string, op: TOp): Promise<void> {
+  async function set(pendingKey: string, itemId: string, op: TOp): Promise<TOp | undefined> {
     return enqueueStorageTask(pendingKey, async () => {
       const current = await readUnsafe(pendingKey);
-      current[itemId] = op;
-      await storage.setItem(pendingKey, JSON.stringify(current)).catch(() => {});
+      const previous = Object.hasOwn(current, itemId) ? current[itemId] : undefined;
+      await storage.setItem(pendingKey, JSON.stringify({ ...current, [itemId]: op }));
+      return previous;
     });
   }
 
   async function remove(pendingKey: string, itemId: string): Promise<void> {
     return enqueueStorageTask(pendingKey, async () => {
       const current = await readUnsafe(pendingKey);
-      if (!(itemId in current)) return;
+      if (!Object.hasOwn(current, itemId)) return;
       delete current[itemId];
-      await storage.setItem(pendingKey, JSON.stringify(current)).catch(() => {});
+      await storage.setItem(pendingKey, JSON.stringify(current));
     });
   }
 
   async function replace(pendingKey: string, ops: Record<string, TOp>): Promise<void> {
     return enqueueStorageTask(pendingKey, async () => {
-      await storage.setItem(pendingKey, JSON.stringify(ops)).catch(() => {});
+      await storage.setItem(pendingKey, JSON.stringify(ops));
     });
   }
 
@@ -246,17 +240,14 @@ export function createPendingListStore<TItem>(options: {
   const { isItem, storage } = options;
 
   function parseList(raw: string | null): TItem[] {
-    if (!raw) return [];
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter(isItem) : [];
-    } catch {
-      return [];
-    }
+    if (raw === null) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error('Invalid pending operations list');
+    return parsed.filter(isItem);
   }
 
   async function readUnsafe(pendingKey: string): Promise<TItem[]> {
-    const raw = await storage.getItem(pendingKey).catch(() => null);
+    const raw = await storage.getItem(pendingKey);
     return parseList(raw);
   }
 
@@ -273,7 +264,7 @@ export function createPendingListStore<TItem>(options: {
       const current = await readUnsafe(pendingKey);
       const itemId = getId(item);
       const next = [item, ...current.filter((existing) => getId(existing) !== itemId)];
-      await storage.setItem(pendingKey, JSON.stringify(next)).catch(() => {});
+      await storage.setItem(pendingKey, JSON.stringify(next));
     });
   }
 
@@ -284,13 +275,13 @@ export function createPendingListStore<TItem>(options: {
     return enqueueStorageTask(pendingKey, async () => {
       const current = await readUnsafe(pendingKey);
       const next = updater(current);
-      await storage.setItem(pendingKey, JSON.stringify(next)).catch(() => {});
+      await storage.setItem(pendingKey, JSON.stringify(next));
     });
   }
 
   async function replace(pendingKey: string, items: TItem[]): Promise<void> {
     return enqueueStorageTask(pendingKey, async () => {
-      await storage.setItem(pendingKey, JSON.stringify(items)).catch(() => {});
+      await storage.setItem(pendingKey, JSON.stringify(items));
     });
   }
 
@@ -350,7 +341,7 @@ export function createPendingListStore<TItem>(options: {
 
 export async function readFlag(storage: StorageAdapter, key: string): Promise<boolean> {
   return enqueueStorageTask(key, async () => {
-    const raw = await storage.getItem(key).catch(() => null);
+    const raw = await storage.getItem(key);
     return raw === '1';
   });
 }
@@ -359,12 +350,12 @@ export async function writeFlag(
   storage: StorageAdapter,
   key: string,
   enabled: boolean,
-): Promise<void> {
+): Promise<boolean> {
   return enqueueStorageTask(key, async () => {
     if (enabled) {
-      await storage.setItem(key, '1').catch(() => {});
+      await storage.setItem(key, '1');
     } else {
-      await storage.removeItem(key).catch(() => {});
+      await storage.removeItem(key);
     }
-  });
+  }).then(() => true, () => false);
 }

@@ -186,10 +186,12 @@ export function useDrawHistory() {
       void drawHistoryStorage.write(storageKey, next);
       return { previous };
     },
-    onError: (_error, _newEntry, context) => {
-      if (storageKey && context?.previous !== undefined) {
-        queryClient.setQueryData<DrawHistoryEntry[]>(queryKey, context.previous);
-        void drawHistoryStorage.write(storageKey, context.previous);
+    onError: (_error, newEntry) => {
+      if (storageKey) {
+        const next = queryClient.setQueryData<DrawHistoryEntry[]>(queryKey, (current) =>
+          current?.filter((entry) => entry.id !== newEntry.id),
+        );
+        if (next) void drawHistoryStorage.write(storageKey, next);
       }
     },
   });
@@ -211,14 +213,13 @@ export function useDrawHistory() {
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<DrawHistoryEntry[]>(queryKey);
       const next = (previous ?? []).map((item) => (item.id === entryId ? { ...item, acao } : item));
-      queryClient.setQueryData<DrawHistoryEntry[]>(queryKey, next);
-      void drawHistoryStorage.write(storageKey, next);
-
-      void drawHistoryPendingStore.update(pendingKey, (pendingList) =>
+      await drawHistoryPendingStore.update(pendingKey, (pendingList) =>
         pendingList.map((p) =>
           p.localId === entryId ? { ...p, entry: { ...p.entry, acao } } : p,
         ),
       );
+      queryClient.setQueryData<DrawHistoryEntry[]>(queryKey, next);
+      void drawHistoryStorage.write(storageKey, next);
 
       return { previous };
     },
@@ -243,19 +244,26 @@ export function useDrawHistory() {
       }
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<DrawHistoryEntry[]>(queryKey);
-      const previousPending = await drawHistoryPendingStore.read(pendingKey);
+      let previousPending: PendingInsert[] = [];
+      await drawHistoryPendingStore.update(pendingKey, (items) => {
+        previousPending = items;
+        return [];
+      });
       queryClient.setQueryData<DrawHistoryEntry[]>(queryKey, []);
       void drawHistoryStorage.write(storageKey, []);
-      void drawHistoryPendingStore.replace(pendingKey, []);
       return { previous, previousPending };
     },
-    onError: (_error, _vars, context) => {
+    onError: async (_error, _vars, context) => {
       if (storageKey && context?.previous !== undefined) {
         queryClient.setQueryData<DrawHistoryEntry[]>(queryKey, context.previous);
         void drawHistoryStorage.write(storageKey, context.previous);
       }
       if (pendingKey && context?.previousPending) {
-        void drawHistoryPendingStore.replace(pendingKey, context.previousPending);
+        const previousPending = context.previousPending;
+        await drawHistoryPendingStore.update(pendingKey, (current) => {
+          const currentIds = new Set(current.map((item) => item.localId));
+          return [...current, ...previousPending.filter((item) => !currentIds.has(item.localId))];
+        }).catch(() => {});
       }
     },
     onSettled: (_data, error) => {
@@ -315,8 +323,8 @@ export function useDrawHistory() {
         const state = queryClient.getQueryState(queryKey);
         const lastUpdated = state?.dataUpdatedAt ?? 0;
         if (Date.now() - lastUpdated < options.minIntervalMs) {
-          const pending = await drawHistoryPendingStore.read(pendingKey);
-          if (pending.length === 0) {
+          const pending = await drawHistoryPendingStore.read(pendingKey).catch(() => null);
+          if (pending?.length === 0) {
             return;
           }
         }
