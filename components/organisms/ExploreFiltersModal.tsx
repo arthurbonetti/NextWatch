@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell, ModalSheetScrollView } from '@/components/atoms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
 import { BottomFadeScrim } from '@/components/atoms/BottomFadeScrim';
 import { FilterChip } from '@/components/atoms/FilterChip';
@@ -115,7 +115,7 @@ export function ExploreFiltersModal({
       </View>
 
       <View style={styles.sheetScrollWrap}>
-        <ScrollView
+        <ModalSheetScrollView
           showsVerticalScrollIndicator={false}
           bounces={false}
           style={styles.sheetScroll}
@@ -226,7 +226,7 @@ export function ExploreFiltersModal({
               />
             ))}
           </View>
-        </ScrollView>
+        </ModalSheetScrollView>
         <BottomFadeScrim color={colors.bgSurface} height={30} style={styles.sheetScrollScrim} />
       </View>
 

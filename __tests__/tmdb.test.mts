@@ -42,7 +42,13 @@ registerHooks({
 });
 
 const { searchCatalogTitles } = await import('../services/tmdb/search.ts');
-const { fetchAllCatalogForProviders, fetchTitleById } = await import('../services/tmdb/details.ts');
+const {
+  fetchAllCatalogForProviders,
+  fetchTitleById,
+  loadRichTitleDetails,
+  loadTitleDuration,
+} = await import('../services/tmdb/details.ts');
+const { resolveTvDuration } = await import('../services/tmdb/mappers.ts');
 const { request } = await import('../services/tmdb/client.ts');
 const { extractProvidersFromDetails } = await import('../services/tmdb/providers.ts');
 const { withRequestTimeout } = await import('../utils/http.ts');
@@ -685,4 +691,168 @@ test('proxy enforces authenticated JWT, coalesces cold cache, and applies user/g
     const expiredNow = await search({ query: 'quota-1' }, quotaUserToken);
     assert.equal(expiredNow.status, 401);
   });
+});
+
+test('non-movie animes display total episodes instead of seasons while series and anime movies preserve existing behavior', async (t) => {
+  const { queryClient } = await import('../services/queryClient.ts');
+  const { queryKeys } = await import('../services/queryKeys.ts');
+  t.after(() => queryClient.clear());
+
+  assert.equal(
+    resolveTvDuration(
+      '',
+      {
+        number_of_seasons: 1,
+        number_of_episodes: 1122,
+        seasons: [
+          { season_number: 0, episode_count: 15 },
+          { season_number: 1, episode_count: 1122 },
+        ],
+      },
+      undefined,
+      { preferEpisodes: true },
+    ),
+    '1122 episódios',
+  );
+  assert.equal(
+    resolveTvDuration(
+      '',
+      { number_of_seasons: 1, number_of_episodes: 1, seasons: [] },
+      undefined,
+      { preferEpisodes: true },
+    ),
+    '1 episódio',
+  );
+  assert.equal(
+    resolveTvDuration(
+      '',
+      { number_of_seasons: 1, number_of_episodes: 0, seasons: [{ season_number: 1, episode_count: 0 }] },
+      undefined,
+      { preferEpisodes: true },
+    ),
+    '1 temporada',
+  );
+  assert.equal(
+    resolveTvDuration(
+      '',
+      {
+        number_of_seasons: 1,
+        number_of_episodes: 24,
+        seasons: [{ season_number: 1, episode_count: 24 }],
+      },
+      undefined,
+      { preferEpisodes: false },
+    ),
+    '1 temporada',
+  );
+
+  t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+    const { endpoint } = readProxyCall(init);
+    if (endpoint === '/tv/9001') {
+      return Response.json({
+        id: 9001,
+        name: 'Anime Longo',
+        genres: [{ id: 16, name: 'Animação' }],
+        original_language: 'ja',
+        origin_country: ['JP'],
+        number_of_seasons: 1,
+        number_of_episodes: 500,
+        seasons: [
+          { season_number: 0, episode_count: 12 },
+          { season_number: 1, episode_count: 500 },
+        ],
+        videos: { results: [{ site: 'YouTube', key: 'abc1234', type: 'Trailer', official: true }] },
+        'watch/providers': { results: { BR: { flatrate: [{ provider_id: 283, provider_name: 'Crunchyroll' }] } } },
+      });
+    }
+    if (endpoint === '/tv/9002') {
+      return Response.json({
+        id: 9002,
+        name: 'Série Regular',
+        genres: [{ id: 18, name: 'Drama' }],
+        original_language: 'en',
+        origin_country: ['US'],
+        number_of_seasons: 1,
+        number_of_episodes: 10,
+        seasons: [{ season_number: 1, episode_count: 10 }],
+      });
+    }
+    if (endpoint === '/movie/9003') {
+      return Response.json({
+        id: 9003,
+        title: 'Filme de Anime',
+        genres: [{ id: 16, name: 'Animação' }],
+        original_language: 'ja',
+        runtime: 125,
+      });
+    }
+    throw new Error(`Unexpected endpoint: ${endpoint}`);
+  });
+
+  const baseTitle = {
+    year: 2024,
+    duration: '1 temporada',
+    genres: ['Animação'],
+    imdbRating: '8,5',
+    synopsis: 'Teste',
+    color: '#182230',
+  };
+
+  assert.equal(
+    await loadTitleDuration({
+      ...baseTitle,
+      id: 'tmdb-tv-9001',
+      title: 'Anime Longo',
+      kind: 'Anime',
+      icon: 'live-tv',
+    }),
+    '500 episódios',
+  );
+  // Mesmo sem kind='Anime' prévio, a detecção pelos detalhes do TMDB exibe em episódios.
+  assert.equal(
+    await loadTitleDuration({
+      ...baseTitle,
+      id: 'tmdb-tv-9001',
+      title: 'Anime Longo',
+      kind: 'Série',
+      icon: 'live-tv',
+    }),
+    '500 episódios',
+  );
+  assert.equal(
+    await loadTitleDuration({
+      ...baseTitle,
+      id: 'tmdb-tv-9002',
+      title: 'Série Regular',
+      kind: 'Série',
+      genres: ['Drama'],
+      icon: 'live-tv',
+    }),
+    '1 temporada',
+  );
+  assert.equal(
+    await loadTitleDuration({
+      ...baseTitle,
+      id: 'tmdb-movie-9003',
+      title: 'Filme de Anime',
+      kind: 'Anime',
+      duration: '',
+      icon: 'movie',
+    }),
+    '2h 5min',
+  );
+
+  const fetchedAnime = await fetchTitleById('tmdb-tv-9001');
+  assert.equal(fetchedAnime?.kind, 'Anime');
+  assert.equal(fetchedAnime?.duration, '500 episódios');
+
+  const richAnime = await loadRichTitleDetails({
+    ...baseTitle,
+    id: 'tmdb-tv-9001',
+    title: 'Anime Longo',
+    kind: 'Anime',
+    icon: 'live-tv',
+  });
+  assert.equal(richAnime?.duration, '500 episódios');
+  assert.equal(queryClient.getQueryData<string>(queryKeys.titleDuration('tmdb-tv-9001')), '500 episódios');
 });

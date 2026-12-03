@@ -50,13 +50,16 @@ export {
 export {
   extractBrCertification,
   extractRegularTmdbSeasons,
+  formatEpisodesCount,
   formatMovieRuntime,
   formatSeasonsCount,
+  isAnimeTvDetails,
   mapMedia,
   normalizeBrCertification,
   pickYoutubeTrailerKey,
   resolveTmdbEndpointAndId,
   resolveTvDuration,
+  resolveTvTotalEpisodes,
 } from './mappers';
 export {
   extractProvidersFromDetails,

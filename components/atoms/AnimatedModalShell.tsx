@@ -1,21 +1,43 @@
 import { BlurView } from 'expo-blur';
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  forwardRef,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   KeyboardAvoidingView,
+  LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
+  ScrollViewProps,
   StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
   ViewStyle,
 } from 'react-native';
-import { Gesture, GestureDetector, PointerType, State } from 'react-native-gesture-handler';
+import {
+  Gesture,
+  GestureDetector,
+  type GestureType,
+  PointerType,
+  ScrollView as GHScrollView,
+  State,
+} from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
   LinearTransition,
+  type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -27,6 +49,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { ModalPortal, type ModalFocusRef } from '@/components/atoms/ModalPortal';
 import { Theme, THEME, withAlpha } from '@/constants/theme';
 import { useThemedStyles } from '@/contexts/ThemeContext';
+import { resolveSheetPanActivation, resolveSheetPanEndAction } from '@/utils/sheetDragGesture';
 
 const SHEET_ENTER_OFFSET = 72;
 const CENTER_ENTER_OFFSET = 14;
@@ -35,6 +58,7 @@ const CENTER_ENTER_MS = 200;
 const SHEET_SNAP_MS = 200;
 const SHEET_LAYOUT_MS = 220;
 const IS_ANDROID = Platform.OS === 'android';
+const IS_WEB = Platform.OS === 'web';
 const POINTER_TYPE_MOUSE = PointerType.MOUSE;
 const STATE_UNDETERMINED = State.UNDETERMINED;
 const STATE_BEGAN = State.BEGAN;
@@ -106,6 +130,207 @@ export function useCenterEntranceStyle(active: boolean) {
   }));
 }
 
+type SheetScrollContextValue = {
+  panGesture: GestureType;
+  sheetDragEnabled: boolean;
+  scrollOffsetY: SharedValue<number>;
+  scrollLayoutHeight: SharedValue<number>;
+  scrollContentHeight: SharedValue<number>;
+  touchStartedInScroll: SharedValue<boolean>;
+};
+
+const SheetScrollContext = createContext<SheetScrollContextValue | null>(null);
+const scrollWrapperStyles = StyleSheet.create({
+  wrapper: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+});
+
+/**
+ * ScrollView coordenada com o gesto de arrastar do AnimatedModalShell:
+ * rola normalmente quando há conteúdo para cima/baixo e libera o arraste
+ * do modal para baixo quando o scroll já está no topo ou sem overflow.
+ */
+export const ModalSheetScrollView = forwardRef<ScrollView, ScrollViewProps>(
+  function ModalSheetScrollView(
+    { onScroll, onLayout, onContentSizeChange, scrollEventThrottle, ...rest },
+    ref,
+  ) {
+    const context = useContext(SheetScrollContext);
+    const webWrapRef = useRef<View>(null);
+    const localScrollRef = useRef<ScrollView | null>(null);
+
+    const setScrollRef = useCallback(
+      (instance: ScrollView | null) => {
+        localScrollRef.current = instance;
+        if (typeof ref === 'function') {
+          ref(instance);
+        } else if (ref) {
+          ref.current = instance;
+        }
+      },
+      [ref],
+    );
+
+    const syncWebTouchAction = useCallback(() => {
+      if (Platform.OS !== 'web' || !context) return;
+      const wrapEl = webWrapRef.current as unknown as HTMLElement | null;
+      const scrollInstance = localScrollRef.current as unknown as {
+        getScrollableNode?: () => unknown;
+      } | null;
+      const scrollEl =
+        (scrollInstance?.getScrollableNode?.() as HTMLElement | undefined) ??
+        (wrapEl?.firstElementChild as HTMLElement | null);
+      if (!scrollEl?.style) return;
+
+      scrollEl.style.overscrollBehaviorY = 'contain';
+      if (!context.sheetDragEnabled) {
+        scrollEl.style.touchAction = 'auto';
+        return;
+      }
+
+      const layoutH = context.scrollLayoutHeight.get();
+      const contentH = context.scrollContentHeight.get();
+      const hasOverflow = layoutH > 0 && contentH > layoutH + 2;
+      if (!hasOverflow) {
+        scrollEl.style.touchAction = 'none';
+        return;
+      }
+      if (context.scrollOffsetY.get() <= 2) {
+        const supportsPanDown =
+          typeof CSS !== 'undefined' &&
+          typeof CSS.supports === 'function' &&
+          CSS.supports('touch-action', 'pan-down');
+        scrollEl.style.touchAction = supportsPanDown ? 'pan-down' : 'pan-y';
+        return;
+      }
+      scrollEl.style.touchAction = 'pan-y';
+    }, [context]);
+
+    useEffect(() => {
+      if (!context) return;
+      return () => {
+        context.scrollOffsetY.set(0);
+        context.scrollLayoutHeight.set(0);
+        context.scrollContentHeight.set(0);
+        context.touchStartedInScroll.set(false);
+      };
+    }, [context]);
+
+    useEffect(() => {
+      if (Platform.OS !== 'web' || !context) return;
+      const node = webWrapRef.current as unknown as HTMLElement | null;
+      if (!node?.addEventListener) return;
+
+      syncWebTouchAction();
+      const handlePointerDownCapture = () => {
+        context.touchStartedInScroll.set(true);
+      };
+      node.addEventListener('pointerdown', handlePointerDownCapture, true);
+      return () => {
+        node.removeEventListener('pointerdown', handlePointerDownCapture, true);
+      };
+    }, [context, syncWebTouchAction]);
+
+    const scrollTouchTracker = useMemo(() => {
+      const manual = Gesture.Manual();
+      if (!context) return manual;
+
+      return manual
+        .simultaneousWithExternalGesture(context.panGesture)
+        .onTouchesDown(() => {
+          'worklet';
+          context.touchStartedInScroll.set(true);
+        })
+        .onFinalize(() => {
+          'worklet';
+          context.touchStartedInScroll.set(false);
+        });
+    }, [context]);
+
+    const handleScroll = useCallback(
+      (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        if (context) {
+          context.scrollOffsetY.set(Math.max(0, event.nativeEvent.contentOffset.y));
+          context.scrollLayoutHeight.set(event.nativeEvent.layoutMeasurement.height);
+          context.scrollContentHeight.set(event.nativeEvent.contentSize.height);
+          syncWebTouchAction();
+        }
+        onScroll?.(event);
+      },
+      [context, onScroll, syncWebTouchAction],
+    );
+
+    const handleLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        if (context) {
+          context.scrollLayoutHeight.set(event.nativeEvent.layout.height);
+          syncWebTouchAction();
+        }
+        onLayout?.(event);
+      },
+      [context, onLayout, syncWebTouchAction],
+    );
+
+    const handleContentSizeChange = useCallback(
+      (width: number, height: number) => {
+        if (context) {
+          context.scrollContentHeight.set(height);
+          syncWebTouchAction();
+        }
+        onContentSizeChange?.(width, height);
+      },
+      [context, onContentSizeChange, syncWebTouchAction],
+    );
+
+    if (!context) {
+      return (
+        <ScrollView
+          ref={setScrollRef}
+          scrollEventThrottle={scrollEventThrottle ?? 16}
+          onScroll={handleScroll}
+          onLayout={handleLayout}
+          onContentSizeChange={handleContentSizeChange}
+          {...rest}
+        />
+      );
+    }
+
+    if (Platform.OS === 'web') {
+      return (
+        <View ref={webWrapRef} collapsable={false} style={scrollWrapperStyles.wrapper}>
+          <ScrollView
+            ref={setScrollRef}
+            scrollEventThrottle={scrollEventThrottle ?? 16}
+            onScroll={handleScroll}
+            onLayout={handleLayout}
+            onContentSizeChange={handleContentSizeChange}
+            {...rest}
+          />
+        </View>
+      );
+    }
+
+    return (
+      <GestureDetector gesture={scrollTouchTracker}>
+        <View collapsable={false} style={scrollWrapperStyles.wrapper}>
+          <GHScrollView
+            ref={setScrollRef}
+            disallowInterruption={false}
+            shouldCancelWhenOutside={false}
+            scrollEventThrottle={scrollEventThrottle ?? 16}
+            onScroll={handleScroll}
+            onLayout={handleLayout}
+            onContentSizeChange={handleContentSizeChange}
+            {...rest}
+          />
+        </View>
+      </GestureDetector>
+    );
+  },
+);
+
 /**
  * Container global de modal do aplicativo com backdrop BlurView,
  * entrada suave sem bounce, e suporte a bottom sheet com gesto de arrastar.
@@ -131,7 +356,7 @@ export function AnimatedModalShell({
   showSheetHandle = true,
   enableSheetDrag = true,
   expandableSheet = false,
-  dragEntireSheet = false,
+  dragEntireSheet = true,
   onSwipeExpandChange,
   isExpanded = false,
   onToggleExpand,
@@ -183,6 +408,23 @@ export function AnimatedModalShell({
   );
   const dismissedBySwipe = useSharedValue(false);
   const hasDragged = useSharedValue(false);
+  const suppressNextWebClick = useSharedValue(false);
+  const scrollOffsetY = useSharedValue(0);
+  const scrollLayoutHeight = useSharedValue(0);
+  const scrollContentHeight = useSharedValue(0);
+  const touchStartedInScroll = useSharedValue(false);
+  const touchStartX = useSharedValue(0);
+  const touchStartY = useSharedValue(0);
+  const effectiveExpandedSV = useSharedValue(effectiveExpanded);
+  const hasSwipeExpandSV = useSharedValue(hasSwipeExpand);
+
+  useEffect(() => {
+    effectiveExpandedSV.set(effectiveExpanded);
+  }, [effectiveExpanded, effectiveExpandedSV]);
+
+  useEffect(() => {
+    hasSwipeExpandSV.set(hasSwipeExpand);
+  }, [hasSwipeExpand, hasSwipeExpandSV]);
 
   const [swipeDismissCount, setSwipeDismissCount] = useState(0);
   const [swipeExpandRequest, setSwipeExpandRequest] = useState<{
@@ -199,6 +441,7 @@ export function AnimatedModalShell({
   const swipeExpandChangeRef = useRef(effectiveSwipeExpandChange);
   const handledDismissCountRef = useRef(0);
   const handledExpandTokenRef = useRef(0);
+  const sheetCardRef = useRef<View>(null);
 
   useEffect(() => {
     isVisibleRef.current = visible;
@@ -365,12 +608,77 @@ export function AnimatedModalShell({
     windowHeight,
   ]);
 
+  const sheetGestureOnCard = variant === 'sheet' && enableSheetDrag && dragEntireSheet;
+  const sheetGestureOnHandle = variant === 'sheet' && enableSheetDrag && !dragEntireSheet;
+  const sheetDragEnabled = variant === 'sheet' && enableSheetDrag && visible;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !rendered || !sheetGestureOnCard) return;
+    const node = sheetCardRef.current as unknown as HTMLElement | null;
+    if (!node?.addEventListener) return;
+
+    const resetSuppression = () => {
+      suppressNextWebClick.set(false);
+    };
+    const handleClickCapture = (event: MouseEvent) => {
+      if (!suppressNextWebClick.get()) return;
+      suppressNextWebClick.set(false);
+      event.stopPropagation();
+      event.preventDefault();
+    };
+
+    node.addEventListener('pointerdown', resetSuppression, true);
+    node.addEventListener('keydown', resetSuppression, true);
+    node.addEventListener('click', handleClickCapture, true);
+    return () => {
+      node.removeEventListener('pointerdown', resetSuppression, true);
+      node.removeEventListener('keydown', resetSuppression, true);
+      node.removeEventListener('click', handleClickCapture, true);
+    };
+  }, [rendered, sheetGestureOnCard, suppressNextWebClick]);
+
   const panGesture = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(variant === 'sheet' && enableSheetDrag && visible)
-        .activeOffsetY([-6, 6])
+        .enabled(sheetDragEnabled)
+        .manualActivation(true)
         .hitSlop(dragEntireSheet ? 0 : { top: 16, bottom: 36 })
+        .onTouchesDown((event) => {
+          'worklet';
+          const touch = event.changedTouches[0] ?? event.allTouches[0];
+          if (touch) {
+            touchStartX.set(touch.absoluteX);
+            touchStartY.set(touch.absoluteY);
+          }
+        })
+        .onTouchesMove((event, stateManager) => {
+          'worklet';
+          if (event.state !== STATE_BEGAN && event.state !== STATE_UNDETERMINED) {
+            return;
+          }
+          if (event.numberOfTouches !== 1) {
+            return;
+          }
+          const touch = event.allTouches[0] ?? event.changedTouches[0];
+          if (!touch) return;
+
+          const decision = resolveSheetPanActivation({
+            dx: touch.absoluteX - touchStartX.get(),
+            dy: touch.absoluteY - touchStartY.get(),
+            touchStartedInScroll: touchStartedInScroll.get(),
+            scrollOffsetY: scrollOffsetY.get(),
+            scrollLayoutHeight: scrollLayoutHeight.get(),
+            scrollContentHeight: scrollContentHeight.get(),
+            hasSwipeExpand: hasSwipeExpandSV.get(),
+            isExpanded: effectiveExpandedSV.get(),
+          });
+
+          if (decision === 'activate') {
+            stateManager.activate();
+          } else if (decision === 'fail') {
+            stateManager.fail();
+          }
+        })
         .onBegin(() => {
           'worklet';
           hasDragged.set(false);
@@ -380,64 +688,77 @@ export function AnimatedModalShell({
           if (dismissedBySwipe.get()) return;
           cancelAnimation(translateY);
           cancelAnimation(backdropOpacity);
+          if (IS_WEB) {
+            suppressNextWebClick.set(true);
+          }
         })
         .onUpdate((event) => {
           'worklet';
           if (dismissedBySwipe.get()) return;
           hasDragged.set(true);
+          const isExpandedNow = effectiveExpandedSV.get();
           if (event.translationY > 0) {
             translateY.set(event.translationY);
-            if (!effectiveExpanded) {
+            if (!isExpandedNow) {
               backdropOpacity.set(Math.max(0.2, 1 - event.translationY / 420));
+            } else if (event.translationY > 140) {
+              backdropOpacity.set(Math.max(0.2, 1 - (event.translationY - 140) / 360));
+            } else {
+              backdropOpacity.set(1);
             }
           } else {
             translateY.set(0);
-            if (!effectiveExpanded) {
+            if (!isExpandedNow) {
               backdropOpacity.set(1);
             }
           }
         })
         .onTouchesUp((event, stateManager) => {
           'worklet';
+          if (event.numberOfTouches > 0) {
+            return;
+          }
+          if (event.state === STATE_BEGAN || event.state === STATE_UNDETERMINED) {
+            stateManager.fail();
+            return;
+          }
           // Workaround para bug do react-native-gesture-handler no Android com mouse (ex.: Waydroid):
           // GestureHandler.shouldActivateWithMouse ignora ACTION_UP para TOOL_TYPE_MOUSE esperando
           // ACTION_BUTTON_RELEASE, mas RNGestureHandlerRootView só encaminha hover em
           // dispatchGenericMotionEvent, deixando o gesto preso em STATE_ACTIVE ao soltar o mouse.
-          if (!IS_ANDROID || event.pointerType !== POINTER_TYPE_MOUSE || event.numberOfTouches > 0) {
-            return;
-          }
-          if (event.state === STATE_ACTIVE) {
+          if (IS_ANDROID && event.pointerType === POINTER_TYPE_MOUSE && event.state === STATE_ACTIVE) {
             stateManager.end();
-          } else if (event.state === STATE_BEGAN || event.state === STATE_UNDETERMINED) {
-            stateManager.fail();
           }
         })
         .onEnd((event, success) => {
           'worklet';
           hasDragged.set(false);
           if (dismissedBySwipe.get()) return;
-          if (!success) {
-            backdropOpacity.set(withTiming(1, { duration: 120 }));
-            translateY.set(withTiming(0, { duration: SHEET_SNAP_MS, easing: Easing.out(Easing.cubic) }));
-            return;
-          }
-          if (hasSwipeExpand && (event.translationY < -55 || event.velocityY < -500)) {
+
+          const action = resolveSheetPanEndAction({
+            success,
+            translationY: event.translationY,
+            velocityY: event.velocityY,
+            windowHeight,
+            hasSwipeExpand: hasSwipeExpandSV.get(),
+            isExpanded: effectiveExpandedSV.get(),
+          });
+
+          if (action === 'expand') {
             backdropOpacity.set(withTiming(1, { duration: 120 }));
             translateY.set(withTiming(0, { duration: SHEET_SNAP_MS, easing: Easing.out(Easing.cubic) }));
             scheduleOnRN(handleSwipeExpandChange, true);
             return;
           }
-          if (
-            hasSwipeExpand &&
-            effectiveExpanded &&
-            (event.translationY > 55 || event.velocityY > 450)
-          ) {
+
+          if (action === 'collapse') {
             backdropOpacity.set(withTiming(1, { duration: 120 }));
             translateY.set(withTiming(0, { duration: SHEET_SNAP_MS, easing: Easing.out(Easing.cubic) }));
             scheduleOnRN(handleSwipeExpandChange, false);
             return;
           }
-          if (!effectiveExpanded && (event.translationY > 80 || event.velocityY > 550)) {
+
+          if (action === 'dismiss') {
             dismissedBySwipe.set(true);
             const dismissDistance = Math.max(480, Math.round(windowHeight * 0.65));
             backdropOpacity.set(
@@ -456,11 +777,15 @@ export function AnimatedModalShell({
             );
             return;
           }
+
           backdropOpacity.set(withTiming(1, { duration: 120 }));
           translateY.set(withTiming(0, { duration: SHEET_SNAP_MS, easing: Easing.out(Easing.cubic) }));
         })
         .onFinalize(() => {
           'worklet';
+          if (IS_WEB) {
+            touchStartedInScroll.set(false);
+          }
           if (hasDragged.get() && !dismissedBySwipe.get()) {
             hasDragged.set(false);
             backdropOpacity.set(withTiming(1, { duration: 120 }));
@@ -471,16 +796,41 @@ export function AnimatedModalShell({
       backdropOpacity,
       dismissedBySwipe,
       dragEntireSheet,
-      effectiveExpanded,
-      enableSheetDrag,
+      effectiveExpandedSV,
       handleSwipeDismiss,
       handleSwipeExpandChange,
       hasDragged,
-      hasSwipeExpand,
+      hasSwipeExpandSV,
+      scrollContentHeight,
+      scrollLayoutHeight,
+      scrollOffsetY,
+      sheetDragEnabled,
+      suppressNextWebClick,
+      touchStartX,
+      touchStartY,
+      touchStartedInScroll,
       translateY,
-      variant,
-      visible,
       windowHeight,
+    ],
+  );
+
+  const sheetScrollContextValue = useMemo<SheetScrollContextValue>(
+    () => ({
+      panGesture,
+      sheetDragEnabled: sheetGestureOnCard && visible,
+      scrollOffsetY,
+      scrollLayoutHeight,
+      scrollContentHeight,
+      touchStartedInScroll,
+    }),
+    [
+      panGesture,
+      scrollContentHeight,
+      scrollLayoutHeight,
+      scrollOffsetY,
+      sheetGestureOnCard,
+      touchStartedInScroll,
+      visible,
     ],
   );
 
@@ -534,11 +884,9 @@ export function AnimatedModalShell({
       )
     ) : null;
 
-  const sheetGestureOnCard = variant === 'sheet' && enableSheetDrag && dragEntireSheet;
-  const sheetGestureOnHandle = variant === 'sheet' && enableSheetDrag && !dragEntireSheet;
-
   const cardNode = (
     <Animated.View
+      ref={sheetGestureOnCard ? sheetCardRef : undefined}
       style={[
         variant === 'sheet'
           ? [
@@ -560,23 +908,25 @@ export function AnimatedModalShell({
         contentContainerStyle,
         motionStyle,
       ]}>
-      {sheetGestureOnHandle && handleNode ? (
-        <GestureDetector gesture={panGesture}>{handleNode}</GestureDetector>
-      ) : (
-        handleNode
-      )}
-      {scrollable ? (
-        <ScrollView
-          tabIndex={Platform.OS === 'web' ? 0 : undefined}
-          style={styles.scrollBody}
-          contentContainerStyle={scrollContentStyle}
-          keyboardShouldPersistTaps="handled"
-          bounces={false}>
-          {children}
-        </ScrollView>
-      ) : (
-        children
-      )}
+      <SheetScrollContext.Provider value={sheetScrollContextValue}>
+        {sheetGestureOnHandle && handleNode ? (
+          <GestureDetector gesture={panGesture}>{handleNode}</GestureDetector>
+        ) : (
+          handleNode
+        )}
+        {scrollable ? (
+          <ModalSheetScrollView
+            tabIndex={Platform.OS === 'web' ? 0 : undefined}
+            style={styles.scrollBody}
+            contentContainerStyle={scrollContentStyle}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}>
+            {children}
+          </ModalSheetScrollView>
+        ) : (
+          children
+        )}
+      </SheetScrollContext.Provider>
     </Animated.View>
   );
 

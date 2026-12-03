@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
-import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell, ModalSheetScrollView } from '@/components/atoms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
 import { ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { SwitchToggle } from '@/components/atoms/SwitchToggle';
@@ -132,7 +132,7 @@ export function SubscriptionEditorModal({
       expandableSheet
       keyboardAvoiding
       backdropAccessibilityLabel="Fechar formulário">
-      <ScrollView
+      <ModalSheetScrollView
         style={styles.formScroll}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -339,7 +339,7 @@ export function SubscriptionEditorModal({
           </AppText>
           <MaterialIcons name="check" size={19} color={colors.textOnAccent} />
         </Pressable>
-      </ScrollView>
+      </ModalSheetScrollView>
     </AnimatedModalShell>
   );
 }

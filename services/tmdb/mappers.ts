@@ -24,6 +24,10 @@ export function formatSeasonsCount(seasons: number): string {
   return seasons === 1 ? '1 temporada' : `${seasons} temporadas`;
 }
 
+export function formatEpisodesCount(episodes: number): string {
+  return episodes === 1 ? '1 episódio' : `${episodes} episódios`;
+}
+
 export function extractRegularTmdbSeasons(
   details: Pick<TmdbMediaDetails, 'seasons'>,
 ): TmdbSeasonSummary[] {
@@ -37,11 +41,59 @@ export function extractRegularTmdbSeasons(
     .sort((a, b) => (a.season_number ?? 0) - (b.season_number ?? 0));
 }
 
+export function resolveTvTotalEpisodes(
+  details: Pick<TmdbMediaDetails, 'seasons' | 'number_of_episodes'>,
+  regularSeasons = extractRegularTmdbSeasons(details),
+): number | null {
+  const fromSeasons = regularSeasons.reduce((acc, s) => acc + Math.max(0, s.episode_count ?? 0), 0);
+  const total = fromSeasons > 0 ? fromSeasons : (details.number_of_episodes ?? 0);
+  return total > 0 ? total : null;
+}
+
+export function isAnimeMedia(
+  hasAnimationGenre: boolean,
+  originalLanguage: string | null | undefined,
+  originCountry: readonly string[] | null | undefined,
+  services?: readonly string[] | null,
+): boolean {
+  if (!hasAnimationGenre) return false;
+  return (
+    originalLanguage === 'ja' ||
+    originCountry?.includes('JP') === true ||
+    services?.includes('Crunchyroll') === true
+  );
+}
+
+export function isAnimeTvDetails(
+  details: Pick<TmdbMediaDetails, 'genres' | 'genre_ids' | 'original_language' | 'origin_country'>,
+  services?: readonly string[] | null,
+): boolean {
+  const hasAnimationGenre =
+    (details.genre_ids?.includes(16) ?? false) ||
+    (details.genres?.some(
+      (genre) => genre.id === 16 || genre.name === 'Animação' || genre.name === 'Animation',
+    ) ?? false);
+  return isAnimeMedia(
+    hasAnimationGenre,
+    details.original_language,
+    details.origin_country,
+    services,
+  );
+}
+
 export function resolveTvDuration(
   duration: string,
-  details: Pick<TmdbMediaDetails, 'seasons' | 'number_of_seasons'>,
+  details: Pick<TmdbMediaDetails, 'seasons' | 'number_of_seasons' | 'number_of_episodes'>,
   regularSeasons = extractRegularTmdbSeasons(details),
+  options?: { preferEpisodes?: boolean },
 ): string {
+  if (options?.preferEpisodes) {
+    const episodeCount = resolveTvTotalEpisodes(details, regularSeasons);
+    if (episodeCount !== null && episodeCount > 0) {
+      return formatEpisodesCount(episodeCount);
+    }
+  }
+
   const seasonCount =
     details.number_of_seasons && details.number_of_seasons > 0
       ? details.number_of_seasons
@@ -120,11 +172,12 @@ export function mapMedia(
   const genres = (item.genre_ids ?? [])
     .map((genreId) => GENRE_NAMES[endpoint][genreId])
     .filter((genre): genre is string => Boolean(genre));
-  const isAnime =
-    genres.includes('Animação') &&
-    (item.original_language === 'ja' ||
-      item.origin_country?.includes('JP') === true ||
-      services?.includes('Crunchyroll'));
+  const isAnime = isAnimeMedia(
+    genres.includes('Animação'),
+    item.original_language,
+    item.origin_country,
+    services,
+  );
   const title = item.title ?? item.name ?? 'Título sem nome';
   const releaseDate = item.release_date ?? item.first_air_date ?? '';
   const icon: MediaIcon = endpoint === 'movie' ? 'movie' : 'live-tv';

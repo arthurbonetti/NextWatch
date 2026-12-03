@@ -5,6 +5,7 @@ import {
   getAllGenres,
   getDrawGenres,
   getTitleServices,
+  isSerialTitle,
 } from '@/constants/catalog';
 import { CATALOG } from '@/constants/fallbackCatalog';
 import { useAuth } from '@/contexts/AuthContext';
@@ -29,6 +30,7 @@ import {
   loadTitleDuration,
   loadTitleTrailerUrl,
   loadTvSeasonEpisodes,
+  resolveTmdbEndpointAndId,
   searchCatalogTitles,
 } from '@/services/tmdb';
 import type { EpisodeSummary, MediaTitle, RichTitleDetails, SeasonSummary } from '@/types/media';
@@ -345,6 +347,25 @@ export function useTitleQuickDetails(title: MediaTitle | null) {
   };
 }
 
+function hasStaleAnimeSeasonDuration(title: MediaTitle): boolean {
+  return (
+    title.kind === 'Anime' &&
+    isSerialTitle(title) &&
+    Boolean(resolveTmdbEndpointAndId(title.id)) &&
+    /\btemporadas?\b/i.test(title.duration)
+  );
+}
+
+function needsDurationResolution(
+  title: MediaTitle,
+  queryClient: ReturnType<typeof useQueryClient>,
+): boolean {
+  if (queryClient.getQueryData<string>(queryKeys.titleDuration(title.id))) {
+    return false;
+  }
+  return !title.duration || hasStaleAnimeSeasonDuration(title);
+}
+
 export function useTitleDurationPrefetch() {
   const queryClient = useQueryClient();
   const [durationsById, setDurationsById] = useState<Record<string, string>>({});
@@ -361,10 +382,10 @@ export function useTitleDurationPrefetch() {
   const prefetchDurations = useCallback(
     (items: readonly MediaTitle[]) => {
       for (const title of items) {
-        const cached =
-          queryClient.getQueryData<string>(queryKeys.titleDuration(title.id)) ??
-          getCachedTitleDuration(title);
-        if (title.duration || cached || fetchedDurationIdsRef.current.has(title.id)) {
+        if (
+          !needsDurationResolution(title, queryClient) ||
+          fetchedDurationIdsRef.current.has(title.id)
+        ) {
           continue;
         }
         fetchedDurationIdsRef.current.add(title.id);
@@ -411,11 +432,7 @@ export function useTitlesDurations(titles: readonly MediaTitle[]) {
     for (const title of titles) {
       if (seen.has(title.id)) continue;
       seen.add(title.id);
-      if (
-        title.duration ||
-        queryClient.getQueryData<string>(queryKeys.titleDuration(title.id)) ||
-        getCachedTitleDuration(title)
-      ) {
+      if (!needsDurationResolution(title, queryClient)) {
         continue;
       }
       missing.push(title);

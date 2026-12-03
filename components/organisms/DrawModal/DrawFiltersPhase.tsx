@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { ModalSheetScrollView } from '@/components/atoms/AnimatedModalShell';
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { BottomFadeScrim } from '@/components/atoms/BottomFadeScrim';
@@ -125,7 +126,7 @@ export function DrawFiltersPhase({
       </AppText>
 
       <View style={styles.scrollWrap}>
-        <ScrollView
+        <ModalSheetScrollView
           style={styles.scrollArea}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -245,7 +246,7 @@ export function DrawFiltersPhase({
               <SwitchVisual value={filters.hideWatched} />
             </Pressable>
           </View>
-        </ScrollView>
+        </ModalSheetScrollView>
         <BottomFadeScrim color={colors.bgSurface} height={30} style={styles.scrollFadeScrim} />
       </View>
 

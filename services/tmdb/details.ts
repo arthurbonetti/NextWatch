@@ -31,10 +31,12 @@ import {
   extractBrCertification,
   extractRegularTmdbSeasons,
   formatMovieRuntime,
+  isAnimeTvDetails,
   mapMedia,
   pickYoutubeTrailerKey,
   resolveTmdbEndpointAndId,
   resolveTvDuration,
+  resolveTvTotalEpisodes,
 } from './mappers';
 import {
   extractProvidersFromDetails,
@@ -67,9 +69,8 @@ function cacheTvTotalEpisodes(
   details: Pick<TmdbMediaDetails, 'seasons' | 'number_of_episodes'>,
   regularSeasons = extractRegularTmdbSeasons(details),
 ): number | null {
-  const fromSeasons = regularSeasons.reduce((acc, s) => acc + Math.max(0, s.episode_count ?? 0), 0);
-  const total = fromSeasons > 0 ? fromSeasons : (details.number_of_episodes ?? 0);
-  if (total > 0) {
+  const total = resolveTvTotalEpisodes(details, regularSeasons);
+  if (total !== null) {
     queryClient.setQueryData<number>(queryKeys.titleTotalEpisodes(titleId), total);
     return total;
   }
@@ -310,7 +311,10 @@ export async function loadTitleDuration(title: MediaTitle, signal?: AbortSignal)
     } else {
       const regularSeasons = extractRegularTmdbSeasons(details);
       cacheTvTotalEpisodes(title.id, details, regularSeasons);
-      formatted = resolveTvDuration(title.duration, details, regularSeasons);
+      const titleServices = title.services ?? (title.service ? [title.service] : null);
+      const preferEpisodes =
+        title.kind === 'Anime' || isAnimeTvDetails(details, titleServices);
+      formatted = resolveTvDuration(title.duration, details, regularSeasons, { preferEpisodes });
     }
     return formatted;
   } catch (error) {
@@ -432,6 +436,11 @@ export async function loadTitleById(titleId: string, signal?: AbortSignal): Prom
       { language: 'pt-BR', append_to_response: 'watch/providers' },
       { signal },
     );
+    const genreIds = (details.genres ?? [])
+      .map((g) => g.id)
+      .filter((id): id is number => typeof id === 'number');
+    const providers = extractProvidersFromDetails(details);
+    let tvDuration = '';
     if (target.endpoint === 'movie') {
       if (details.runtime && details.runtime > 0) {
         queryClient.setQueryData<string>(
@@ -442,21 +451,23 @@ export async function loadTitleById(titleId: string, signal?: AbortSignal): Prom
     } else {
       const regularSeasons = extractRegularTmdbSeasons(details);
       cacheTvTotalEpisodes(titleId, details, regularSeasons);
-      const formatted = resolveTvDuration('', details, regularSeasons);
-      if (formatted) {
-        queryClient.setQueryData<string>(queryKeys.titleDuration(titleId), formatted);
+      const preferEpisodes =
+        staticMatch?.kind === 'Anime' ||
+        isAnimeTvDetails({ ...details, genre_ids: genreIds }, providers);
+      tvDuration = resolveTvDuration('', details, regularSeasons, { preferEpisodes });
+      if (tvDuration) {
+        queryClient.setQueryData<string>(queryKeys.titleDuration(titleId), tvDuration);
       }
     }
-    const genreIds = (details.genres ?? [])
-      .map((g) => g.id)
-      .filter((id): id is number => typeof id === 'number');
-    const providers = extractProvidersFromDetails(details);
     const mapped = mapMedia(
       { ...details, id: details.id ?? Number(target.tmdbId), genre_ids: genreIds },
       target.endpoint,
       providers,
     );
-    const resolved = mapped.id === titleId ? mapped : { ...mapped, id: titleId };
+    const resolved =
+      mapped.id === titleId
+        ? mapped
+        : { ...mapped, id: titleId, ...(tvDuration ? { duration: tvDuration } : {}) };
     queryClient.setQueryData<MediaTitle>(queryKeys.relatedTitle(titleId), resolved);
     return resolved;
   } catch (error) {
@@ -516,6 +527,7 @@ export async function loadRichTitleDetails(
       { signal: options?.signal },
     );
 
+    const providers = extractProvidersFromDetails(details);
     const regularSeasons =
       target.endpoint === 'tv' ? extractRegularTmdbSeasons(details) : [];
 
@@ -526,7 +538,14 @@ export async function loadRichTitleDetails(
       }
     } else {
       cacheTvTotalEpisodes(title.id, details, regularSeasons);
-      duration = resolveTvDuration(title.duration, details, regularSeasons);
+      const fallbackServices = title.services ?? (title.service ? [title.service] : null);
+      const preferEpisodes =
+        title.kind === 'Anime' ||
+        isAnimeTvDetails(
+          details,
+          providers && providers.length > 0 ? providers : fallbackServices,
+        );
+      duration = resolveTvDuration(title.duration, details, regularSeasons, { preferEpisodes });
     }
     if (duration) {
       queryClient.setQueryData<string>(queryKeys.titleDuration(title.id), duration);
@@ -595,7 +614,7 @@ export async function loadRichTitleDetails(
           ? details.vote_count
           : null,
       trailerUrl,
-      providers: extractProvidersFromDetails(details),
+      providers,
       cast,
       seasons,
       similarTitles,
