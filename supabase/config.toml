@@ -28,7 +28,7 @@ token_verifications = 30
 token_refresh = 150
 
 [functions.tmdb-proxy]
-verify_jwt = false
+verify_jwt = true
 
 [functions.sync-catalog]
 verify_jwt = false

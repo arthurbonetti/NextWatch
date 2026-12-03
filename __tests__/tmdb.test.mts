@@ -9,10 +9,19 @@ const supabaseStub = `data:text/javascript,${encodeURIComponent(`
   export const getSupabaseUrl = () => 'https://proxy.test';
   export const getSupabaseAnonKey = () => 'test-key';
   export const hasSupabaseConfig = () => true;
+  export const getSupabaseAccessToken = async (opts) => {
+    const fn = globalThis.__nextwatchTestGetAccessToken;
+    return typeof fn === 'function' ? fn(opts) : 'test-access-token';
+  };
+`)}`;
+const expoNetworkStub = `data:text/javascript,${encodeURIComponent(`
+  export const getNetworkStateAsync = async () => ({ isConnected: true, isInternetReachable: true });
+  export const addNetworkStateListener = () => ({ remove() {} });
 `)}`;
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@/services/supabase') return nextResolve(supabaseStub, context);
+    if (specifier === 'expo-network') return nextResolve(expoNetworkStub, context);
     if (specifier === 'react-native') {
       return nextResolve('data:text/javascript,export const Platform = { OS: "web" }, AppState = {}', context);
     }
@@ -144,14 +153,17 @@ test('search keeps movie results if TV fails and limits provider enrichment', { 
 
 test('catalog cancels provider discovery and starts fresh for the new provider key', { timeout: 2000 }, async (t) => {
   const controller = new AbortController();
+  const bothProvidersStarted = Promise.withResolvers<void>();
   const signals: AbortSignal[] = [];
   t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
     assert.match(readProxyCall(init).endpoint, /^\/watch\/providers\//);
     signals.push(init.signal!);
+    if (signals.length === 2) bothProvidersStarted.resolve();
     return rejectOnAbort(init.signal!);
   });
   const onBatch = t.mock.fn();
   const catalog = fetchAllCatalogForProviders(['Netflix'], onBatch, controller.signal);
+  await bothProvidersStarted.promise;
   controller.abort();
   await assert.rejects(catalog, { name: 'AbortError' });
   assert.equal(signals.length, 2);
@@ -331,32 +343,169 @@ test('request distinguishes timeouts from consumer aborts and respects long Retr
   }
 });
 
-test('proxy coalesces a cold canonical key and retries after a shared failure', { timeout: 2000 }, async (t) => {
-  const env = {
+test('request requires an authenticated session token and refreshes once on 401', async (t) => {
+  const calls: { auth: string | null; forceRefresh?: boolean }[] = [];
+  let currentToken: string | null = null;
+
+  Reflect.set(globalThis, '__nextwatchTestGetAccessToken', async (opts?: { forceRefresh?: boolean }) => {
+    if (opts?.forceRefresh) {
+      currentToken = 'refreshed-jwt-token';
+    }
+    calls.push({ auth: currentToken, forceRefresh: opts?.forceRefresh });
+    return currentToken;
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, '__nextwatchTestGetAccessToken'));
+
+  const noSessionFetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true }));
+  await assert.rejects(request('/search/movie', { query: 'test' }), { status: 401 });
+  assert.equal(noSessionFetch.mock.callCount(), 0);
+  noSessionFetch.mock.restore();
+
+  currentToken = 'stale-jwt-token';
+  calls.length = 0;
+  let fetchCount = 0;
+  const authFetch = t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+    fetchCount += 1;
+    const headers = new Headers(init.headers);
+    if (fetchCount === 1) {
+      assert.equal(headers.get('Authorization'), 'Bearer stale-jwt-token');
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+    }
+    assert.equal(headers.get('Authorization'), 'Bearer refreshed-jwt-token');
+    return Response.json({ results: [{ id: 99 }] });
+  });
+
+  const payload = await request<{ results: { id: number }[] }>('/search/movie', { query: 'test' });
+  assert.deepEqual(payload, { results: [{ id: 99 }] });
+  assert.equal(authFetch.mock.callCount(), 2);
+  assert.deepEqual(
+    calls.map((c) => c.forceRefresh ?? false),
+    [false, true],
+  );
+});
+
+function toBase64Url(bytes: Uint8Array): string {
+  return Buffer.from(bytes)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+async function signTestJwt(
+  payload: Record<string, unknown>,
+  privateKey: CryptoKey,
+  kid = 'test-kid-1',
+): Promise<string> {
+  const headerSegment = toBase64Url(new TextEncoder().encode(JSON.stringify({ alg: 'ES256', typ: 'JWT', kid })));
+  const payloadSegment = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const signingInput = new TextEncoder().encode(`${headerSegment}.${payloadSegment}`);
+  const signature = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    signingInput,
+  );
+  return `${headerSegment}.${payloadSegment}.${toBase64Url(new Uint8Array(signature))}`;
+}
+
+test('proxy enforces authenticated JWT, coalesces cold cache, and applies user/global quotas', { timeout: 3000 }, async (t) => {
+  let nowMs = 1_760_000_000_000;
+  t.mock.method(Date, 'now', () => nowMs);
+
+  const primaryPair = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const attackerPair = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const exportedPub = await crypto.subtle.exportKey('jwk', primaryPair.publicKey);
+  const jwk = { ...exportedPub, kid: 'test-kid-1', use: 'sig', alg: 'ES256' };
+
+  const env: Record<string, string | undefined> = {
     SUPABASE_URL: 'https://supabase.test',
     SUPABASE_ANON_KEY: 'test-key',
     SUPABASE_SERVICE_ROLE_KEY: 'test-secret',
     TMDB_API_TOKEN: 'test-token',
+    TMDB_PROXY_USER_LIMIT: '10',
+    TMDB_PROXY_WINDOW_SECONDS: '60',
+    TMDB_PROXY_GLOBAL_INGRESS_LIMIT: '100',
+    TMDB_PROXY_UPSTREAM_BUDGET: '20',
+    TMDB_PROXY_UPSTREAM_WINDOW_SECONDS: '60',
   };
   let handler: (req: Request) => Promise<Response>;
   const originalDeno = Reflect.get(globalThis, 'Deno');
   Reflect.set(globalThis, 'Deno', {
-    env: { get: (key: keyof typeof env) => env[key] },
+    env: { get: (key: string) => env[key] },
     serve: (callback: typeof handler) => { handler = callback; },
   });
   t.after(() => Reflect.set(globalThis, 'Deno', originalDeno));
 
+  const sharedQuotaState = new Map<string, { windowStartMs: number; count: number }>();
+  let failQuotaRpc = false;
+  let ingressQuotaChecks = 0;
+  const bothCoalescedRequestsQueued = Promise.withResolvers<void>();
   const upstreamStarted = Promise.withResolvers<void>();
   const failUpstream = Promise.withResolvers<void>();
   let l2Reads = 0;
   let upstreamCalls = 0;
+  const l2Store = new Map<string, { payload: unknown; status_code: number; expires_at: string }>();
+
   t.mock.method(globalThis, 'fetch', async (input: URL | string, init?: RequestInit) => {
-    if (new URL(input).hostname === 'supabase.test') {
-      if (init?.method === 'POST' || init?.method === 'DELETE') {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === 'supabase.test') {
+      if (url.pathname === '/auth/v1/.well-known/jwks.json') {
+        return Response.json({ keys: [jwk] });
+      }
+      if (url.pathname === '/rest/v1/rpc/consume_tmdb_proxy_quota') {
+        if (failQuotaRpc) {
+          return Response.json({ message: 'RPC unavailable' }, { status: 500 });
+        }
+        const rawBody = init?.body
+          ? JSON.parse(String(init.body)) as { p_bucket_key: string; p_limit: number; p_window_seconds: number }
+          : null;
+        if (!rawBody) return Response.json({ message: 'Invalid RPC body' }, { status: 400 });
+        if (rawBody.p_bucket_key === 'global:ingress') {
+          ingressQuotaChecks += 1;
+          if (ingressQuotaChecks === 2) {
+            bothCoalescedRequestsQueued.resolve();
+          }
+        }
+        const windowMs = rawBody.p_window_seconds * 1000;
+        const windowStartMs = Math.floor(nowMs / windowMs) * windowMs;
+        const retryAfterSeconds = Math.max(1, Math.ceil((windowStartMs + windowMs - nowMs) / 1000));
+        const prev = sharedQuotaState.get(rawBody.p_bucket_key);
+        const nextCount = prev && prev.windowStartMs === windowStartMs
+          ? Math.min(prev.count + 1, rawBody.p_limit + 1)
+          : 1;
+        sharedQuotaState.set(rawBody.p_bucket_key, { windowStartMs, count: nextCount });
+        return Response.json([{
+          allowed: nextCount <= rawBody.p_limit,
+          current_count: Math.min(nextCount, rawBody.p_limit),
+          retry_after_seconds: retryAfterSeconds,
+        }]);
+      }
+      if (init?.method === 'POST') {
+        const payload = JSON.parse(String(init.body)) as {
+          cache_key: string;
+          payload: unknown;
+          status_code: number;
+          expires_at: string;
+        };
+        l2Store.set(payload.cache_key, payload);
         return new Response(null, { status: 201 });
       }
+      if (init?.method === 'DELETE') {
+        return new Response(null, { status: 204 });
+      }
       l2Reads += 1;
-      return Response.json([]);
+      const eqParam = url.searchParams.get('cache_key');
+      const key = eqParam?.startsWith('eq.') ? eqParam.slice(3) : '';
+      const hit = l2Store.get(key);
+      return Response.json(hit ? [hit] : []);
     }
     upstreamCalls += 1;
     if (upstreamCalls === 1) {
@@ -364,20 +513,61 @@ test('proxy coalesces a cold canonical key and retries after a shared failure', 
       await failUpstream.promise;
       return Response.json({ error: 'Rate limit' }, { status: 429, headers: { 'Retry-After': '30' } });
     }
-    return Response.json({ results: [{ id: 1 }] });
+    return Response.json({ results: [{ id: upstreamCalls }] });
   });
   await import('../supabase/functions/tmdb-proxy/index.ts');
 
-  const proxy = (body: BodyInit, headers: Record<string, string> = {}) => handler(new Request('https://proxy.test', {
-    method: 'POST',
-    headers: { apikey: 'test-key', 'Content-Type': 'application/json', ...headers },
-    body,
-    duplex: 'half',
-  }));
-  const search = (params: Record<string, string>) => proxy(JSON.stringify({ endpoint: '/search/movie', params }));
+  const makeClaims = (overrides: Record<string, unknown> = {}) => {
+    const nowSec = Math.floor(nowMs / 1000);
+    return {
+      sub: 'user-1',
+      role: 'authenticated',
+      aud: 'authenticated',
+      iss: 'https://supabase.test/auth/v1',
+      iat: nowSec - 10,
+      exp: nowSec + 300,
+      ...overrides,
+    };
+  };
+
+  const validToken = await signTestJwt(makeClaims(), primaryPair.privateKey);
+  const proxy = (
+    body: BodyInit,
+    headers: Record<string, string> = {},
+    token: string | null = validToken,
+  ) =>
+    handler(new Request('https://proxy.test', {
+      method: 'POST',
+      headers: {
+        apikey: 'test-key',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      body,
+      duplex: 'half',
+    }));
+  const search = (params: Record<string, string>, token: string | null = validToken) =>
+    proxy(JSON.stringify({ endpoint: '/search/movie', params }), {}, token);
+
+  await t.test('rejects missing, malformed, unsigned, anon, wrong-issuer, and expired JWTs before cache or TMDB', async () => {
+    const expiredToken = await signTestJwt(makeClaims({ exp: Math.floor(nowMs / 1000) - 5 }), primaryPair.privateKey);
+    const anonToken = await signTestJwt(makeClaims({ role: 'anon' }), primaryPair.privateKey);
+    const wrongIssuerToken = await signTestJwt(makeClaims({ iss: 'https://evil.test/auth/v1' }), primaryPair.privateKey);
+    const badSigToken = await signTestJwt(makeClaims(), attackerPair.privateKey);
+
+    for (const token of [null, 'not-a-jwt', 'a.b', expiredToken, anonToken, wrongIssuerToken, badSigToken]) {
+      const res = await search({ query: 'auth-check' }, token);
+      assert.equal(res.status, 401);
+    }
+    assert.equal(l2Reads, 0);
+    assert.equal(upstreamCalls, 0);
+  });
+
   const first = search({ query: 'Teste', page: '1' });
   const second = search({ page: '01', query: ' teste ', include_adult: 'false' });
-  await upstreamStarted.promise;
+  await Promise.all([upstreamStarted.promise, bothCoalescedRequestsQueued.promise]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   failUpstream.resolve();
   const failed = await Promise.all([first, second]);
   for (const response of failed) {
@@ -391,12 +581,13 @@ test('proxy coalesces a cold canonical key and retries after a shared failure', 
 
   const retry = await search({ query: 'teste', page: '1' });
   assert.equal(retry.headers.get('X-Cache'), 'MISS');
-  assert.deepEqual(await retry.json(), { results: [{ id: 1 }] });
+  assert.deepEqual(await retry.json(), { results: [{ id: 2 }] });
   assert.equal((await search({ query: 'TESTE', language: 'en-us' })).headers.get('X-Cache'), 'HIT-L1');
   assert.equal(l2Reads, 2);
   assert.equal(upstreamCalls, 2);
 
   await t.test('validates JSON media type, byte limit and route parameters before cache lookup', async () => {
+    env.TMDB_PROXY_USER_LIMIT = '100';
     const largeBody = new ReadableStream<Uint8Array>({
       start(stream) {
         for (let i = 0; i < 3; i++) stream.enqueue(new TextEncoder().encode('é'.repeat(700)));
@@ -441,4 +632,57 @@ test('proxy coalesces a cold canonical key and retries after a shared failure', 
   }), { 'Content-Type': 'application/json; charset=utf-8' });
   assert.equal(page60.status, 200);
   assert.equal(upstreamCalls, 3);
+
+  await t.test('enforces per-user rate limit, global upstream budget, clock expiration, and local quota fallback', async () => {
+    sharedQuotaState.clear();
+    env.TMDB_PROXY_USER_LIMIT = '2';
+    env.TMDB_PROXY_WINDOW_SECONDS = '60';
+    env.TMDB_PROXY_GLOBAL_INGRESS_LIMIT = '100';
+    env.TMDB_PROXY_UPSTREAM_BUDGET = '1';
+    env.TMDB_PROXY_UPSTREAM_WINDOW_SECONDS = '60';
+
+    const quotaUserToken = await signTestJwt(makeClaims({ sub: 'user-quota', exp: Math.floor(nowMs / 1000) + 120 }), primaryPair.privateKey);
+    const otherUserToken = await signTestJwt(makeClaims({ sub: 'user-other', exp: Math.floor(nowMs / 1000) + 120 }), primaryPair.privateKey);
+
+    const ok1 = await search({ query: 'quota-1' }, quotaUserToken);
+    assert.equal(ok1.status, 200);
+    assert.equal(upstreamCalls, 4);
+
+    // Second miss hits global upstream budget (budget = 1) -> 429 with Retry-After without calling TMDB
+    const budgetBlocked = await search({ query: 'quota-2' }, quotaUserToken);
+    assert.equal(budgetBlocked.status, 429);
+    assert.ok(Number(budgetBlocked.headers.get('Retry-After')) >= 1);
+    assert.equal(upstreamCalls, 4);
+
+    // Cached L1 hit still succeeds even when upstream budget is exhausted
+    const cachedHit = await search({ query: 'quota-1' }, otherUserToken);
+    assert.equal(cachedHit.status, 200);
+    assert.equal(cachedHit.headers.get('X-Cache'), 'HIT-L1');
+
+    // Third request for quotaUserToken exceeds per-user limit (limit = 2) -> 429 with Retry-After
+    const userBlocked = await search({ query: 'quota-1' }, quotaUserToken);
+    assert.equal(userBlocked.status, 429);
+    assert.ok(Number(userBlocked.headers.get('Retry-After')) >= 1);
+
+    // Advance clock to next 60s window -> user quota & upstream budget reset, token still valid (exp +120s)
+    nowMs += 65_000;
+    const afterReset = await search({ query: 'quota-3' }, quotaUserToken);
+    assert.equal(afterReset.status, 200);
+    assert.equal(upstreamCalls, 5);
+
+    // RPC failure falls back to local in-memory quota enforcement
+    failQuotaRpc = true;
+    env.TMDB_PROXY_USER_LIMIT = '1';
+    const localOk = await search({ query: 'quota-1' }, otherUserToken);
+    assert.equal(localOk.status, 200);
+    const localBlocked = await search({ query: 'quota-1' }, otherUserToken);
+    assert.equal(localBlocked.status, 429);
+    assert.ok(Number(localBlocked.headers.get('Retry-After')) >= 1);
+    failQuotaRpc = false;
+
+    // Advance clock past token expiration (exp +120s) -> token rejected with 401
+    nowMs += 60_000;
+    const expiredNow = await search({ query: 'quota-1' }, quotaUserToken);
+    assert.equal(expiredNow.status, 401);
+  });
 });

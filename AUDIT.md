@@ -79,14 +79,16 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
     2. Criar o histórico com FK a auth.users, validação dos campos, índice por usuário e data e chave de evento do item sobre reenvios. Restringir privilégios e usar auth.uid() para leitura, inserção, alteração e exclusão, incluindo WITH CHECK.
     3. Reconstruir um Supabase descartável desde o início. Validar o fluxo legítimo de duas contas, o isolamento entre elas e o bloqueio de acesso anônimo nas duas tabelas.
 
-5. [ ] **AUD-005 · Proteger a cota do proxy TMDB por identidade**
+5. [x] **AUD-005 · Proteger a cota do proxy TMDB por identidade**
 
     **Segurança · Alta**  
-    **Local** — `supabase/config.toml:1` (functions.tmdb-proxy) · `supabase/functions/tmdb-proxy/index.ts:190,399` (verifyApiKey, Deno.serve) · `services/tmdb/client.ts:109` (request)
+    **Local** — `supabase/config.toml` (`functions.tmdb-proxy`) · `supabase/migrations/20261203120000_audit_005_tmdb_proxy_rate_limits.sql` (`private.tmdb_proxy_rate_limits`, `public.consume_tmdb_proxy_quota`) · `supabase/functions/tmdb-proxy/index.ts` (`verifySessionJwt`, `consumeSharedQuota`, `Deno.serve`) · `services/supabase.ts` (`getSupabaseAccessToken`) · `services/tmdb/client.ts` (`request`)
 
     O proxy aceita a chave pública distribuída no aplicativo. Ela identifica o projeto, mas qualquer portador pode consumir as chamadas da função e a franquia TMDB. A lista de endpoints limita o destino e não há cota compartilhada por usuário no código. [Chaves de API do Supabase](https://supabase.com/docs/guides/getting-started/api-keys).
 
     O catálogo principal agora vem do PostgreSQL. A busca global e os detalhes ainda usam o proxy, e a sincronização centralizada também consome a franquia do TMDB.
+
+    **Concluído** — `supabase/config.toml` ativou `verify_jwt = true`, `services/tmdb/client.ts` envia o token Bearer da sessão autenticada (com renovação automática via `getSupabaseAccessToken` em `401`) e a Edge Function `tmdb-proxy` valida assinatura, emissor, papel (`authenticated`) e validade do JWT via `auth.getClaims` antes de consultar cache ou TMDB. A migração `20261203120000_audit_005_tmdb_proxy_rate_limits.sql` adicionou cota compartilhada por usuário (`user:<id>`), entrada global (`global:ingress`) e orçamento global de upstream (`global:upstream`) com resposta `429` + `Retry-After` e fallback local em memória caso o RPC esteja indisponível. Testes em `__tests__/tmdb.test.mts` cobrem sessão válida, expirada (com relógio controlado), ausente, `anon`, assinatura inválida e esgotamento de cota/orçamento.
 
     **Como corrigir e verificar**
 
@@ -173,24 +175,28 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
 
 ## Prioridade média
 
-12. [ ] **AUD-012 · Tornar privadas as fotos pessoais de perfil**
+12. [x] **AUD-012 · Tornar privadas as fotos pessoais de perfil**
 
     **Segurança · Média**  
-    **Local** — `supabase/migrations/20261120120000_create_user_profiles_and_avatars.sql:77` (bucket avatars) · `services/repositories/profileRepo.ts:57,199,241` (getPublicAvatarUrl, uploadCustomAvatar, deleteCustomAvatar) · `hooks/useProfile.ts:256` (useProfile)
+    **Local** — `supabase/migrations/20261203120100_audit_012_013_private_avatars.sql` (bucket `avatars` privado) · `services/repositories/profileRepo.ts` (`resolveSignedAvatarUrl`, `uploadCustomAvatar`, `deleteCustomAvatar`, `reconcilePendingAvatarDeletions`) · `hooks/useProfile.ts` (`useProfile`) · `services/queryKeys.ts` (`avatarSignedUrl`)
 
     Os perfis têm RLS individual, mas qualquer pessoa com a URL da foto pode lê-la. O upload define cache de um ano e a exclusão ignora o erro retornado pelo Storage. [Buckets públicos e privados](https://supabase.com/docs/guides/storage/buckets/fundamentals).
+
+    **Concluído** — A migração `20261203120100_audit_012_013_private_avatars.sql` tornou privado (`public = false`) o bucket `avatars` com acesso restrito à pasta `<auth.uid()>/`. `profileRepo.ts` e `useProfile.ts` passaram a persistir apenas o caminho (`avatarPath`), removendo URLs públicas e usando URLs assinadas curtas (`300s`) renovadas automaticamente em `avatarSignedUrl`, além de ajustar `cacheControl` do upload para `300s`, tratar falhas em `deleteCustomAvatar` e enfileirar exclusões falhas para reconciliação durável.
 
     **Como corrigir e verificar**
 
     1. Migrar fotos para acesso privado com política da pasta do titular. Persistir o caminho e obter uma URL assinada curta ou baixar com autenticação. Renovar o acesso ao expirar.
     2. Ajustar cache, tratar erros de exclusão e reconciliar objetos antigos. Verificar substituição da foto, expiração do link e comportamento de URLs antigas considerando cópias em cache.
 
-13. [ ] **AUD-013 · Validar o upload de avatar no servidor**
+13. [x] **AUD-013 · Validar o upload de avatar no servidor**
 
     **Segurança · Média**  
-    **Local** — `supabase/migrations/20261120120000_create_user_profiles_and_avatars.sql:77,102` (avatars, políticas de storage.objects) · `utils/avatarImage.ts:112` (validateAvatarBytes) · `services/repositories/profileRepo.ts:199` (uploadCustomAvatar)
+    **Local** — `supabase/migrations/20261203120100_audit_012_013_private_avatars.sql` (`user_profiles_avatar_owner_check`, políticas e cota de `storage.objects`) · `utils/avatarImage.ts` (`extractAvatarImageDimensions`, `validateAvatarBytes`, `isAvatarOwnedByUser`) · `services/repositories/profileRepo.ts` (`uploadCustomAvatar`, `upsertUserProfile`)
 
     O bucket restringe tamanho por objeto e MIME declarado. A inspeção dos bytes acontece no app, enquanto a política de inserção verifica a pasta. Também é possível acumular vários objetos sem cota por conta no projeto.
+
+    **Concluído** — A migração `20261203120100_audit_012_013_private_avatars.sql` adicionou `user_profiles_avatar_owner_check` garantindo que `avatar_path` pertença à pasta do titular, restringiu uploads e atualizações em `storage.objects` à profundidade 1 com nome padronizado e impôs cota máxima de 5 objetos por usuário na pasta. Em `utils/avatarImage.ts` e `profileRepo.ts`, a admissão valida assinatura binária (JPEG, PNG, WebP), tamanho e dimensões reais extraídas dos bytes (`<= 4096 px`), além de verificar propriedade em `upsertUserProfile`. Testes em `__tests__/avatarProfile.test.mts` e `__tests__/profileRepo.test.mts` cobrem validação binária, renovação de URL assinada e reconciliação de exclusões.
 
     **Como corrigir e verificar**
 
@@ -235,12 +241,14 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
     1. Definir limites de bytes, temporadas, episódios e comprimento por texto a partir do catálogo suportado. Validar estrutura, inteiros e duplicatas no banco e no adaptador, preservando a temporada 0 usada por filmes.
     2. Levantar e reconciliar dados legados antes de validar as constraints. Testar um filme, uma série longa e valores imediatamente além dos limites.
 
-17. [ ] **AUD-017 · Remover a permissão de microfone do seletor de fotos**
+17. [x] **AUD-017 · Remover a permissão de microfone do seletor de fotos**
 
     **Segurança · Média**  
-    **Local** — `app.json:58` (plugin expo-image-picker) · `services/avatarPickerService.ts:14` (pickAvatarAssetFromLibrary)
+    **Local** — `app.json` (plugin `expo-image-picker`) · `services/avatarPickerService.ts:14` (`pickAvatarAssetFromLibrary`)
 
     A configuração introspectada do Expo declara RECORD_AUDIO no Android e NSMicrophoneUsageDescription no iOS. O único fluxo disponível seleciona imagens da galeria.
+
+    **Concluído** — `app.json` configurou `"microphonePermission": false` no plugin `expo-image-picker` (junto a `"cameraPermission": false`), e a introspecção com `npx expo config --type introspect --json` confirmou ausência de `android.permission.RECORD_AUDIO` e `NSMicrophoneUsageDescription`. Verificado também em `__tests__/networkConnectivity.test.mts`.
 
     **Como corrigir e verificar**
 
@@ -518,12 +526,14 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
     1. Para o comportamento atual, rotular a opção como preferência registrada e explicar o que o usuário pode consultar. Se a entrega de alertas fizer parte do produto, integrar o agendamento antes de exibir a promessa.
     2. Verificar se a interface corresponde ao comportamento em criação, pausa, alteração de dia e exclusão. Para entrega de notificações, cobrir recusa de permissão, fuso e meses mais curtos.
 
-38. [ ] **AUD-038 · Detectar reconexão enquanto o app permanece aberto**
+38. [x] **AUD-038 · Detectar reconexão enquanto o app permanece aberto**
 
     **Design · Média**  
-    **Local** — `hooks/useNetworkStatus.ts:6,33,55` (checkInternetReachable, useNetworkStatus) · `services/queryClient.ts:4` (integração nativa de foco)
+    **Local** — `utils/networkConnectivity.ts` (`resolveNetworkOnlineStatus`, `subscribeNativeConnectivity`) · `hooks/useNetworkStatus.ts` (`useNetworkStatus`) · `services/queryClient.ts` (`onlineManager`)
 
     No nativo, o app consulta um endpoint de terceiros ao montar e ao voltar ao primeiro plano. Se a rede mudar enquanto a tela continua aberta, o aviso e ações dependentes podem permanecer desatualizados. A disponibilidade desse host também pode divergir da do Supabase.
+
+    **Concluído** — Adicionado `expo-network` (`~57.0.3`) e criado `subscribeNativeConnectivity` em `utils/networkConnectivity.ts` assinando mudanças reais de conectividade do sistema (`addNetworkStateListener`, `getNetworkStateAsync` e retorno a `AppState` `'active'`) com deduplicação de transições, integrado diretamente ao `onlineManager` do React Query em `services/queryClient.ts` e ao `useNetworkStatus` em `hooks/useNetworkStatus.ts` (removendo a sonda HTTP de terceiros). Testes em `__tests__/networkConnectivity.test.mts` validam transições ao vivo e limpeza dos listeners.
 
     **Como corrigir e verificar**
 

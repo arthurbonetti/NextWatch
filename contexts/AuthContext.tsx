@@ -27,7 +27,7 @@ import {
   observeRecoveryPrincipal,
   type RecoverySessionHandle,
 } from '@/services/recoveryService';
-import { initializeUserProfile } from '@/services/repositories/profileRepo';
+import { clearSignedAvatarUrlCache, initializeUserProfile } from '@/services/repositories/profileRepo';
 import { clearSubscriptionsLocalCache } from '@/services/subscriptionsLocalCache';
 import {
   type AuthStatus,
@@ -142,6 +142,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         void clearPendingOnboardingUserId();
         void clearPendingHomeTourUserId();
         clearSubscriptionsLocalCache();
+        clearSignedAvatarUrlCache();
         queryClient.clear();
         setUser(null);
         setToken(null);
@@ -270,6 +271,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (signingOut.current || authActionInFlight.current) throw new Error('Aguarde a operação em andamento.');
     signingOut.current = true;
     clearSubscriptionsLocalCache();
+    clearSignedAvatarUrlCache();
     queryClient.clear();
     let result;
     try {
@@ -283,6 +285,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     void clearPendingOnboardingUserId();
     void clearPendingHomeTourUserId();
     clearSubscriptionsLocalCache();
+    clearSignedAvatarUrlCache();
     queryClient.clear();
     setUser(null);
     setToken(null);

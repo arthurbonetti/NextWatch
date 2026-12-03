@@ -10,9 +10,15 @@ const supabaseStub = `data:text/javascript,${encodeURIComponent(`
   export const setMockClient = (next) => { currentClient = next; };
 `)}`;
 
+const expoNetworkStub = `data:text/javascript,${encodeURIComponent(`
+  export const getNetworkStateAsync = async () => ({ isConnected: true, isInternetReachable: true });
+  export const addNetworkStateListener = () => ({ remove() {} });
+`)}`;
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@/services/supabase') return nextResolve(supabaseStub, context);
+    if (specifier === 'expo-network') return nextResolve(expoNetworkStub, context);
     if (specifier === 'react-native') {
       return nextResolve('data:text/javascript,export const Platform = { OS: "web" }, AppState = {}', context);
     }

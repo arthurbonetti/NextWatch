@@ -1,5 +1,6 @@
 export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 export const MAX_AVATAR_DIMENSION = 384;
+export const MAX_AVATAR_ADMISSION_DIMENSION = 4096;
 export const MAX_AVATAR_SOURCE_BYTES = 25 * 1024 * 1024;
 export const MAX_AVATAR_SOURCE_DIMENSION = 16_384;
 export const AVATAR_HEADER_PEEK_BYTES = 12;
@@ -258,6 +259,16 @@ export function sanitizeAvatarPath(value: unknown): string | null {
 }
 
 /**
+ * Verifica se o caminho sanitizado pertence à pasta exclusiva do usuário informado.
+ */
+export function isAvatarOwnedByUser(avatarPath: string | null | undefined, userId: string): boolean {
+  const cleanPath = sanitizeAvatarPath(avatarPath);
+  const cleanUserId = typeof userId === 'string' ? userId.trim() : '';
+  if (!cleanPath || !cleanUserId) return false;
+  return cleanPath.startsWith(`${cleanUserId}/`);
+}
+
+/**
  * Decodifica uma string base64 (com ou sem prefixo data URI) para bytes.
  */
 export function decodeBase64ToBytes(rawBase64: string, maxBytes?: number): Uint8Array {
@@ -324,18 +335,129 @@ export function detectAvatarImageFormat(
 }
 
 /**
- * Valida tamanho e assinatura binária do arquivo selecionado para avatar.
+ * Extrai largura e altura reais a partir dos bytes da imagem (PNG, JPEG ou WebP), retornando `null` se corrompida.
+ */
+export function extractAvatarImageDimensions(
+  bytes: Uint8Array,
+): { width: number; height: number } | null {
+  const format = detectAvatarImageFormat(bytes);
+  if (!format) return null;
+
+  if (format.extension === 'png') {
+    if (bytes.length < 29) return null;
+    const chunkLength =
+      ((bytes[8]! << 24) | (bytes[9]! << 16) | (bytes[10]! << 8) | bytes[11]!) >>> 0;
+    const isIhdr =
+      bytes[12] === 0x49 &&
+      bytes[13] === 0x48 &&
+      bytes[14] === 0x44 &&
+      bytes[15] === 0x52;
+    if (chunkLength !== 13 || !isIhdr) return null;
+    const width =
+      ((bytes[16]! << 24) | (bytes[17]! << 16) | (bytes[18]! << 8) | bytes[19]!) >>> 0;
+    const height =
+      ((bytes[20]! << 24) | (bytes[21]! << 16) | (bytes[22]! << 8) | bytes[23]!) >>> 0;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  if (format.extension === 'jpg') {
+    let offset = 2;
+    while (offset < bytes.length) {
+      if (bytes[offset] !== 0xff) return null;
+      while (offset < bytes.length && bytes[offset] === 0xff) {
+        offset += 1;
+      }
+      if (offset >= bytes.length) return null;
+      const marker = bytes[offset]!;
+      offset += 1;
+
+      if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        continue;
+      }
+      if (marker === 0xd9 || marker === 0xda) {
+        return null;
+      }
+      if (offset + 2 > bytes.length) return null;
+      const segmentLength = (bytes[offset]! << 8) | bytes[offset + 1]!;
+      if (segmentLength < 2 || offset + segmentLength > bytes.length) {
+        return null;
+      }
+
+      const isSof =
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf);
+      if (isSof) {
+        if (segmentLength < 7 || offset + 7 > bytes.length) return null;
+        const height = (bytes[offset + 3]! << 8) | bytes[offset + 4]!;
+        const width = (bytes[offset + 5]! << 8) | bytes[offset + 6]!;
+        return width > 0 && height > 0 ? { width, height } : null;
+      }
+
+      offset += segmentLength;
+    }
+    return null;
+  }
+
+  // WebP: RIFF....WEBP + chunk VP8 / VP8L / VP8X
+  if (bytes.length < 25) return null;
+  const chunkTag = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
+
+  if (chunkTag === 'VP8 ') {
+    if (bytes.length < 30) return null;
+    if (bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) {
+      return null;
+    }
+    const width = (bytes[26]! | (bytes[27]! << 8)) & 0x3fff;
+    const height = (bytes[28]! | (bytes[29]! << 8)) & 0x3fff;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  if (chunkTag === 'VP8L') {
+    if (bytes[20] !== 0x2f) return null;
+    const b0 = bytes[21]!;
+    const b1 = bytes[22]!;
+    const b2 = bytes[23]!;
+    const b3 = bytes[24]!;
+    const width = 1 + (((b1 & 0x3f) << 8) | b0);
+    const height = 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6));
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  if (chunkTag === 'VP8X') {
+    if (bytes.length < 30) return null;
+    const width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
+    const height = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  return null;
+}
+
+/**
+ * Valida tamanho, assinatura binária e dimensões reais do arquivo selecionado para avatar.
  */
 export function validateAvatarBytes(
   bytes: Uint8Array,
+  options?: { maxBytes?: number; maxDimension?: number },
 ):
-  | { ok: true; contentType: AllowedAvatarMimeType; extension: AllowedAvatarExtension }
+  | {
+      ok: true;
+      contentType: AllowedAvatarMimeType;
+      extension: AllowedAvatarExtension;
+      width: number;
+      height: number;
+    }
   | { ok: false; error: string } {
+  const maxBytes = options?.maxBytes ?? MAX_AVATAR_BYTES;
+  const maxDimension = options?.maxDimension ?? MAX_AVATAR_ADMISSION_DIMENSION;
+
   if (bytes.byteLength === 0) {
     return { ok: false, error: 'A imagem selecionada está vazia.' };
   }
 
-  if (bytes.byteLength > MAX_AVATAR_BYTES) {
+  if (bytes.byteLength > maxBytes) {
     return {
       ok: false,
       error: 'A imagem excede o limite de 5 MB. Escolha uma imagem menor.',
@@ -350,7 +472,22 @@ export function validateAvatarBytes(
     };
   }
 
-  return { ok: true, ...format };
+  const dimensions = extractAvatarImageDimensions(bytes);
+  if (!dimensions) {
+    return {
+      ok: false,
+      error: 'O arquivo de imagem está corrompido ou incompleto. Escolha outra foto.',
+    };
+  }
+
+  if (dimensions.width > maxDimension || dimensions.height > maxDimension) {
+    return {
+      ok: false,
+      error: 'As dimensões da imagem excedem o limite suportado. Escolha outra foto.',
+    };
+  }
+
+  return { ok: true, ...format, width: dimensions.width, height: dimensions.height };
 }
 
 function generateRandomHex(): string {
@@ -515,6 +652,8 @@ export async function readAndValidateAvatarAsset(
       bytes: Uint8Array;
       contentType: AllowedAvatarMimeType;
       extension: AllowedAvatarExtension;
+      width: number;
+      height: number;
     }
   | { ok: false; error: string }
 > {
@@ -596,5 +735,7 @@ export async function readAndValidateAvatarAsset(
     bytes,
     contentType: validation.contentType,
     extension: validation.extension,
+    width: validation.width,
+    height: validation.height,
   };
 }

@@ -1,6 +1,8 @@
 /** Factory centralizada de query keys do TanStack Query. */
 export const queryKeys = {
   profile: (userId: string | null) => ['profile', userId] as const,
+  avatarSignedUrl: (userId: string | null, avatarPath: string | null) =>
+    ['avatarSignedUrl', userId, avatarPath] as const,
   subscriptions: (userId: string | null) => ['subscriptions', userId] as const,
   myList: (userId: string | null) => ['myList', userId] as const,
   drawHistory: (userId: string | null) => ['drawHistory', userId] as const,

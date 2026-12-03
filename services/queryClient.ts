@@ -1,5 +1,8 @@
-import { focusManager, QueryClient } from '@tanstack/react-query';
+import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query';
+import * as Network from 'expo-network';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
+
+import { subscribeNativeConnectivity } from '@/utils/networkConnectivity';
 
 if (Platform.OS !== 'web') {
   focusManager.setEventListener((handleFocus) => {
@@ -10,9 +13,17 @@ if (Platform.OS !== 'web') {
       subscription.remove();
     };
   });
+
+  onlineManager.setEventListener((setOnline) =>
+    subscribeNativeConnectivity({
+      network: Network,
+      appState: AppState,
+      onStatusChange: setOnline,
+    }),
+  );
 }
 
-/** Instância global do QueryClient com integração de foco nativo via AppState. */
+/** Instância global do QueryClient com integração nativa de foco e conectividade. */
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

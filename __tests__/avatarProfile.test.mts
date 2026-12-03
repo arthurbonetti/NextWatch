@@ -10,6 +10,9 @@ import {
   decodeBase64ToBytes,
   detectAvatarImageFormat,
   estimateBase64ByteLength,
+  extractAvatarImageDimensions,
+  isAvatarOwnedByUser,
+  MAX_AVATAR_ADMISSION_DIMENSION,
   MAX_AVATAR_BYTES,
   MAX_AVATAR_DIMENSION,
   readAndValidateAvatarAsset,
@@ -21,6 +24,60 @@ import {
   validateAvatarMetadata,
 } from '../utils/avatarImage.ts';
 
+function makeJpegBytes(width = 64, height = 64): Uint8Array {
+  return new Uint8Array([
+    0xff, 0xd8,
+    0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0xff, 0xc0, 0x00, 0x0b, 0x08, (height >> 8) & 0xff, height & 0xff, (width >> 8) & 0xff, width & 0xff, 0x01, 0x01, 0x11, 0x00,
+    0xff, 0xd9,
+  ]);
+}
+
+function makePngBytes(width = 64, height = 64): Uint8Array {
+  return new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x00, 0x00, 0x00, 0x0d,
+    0x49, 0x48, 0x44, 0x52,
+    (width >>> 24) & 0xff, (width >>> 16) & 0xff, (width >>> 8) & 0xff, width & 0xff,
+    (height >>> 24) & 0xff, (height >>> 16) & 0xff, (height >>> 8) & 0xff, height & 0xff,
+    0x08, 0x02, 0x00, 0x00, 0x00,
+  ]);
+}
+
+function makeWebpVp8Bytes(width = 64, height = 64): Uint8Array {
+  return new Uint8Array([
+    0x52, 0x49, 0x46, 0x46, 0x1a, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x20, 0x0a, 0x00, 0x00, 0x00,
+    0x10, 0x00, 0x00, 0x9d, 0x01, 0x2a, width & 0xff, (width >> 8) & 0x3f, height & 0xff, (height >> 8) & 0x3f,
+  ]);
+}
+
+function makeWebpVp8lBytes(width = 64, height = 64): Uint8Array {
+  const w = width - 1;
+  const h = height - 1;
+  return new Uint8Array([
+    0x52, 0x49, 0x46, 0x46, 0x11, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x4c, 0x05, 0x00, 0x00, 0x00,
+    0x2f,
+    w & 0xff,
+    ((w >> 8) & 0x3f) | ((h & 0x03) << 6),
+    (h >> 2) & 0xff,
+    (h >> 10) & 0x0f,
+  ]);
+}
+
+function makeWebpVp8xBytes(width = 64, height = 64): Uint8Array {
+  const w = width - 1;
+  const h = height - 1;
+  return new Uint8Array([
+    0x52, 0x49, 0x46, 0x46, 0x16, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x58, 0x0a, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    w & 0xff, (w >> 8) & 0xff, (w >> 16) & 0xff,
+    h & 0xff, (h >> 8) & 0xff, (h >> 16) & 0xff,
+  ]);
+}
+
 test('decodeBase64ToBytes handles raw base64 and data URI prefixes', () => {
   const pngPrefix = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64');
   const rawBytes = decodeBase64ToBytes(pngPrefix);
@@ -31,55 +88,80 @@ test('decodeBase64ToBytes handles raw base64 and data URI prefixes', () => {
   assert.equal(decodeBase64ToBytes('').length, 0);
 });
 
-test('detectAvatarImageFormat and validateAvatarBytes accept JPEG, PNG, and WebP headers', () => {
-  const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
-  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
-  const webpBytes = new Uint8Array([
-    0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
-  ]);
+test('detectAvatarImageFormat, extractAvatarImageDimensions, and validateAvatarBytes accept valid JPEG, PNG, and WebP headers', () => {
+  const jpegBytes = makeJpegBytes(320, 240);
+  const pngBytes = makePngBytes(128, 256);
+  const webpVp8Bytes = makeWebpVp8Bytes(384, 384);
+  const webpVp8lBytes = makeWebpVp8lBytes(200, 150);
+  const webpVp8xBytes = makeWebpVp8xBytes(512, 512);
 
   assert.deepEqual(detectAvatarImageFormat(jpegBytes), {
     contentType: 'image/jpeg',
     extension: 'jpg',
   });
+  assert.deepEqual(extractAvatarImageDimensions(jpegBytes), { width: 320, height: 240 });
+  assert.deepEqual(extractAvatarImageDimensions(pngBytes), { width: 128, height: 256 });
+  assert.deepEqual(extractAvatarImageDimensions(webpVp8Bytes), { width: 384, height: 384 });
+  assert.deepEqual(extractAvatarImageDimensions(webpVp8lBytes), { width: 200, height: 150 });
+  assert.deepEqual(extractAvatarImageDimensions(webpVp8xBytes), { width: 512, height: 512 });
+
   assert.deepEqual(validateAvatarBytes(jpegBytes), {
     ok: true,
     contentType: 'image/jpeg',
     extension: 'jpg',
+    width: 320,
+    height: 240,
   });
   assert.deepEqual(validateAvatarBytes(pngBytes), {
     ok: true,
     contentType: 'image/png',
     extension: 'png',
+    width: 128,
+    height: 256,
   });
-  assert.deepEqual(validateAvatarBytes(webpBytes), {
+  assert.deepEqual(validateAvatarBytes(webpVp8Bytes), {
     ok: true,
     contentType: 'image/webp',
     extension: 'webp',
+    width: 384,
+    height: 384,
   });
 });
 
-test('validateAvatarBytes rejects empty buffers, unsupported magic bytes, and oversized images', () => {
-  const emptyResult = validateAvatarBytes(new Uint8Array(0));
-  assert.equal(emptyResult.ok, false);
+test('validateAvatarBytes rejects empty buffers, unsupported magic bytes, corrupted images, oversized dimensions, and oversized files', () => {
+  assert.equal(validateAvatarBytes(new Uint8Array(0)).ok, false);
 
   const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
-  const gifResult = validateAvatarBytes(gifBytes);
-  assert.equal(gifResult.ok, false);
+  assert.equal(validateAvatarBytes(gifBytes).ok, false);
+
+  const truncatedJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  assert.equal(validateAvatarBytes(truncatedJpeg).ok, false);
+
+  const truncatedPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+  assert.equal(validateAvatarBytes(truncatedPng).ok, false);
+
+  const zeroDimPng = makePngBytes(0, 128);
+  assert.equal(validateAvatarBytes(zeroDimPng).ok, false);
+
+  const hugeDimPng = makePngBytes(MAX_AVATAR_ADMISSION_DIMENSION + 1, 128);
+  assert.equal(validateAvatarBytes(hugeDimPng).ok, false);
 
   const oversized = new Uint8Array(MAX_AVATAR_BYTES + 1);
-  oversized.set([0xff, 0xd8, 0xff], 0);
-  const sizeResult = validateAvatarBytes(oversized);
-  assert.equal(sizeResult.ok, false);
+  oversized.set(makeJpegBytes(64, 64), 0);
+  assert.equal(validateAvatarBytes(oversized).ok, false);
 });
 
-test('buildAvatarStoragePath and sanitizeAvatarPath enforce UUID folder and safe extensions', () => {
+test('buildAvatarStoragePath, sanitizeAvatarPath, and isAvatarOwnedByUser enforce UUID folder and safe extensions', () => {
   const userId = '550e8400-e29b-41d4-a716-446655440000';
+  const otherUserId = '660e8400-e29b-41d4-a716-446655440000';
   const generated = buildAvatarStoragePath(userId, 'png', 1732147200000);
 
   assert.equal(AVATAR_PATH_REGEX.test(generated), true);
   assert.equal(sanitizeAvatarPath(generated), generated);
   assert.equal(sanitizeAvatarPath(`  ${generated}  `), generated);
+  assert.equal(isAvatarOwnedByUser(generated, userId), true);
+  assert.equal(isAvatarOwnedByUser(generated, otherUserId), false);
+  assert.equal(isAvatarOwnedByUser(null, userId), false);
 
   assert.equal(sanitizeAvatarPath(`../${userId}/avatar-123.png`), null);
   assert.equal(sanitizeAvatarPath(`${userId}/avatar-123.svg`), null);
@@ -219,8 +301,8 @@ test('readAndValidateAvatarAsset validates metadata, Blob slices, base64, and UR
   });
   assert.equal(oversizedB64.ok, false);
 
-  const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
-  const blobAsset = new Blob([jpegBytes], { type: 'image/jpeg' });
+  const jpegBytes = makeJpegBytes(384, 384);
+  const blobAsset = new Blob([toExactArrayBuffer(jpegBytes)], { type: 'image/jpeg' });
   const fromBlob = await readAndValidateAvatarAsset({
     uri: 'blob:http://localhost/avatar',
     width: 384,
@@ -231,12 +313,14 @@ test('readAndValidateAvatarAsset validates metadata, Blob slices, base64, and UR
   if (fromBlob.ok) {
     assert.equal(fromBlob.contentType, 'image/jpeg');
     assert.equal(fromBlob.extension, 'jpg');
+    assert.equal(fromBlob.width, 384);
+    assert.equal(fromBlob.height, 384);
     assert.deepEqual(Array.from(fromBlob.bytes), Array.from(jpegBytes));
   }
 
   const fromUri = await readAndValidateAvatarAsset(
     { uri: 'file:///avatar.jpg', width: 384, height: 384, mimeType: 'image/jpeg' },
-    async () => new Response(jpegBytes, { status: 200 }),
+    async () => new Response(toExactArrayBuffer(jpegBytes), { status: 200 }),
   );
   assert.equal(fromUri.ok, true);
 });

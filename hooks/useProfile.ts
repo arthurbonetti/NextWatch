@@ -6,9 +6,14 @@ import { useAuth } from '@/contexts/AuthContext';
 import { updateAuthDisplayName } from '@/services/authService';
 import { queryKeys } from '@/services/queryKeys';
 import {
+  AVATAR_SIGNED_URL_TTL_SECONDS,
   deleteCustomAvatar,
+  enqueuePendingAvatarDeletion,
   fetchUserProfile,
   readCachedUserProfile,
+  reconcilePendingAvatarDeletions,
+  resolveSignedAvatarUrl,
+  type SignedAvatarUrlEntry,
   uploadCustomAvatar,
   upsertUserProfile,
   type UserProfileRecord,
@@ -150,6 +155,7 @@ export function useProfile() {
       const remote = await fetchUserProfile(userId);
       if (remote) {
         void writeCachedUserProfile(userId, remote);
+        void reconcilePendingAvatarDeletions(userId, remote.avatarPath);
         return remote;
       }
 
@@ -157,19 +163,46 @@ export function useProfile() {
     },
   });
 
+  const customAvatarPath =
+    query.data?.avatarType === 'custom' ? (query.data.avatarPath ?? null) : null;
+  const signedUrlQueryKey = useMemo(
+    () => queryKeys.avatarSignedUrl(userId, customAvatarPath),
+    [customAvatarPath, userId],
+  );
+  const signedUrlStaleMs = Math.max(30_000, (AVATAR_SIGNED_URL_TTL_SECONDS - 45) * 1000);
+
+  const signedUrlQuery = useQuery<SignedAvatarUrlEntry | null>({
+    queryKey: signedUrlQueryKey,
+    enabled: Boolean(userId && customAvatarPath),
+    staleTime: signedUrlStaleMs,
+    gcTime: AVATAR_SIGNED_URL_TTL_SECONDS * 1000,
+    refetchInterval: signedUrlStaleMs,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    queryFn: async () => {
+      if (!customAvatarPath) return null;
+      return resolveSignedAvatarUrl(customAvatarPath);
+    },
+  });
+
   const profile = useMemo<UserProfile | null>(() => {
     if (!user) return null;
     const record = query.data;
+    const resolvedAvatarUrl =
+      record?.avatarType === 'custom'
+        ? (signedUrlQuery.data?.signedUrl ?? record.avatarUrl ?? null)
+        : null;
+
     return {
       userId: user.id,
       name: record?.displayName || user.name,
       avatarType: record?.avatarType ?? 'initials',
       avatarPreset: record?.avatarPreset ?? null,
       avatarPath: record?.avatarPath ?? null,
-      avatarUrl: record?.avatarUrl ?? null,
+      avatarUrl: resolvedAvatarUrl,
       updatedAt: record?.updatedAt ?? null,
     };
-  }, [query.data, user]);
+  }, [query.data, signedUrlQuery.data?.signedUrl, user]);
 
   const mutation = useMutation<
     UserProfileRecord,
@@ -220,6 +253,14 @@ export function useProfile() {
           const uploaded = await uploadCustomAvatar(userId, validated.pendingUpload);
           newlyUploadedPath = uploaded.path;
           nextPath = uploaded.path;
+          const signedEntry: SignedAvatarUrlEntry = {
+            signedUrl: uploaded.signedUrl,
+            expiresAtMs: uploaded.expiresAtMs,
+          };
+          queryClient.setQueryData<SignedAvatarUrlEntry | null>(
+            queryKeys.avatarSignedUrl(userId, uploaded.path),
+            signedEntry,
+          );
         } else {
           nextPath = validated.previousPath;
         }
@@ -235,13 +276,19 @@ export function useProfile() {
         });
       } catch (error) {
         if (newlyUploadedPath) {
-          await deleteCustomAvatar(newlyUploadedPath);
+          const rollbackDeletion = await deleteCustomAvatar(newlyUploadedPath);
+          if (!rollbackDeletion.ok) {
+            await enqueuePendingAvatarDeletion(userId, newlyUploadedPath);
+          }
         }
         throw error;
       }
 
       if (validated.previousPath && validated.previousPath !== savedProfile.avatarPath) {
-        void deleteCustomAvatar(validated.previousPath);
+        const previousDeletion = await deleteCustomAvatar(validated.previousPath);
+        if (!previousDeletion.ok) {
+          await enqueuePendingAvatarDeletion(userId, validated.previousPath);
+        }
       }
 
       await writeCachedUserProfile(userId, savedProfile);
@@ -279,12 +326,24 @@ export function useProfile() {
     await query.refetch();
   }, [query, userId]);
 
+  const refreshAvatarUrl = useCallback(async () => {
+    if (!userId || !customAvatarPath) return;
+    const refreshed = await resolveSignedAvatarUrl(customAvatarPath, { forceRefresh: true });
+    if (refreshed) {
+      queryClient.setQueryData<SignedAvatarUrlEntry | null>(
+        queryKeys.avatarSignedUrl(userId, customAvatarPath),
+        refreshed,
+      );
+    }
+  }, [customAvatarPath, queryClient, userId]);
+
   return {
     profile,
     isLoading: query.isLoading,
     isUpdatingProfile: mutation.isPending,
     updateProfile,
     refreshProfile,
+    refreshAvatarUrl,
     prepareAvatarUpload,
   };
 }

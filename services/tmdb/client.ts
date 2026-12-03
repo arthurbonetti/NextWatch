@@ -1,4 +1,9 @@
-import { getSupabaseAnonKey, getSupabaseUrl, hasSupabaseConfig } from '@/services/supabase';
+import {
+  getSupabaseAccessToken,
+  getSupabaseAnonKey,
+  getSupabaseUrl,
+  hasSupabaseConfig,
+} from '@/services/supabase';
 import { withRequestTimeout } from '@/utils/http';
 
 import { REQUEST_TIMEOUT_MS } from './constants';
@@ -77,9 +82,14 @@ export function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Pro
 export async function request<T>(
   endpoint: string,
   params: Record<string, string>,
-  options: { retries?: number; signal?: AbortSignal } = {},
+  options: {
+    retries?: number;
+    signal?: AbortSignal;
+    _refreshedAuth?: boolean;
+    _accessToken?: string;
+  } = {},
 ): Promise<T> {
-  const { retries = 3, signal } = options;
+  const { retries = 3, signal, _refreshedAuth = false, _accessToken } = options;
   if (signal?.aborted) {
     throw createAbortError();
   }
@@ -90,15 +100,16 @@ export async function request<T>(
     throw new CatalogBackendNotConfiguredError();
   }
 
-  const retryRequest = async (delayMs: number) => {
-    await sleepWithSignal(delayMs, signal);
-    return request<T>(endpoint, params, { retries: retries - 1, signal });
-  };
-  const retryDelayMs = () => 500 * (4 - Math.min(retries, 3)) + Math.random() * 250;
+  const accessToken = _accessToken ?? (await getSupabaseAccessToken());
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+  if (!accessToken) {
+    throw new CatalogRequestError(401, false);
+  }
 
-  let result: { data: T } | { response: Response };
-  try {
-    result = await withRequestTimeout(
+  const executeFetch = async (bearerToken: string) =>
+    withRequestTimeout(
       async (requestSignal) => {
         const response = await fetch(`${baseUrl}/functions/v1/tmdb-proxy`, {
           method: 'POST',
@@ -106,6 +117,7 @@ export async function request<T>(
             Accept: 'application/json',
             'Content-Type': 'application/json',
             apikey: anonKey,
+            Authorization: `Bearer ${bearerToken}`,
           },
           body: JSON.stringify({ endpoint, params }),
           signal: requestSignal,
@@ -116,6 +128,16 @@ export async function request<T>(
       signal,
       REQUEST_TIMEOUT_MS,
     );
+
+  const retryRequest = async (delayMs: number) => {
+    await sleepWithSignal(delayMs, signal);
+    return request<T>(endpoint, params, { retries: retries - 1, signal, _refreshedAuth });
+  };
+  const retryDelayMs = () => 500 * (4 - Math.min(retries, 3)) + Math.random() * 250;
+
+  let result: { data: T } | { response: Response };
+  try {
+    result = await executeFetch(accessToken);
   } catch (error) {
     if (signal?.aborted || isAbortError(error)) {
       throw createAbortError();
@@ -132,6 +154,21 @@ export async function request<T>(
 
   if ('data' in result) return result.data;
   const { response } = result;
+
+  if (response.status === 401 && !_refreshedAuth) {
+    const refreshedToken = await getSupabaseAccessToken({ forceRefresh: true });
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+    if (refreshedToken) {
+      return request<T>(endpoint, params, {
+        retries,
+        signal,
+        _refreshedAuth: true,
+        _accessToken: refreshedToken,
+      });
+    }
+  }
 
   if ((response.status === 429 || response.status >= 500) && retries > 0) {
     const retryAfter = response.headers.get('Retry-After')?.trim();

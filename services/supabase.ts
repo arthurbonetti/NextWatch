@@ -82,6 +82,41 @@ export function getConfiguredSupabaseClient(): SupabaseClient | null {
   return getSupabaseClient();
 }
 
+const ACCESS_TOKEN_REFRESH_BUFFER_MS = 30_000;
+
+export async function getSupabaseAccessToken(options?: {
+  forceRefresh?: boolean;
+}): Promise<string | null> {
+  const client = getConfiguredSupabaseClient();
+  if (!client) return null;
+
+  try {
+    if (options?.forceRefresh) {
+      const { data, error } = await client.auth.refreshSession();
+      if (error || !data.session?.access_token) return null;
+      return data.session.access_token;
+    }
+
+    const { data, error } = await client.auth.getSession();
+    if (error || !data.session?.access_token) return null;
+
+    const expiresAtMs =
+      typeof data.session.expires_at === 'number' && Number.isFinite(data.session.expires_at)
+        ? data.session.expires_at * 1000
+        : null;
+
+    if (expiresAtMs !== null && expiresAtMs <= Date.now() + ACCESS_TOKEN_REFRESH_BUFFER_MS) {
+      const refreshed = await client.auth.refreshSession();
+      if (refreshed.error || !refreshed.data.session?.access_token) return null;
+      return refreshed.data.session.access_token;
+    }
+
+    return data.session.access_token;
+  } catch {
+    return null;
+  }
+}
+
 export async function withSupabaseClient<T>(
   fallback: T,
   fn: (client: SupabaseClient) => Promise<T>,
