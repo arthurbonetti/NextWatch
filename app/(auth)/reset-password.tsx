@@ -5,6 +5,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/atoms/AppButton';
+import { AppInput } from '@/components/atoms/AppInput';
 import { AppText } from '@/components/atoms/AppText';
 import { PasswordInput } from '@/components/atoms/PasswordInput';
 import { AuthBrandHeader } from '@/components/organisms/AuthBrandHeader';
@@ -12,7 +13,7 @@ import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { usePasswordRecovery } from '@/hooks/usePasswordRecovery';
-import { isStrongPassword, MIN_PASSWORD_LENGTH } from '@/types/auth';
+import { isStrongPassword, PASSWORD_REQUIREMENTS } from '@/types/auth';
 
 export default function ResetPasswordScreen() {
   const { colors } = useTheme();
@@ -23,8 +24,11 @@ export default function ResetPasswordScreen() {
     checkingLink,
     linkErrorMessage,
     clearRecoveryState,
+    verifyCode,
   } = usePasswordRecovery();
 
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [newPasswordError, setNewPasswordError] = useState('');
@@ -48,7 +52,7 @@ export default function ResetPasswordScreen() {
     const passwordsMatch = newPassword === confirmPassword;
 
     setNewPasswordError(
-      validNew ? '' : `Use pelo menos ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`,
+      validNew ? '' : PASSWORD_REQUIREMENTS,
     );
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
     if (!validNew) {
@@ -101,23 +105,20 @@ export default function ResetPasswordScreen() {
                 <View style={styles.loadingRow}>
                   <ActivityIndicator size="small" color={colors.accentLink} />
                   <AppText tipo="legenda" style={styles.loadingText}>
-                    Validando link de recuperação…
+                    Validando recuperação…
                   </AppText>
                 </View>
               ) : !recoveryHandle ? (
                 <View style={styles.expiredBox}>
-                  <MaterialIcons name="link-off" size={22} color={colors.accentLink} />
                   <AppText tipo="legenda" style={styles.expiredText}>
-                    {submitError || linkErrorMessage ||
-                      'Este link de recuperação expirou ou já foi utilizado. Solicite um novo envio na tela de login.'}
+                    {submitError || linkErrorMessage || 'Digite o código enviado para o e-mail da sua conta.'}
                   </AppText>
-                  <AppButton
-                    titulo="Voltar para o login"
-                    onPress={() => {
-                      void handleBackToLogin();
-                    }}
-                    estilo={styles.submitButton}
-                  />
+                  <AppInput rotulo="E-mail da conta" value={email} onChangeText={setEmail}
+                    keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+                  <AppInput rotulo="Código de recuperação" value={otp} onChangeText={setOtp}
+                    keyboardType="number-pad" autoComplete="one-time-code" maxLength={10} />
+                  <AppButton titulo="Verificar código" onPress={() => verifyCode({ email, otp: otp.trim() })}
+                    disabled={!email.trim() || !otp.trim()} estilo={styles.submitButton} />
                 </View>
               ) : (
                 <>
@@ -125,7 +126,7 @@ export default function ResetPasswordScreen() {
                     ref={newPasswordInputRef}
                     rotulo="Nova senha"
                     placeholder="Digite a nova senha"
-                    helperText={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres com letras e números`}
+                    helperText={PASSWORD_REQUIREMENTS}
                     value={newPassword}
                     onChangeText={(value) => {
                       setNewPassword(value);
@@ -250,7 +251,6 @@ const createStyles = (theme: Theme) => ({
   loadingText: { color: theme.colors.textSecondary, fontSize: 13 },
   expiredBox: {
     gap: 12,
-    alignItems: 'center' as const,
     paddingVertical: 10,
   },
   expiredText: {

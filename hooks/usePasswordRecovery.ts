@@ -1,5 +1,4 @@
 import * as Linking from 'expo-linking';
-import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
@@ -14,6 +13,7 @@ import {
   buildRecoveryPayloadKey,
   clearPendingRecoveryParams,
   hasRecoveryPayload,
+  isPasswordRecoveryUrl,
   parseRecoveryUrlParams,
   peekPendingRecoveryParams,
   type RecoveryUrlParams,
@@ -38,11 +38,11 @@ export type UsePasswordRecoveryResult = {
   checkingLink: boolean;
   linkErrorMessage: string;
   clearRecoveryState: () => void;
+  verifyCode: (input: { email: string; otp: string }) => void;
 };
 
 export function usePasswordRecovery(): UsePasswordRecoveryResult {
   const { authReady, beginPasswordRecoveryLock } = useAuth();
-  const params = useLocalSearchParams<{ code?: string; token_hash?: string; type?: string }>();
   const incomingUrl = Linking.useURL();
 
   const handle = useSyncExternalStore(subscribeToRecovery, getRecoveryHandle, () => null);
@@ -63,25 +63,32 @@ export function usePasswordRecovery(): UsePasswordRecoveryResult {
     };
   }, []);
 
+  const validate = useCallback((input: RecoveryUrlParams | { email: string; otp: string }) => {
+    validation.current?.abort();
+    const controller = new AbortController();
+    validation.current = controller;
+    beginPasswordRecoveryLock();
+    setCheckingLink(true);
+    setLinkErrorMessage('');
+    void validateAndPrepareRecoverySession(input, controller)
+      .then((result) => {
+        if (mounted.current && validation.current === controller && !result.ok) {
+          setLinkErrorMessage(result.errorMessage);
+        }
+      })
+      .catch(() => {
+        if (mounted.current && validation.current === controller) setLinkErrorMessage(DEFAULT_EXPIRED_LINK_MESSAGE);
+      })
+      .finally(() => {
+        if (mounted.current && validation.current === controller) setCheckingLink(false);
+      });
+  }, [beginPasswordRecoveryLock]);
+
   useEffect(() => {
     if (!authReady) return;
     const handoffParams = peekPendingRecoveryParams();
-    const webHref =
-      Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : null;
-    const parsedFromUrls = {
-      ...parseRecoveryUrlParams(webHref),
-      ...parseRecoveryUrlParams(incomingUrl),
-    };
-
-    const merged: RecoveryUrlParams = {
-      ...(handoffParams ?? {}),
-      ...parsedFromUrls,
-      ...(typeof params.code === 'string' && params.code ? { code: params.code } : {}),
-      ...(typeof params.token_hash === 'string' && params.token_hash
-        ? { tokenHash: params.token_hash }
-        : {}),
-      ...(typeof params.type === 'string' && params.type ? { type: params.type } : {}),
-    };
+    const url = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : incomingUrl;
+    const merged = handoffParams ?? (isPasswordRecoveryUrl(url) ? parseRecoveryUrlParams(url) : {});
 
     const hasPayload = hasRecoveryPayload(merged);
     // A limpeza da URL não inicia outra tentativa depois de consumir o link.
@@ -90,32 +97,12 @@ export function usePasswordRecovery(): UsePasswordRecoveryResult {
     if (lastKey.current === key) return;
     lastKey.current = key;
 
-    validation.current?.abort();
-    const controller = new AbortController();
-    validation.current = controller;
     if (handoffParams) clearPendingRecoveryParams();
-    if (hasPayload) {
-      beginPasswordRecoveryLock();
-      stripRecoveryParamsFromWebUrl();
-    }
+    stripRecoveryParamsFromWebUrl();
+    if (hasPayload) validate(merged);
+    else setCheckingLink(false);
+  }, [authReady, incomingUrl, validate]);
 
-    setCheckingLink(true);
-    setLinkErrorMessage('');
-    void validateAndPrepareRecoverySession(merged, controller)
-      .then((result) => {
-        if (mounted.current && validation.current === controller && !result.ok) {
-          setLinkErrorMessage(result.errorMessage);
-        }
-      })
-      .catch(() => {
-        if (mounted.current && validation.current === controller) {
-          setLinkErrorMessage(DEFAULT_EXPIRED_LINK_MESSAGE);
-        }
-      })
-      .finally(() => {
-        if (mounted.current && validation.current === controller) setCheckingLink(false);
-      });
-  }, [authReady, beginPasswordRecoveryLock, incomingUrl, params.code, params.token_hash, params.type]);
 
   const clearRecoveryState = useCallback(() => {
     validation.current?.abort();
@@ -130,5 +117,6 @@ export function usePasswordRecovery(): UsePasswordRecoveryResult {
     checkingLink,
     linkErrorMessage,
     clearRecoveryState,
+    verifyCode: validate,
   };
 }

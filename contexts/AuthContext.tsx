@@ -76,7 +76,7 @@ type AuthContextValue = {
   needsHomeWelcomeTour: boolean;
   signIn: (email: string, password: string) => Promise<boolean>;
   signUp: (name: string, email: string, password: string) => Promise<RegistrationResult['status'] | 'error'>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<{ remoteRevocationPending: boolean }>;
   updatePassword: (payload: UpdatePasswordPayload) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   beginPasswordRecoveryLock: () => void;
@@ -113,6 +113,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => readPersistedRecoveryLock());
   const [needsPostSignupOnboarding, setNeedsPostSignupOnboarding] = useState(false);
   const [needsHomeWelcomeTour, setNeedsHomeWelcomeTour] = useState(false);
+  const signingOut = useRef(false);
   const authActionInFlight = useRef(false);
 
   const setRecoveryLocked = useCallback((locked: boolean) => {
@@ -124,7 +125,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let active = true;
 
     const unsubscribeAuth = onAuthStateChange((event, session) => {
-      if (!active) return;
+      if (!active || signingOut.current) return;
       observeRecoveryPrincipal(session?.user.id ?? null);
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryLocked(true);
@@ -204,7 +205,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       fallbackMessage: string,
       isSignup = false,
     ): Promise<RegistrationResult['status'] | 'error'> => {
-      if (authActionInFlight.current) return 'error';
+      if (authActionInFlight.current || signingOut.current) return 'error';
       invalidatePasswordRecovery();
       authActionInFlight.current = true;
       setStatus('loading');
@@ -266,14 +267,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const signOut = useCallback(async () => {
     invalidatePasswordRecovery();
-    authActionInFlight.current = false;
+    if (signingOut.current || authActionInFlight.current) throw new Error('Aguarde a operação em andamento.');
+    signingOut.current = true;
+    clearSubscriptionsLocalCache();
+    queryClient.clear();
+    let result;
+    try {
+      result = await clearAuthSession();
+    } finally {
+      signingOut.current = false;
+    }
+    observeRecoveryPrincipal(null);
     setNeedsPostSignupOnboarding(false);
     setNeedsHomeWelcomeTour(false);
     void clearPendingOnboardingUserId();
     void clearPendingHomeTourUserId();
-    clearSubscriptionsLocalCache();
-    queryClient.clear();
-    await clearAuthSession();
     clearSubscriptionsLocalCache();
     queryClient.clear();
     setUser(null);
@@ -281,6 +289,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setRecoveryLocked(false);
     setErrorMessage(null);
     setStatus('idle');
+    return result;
   }, [setRecoveryLocked]);
 
   const updatePassword = useCallback(

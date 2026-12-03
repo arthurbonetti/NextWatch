@@ -13,7 +13,7 @@ import {
 const SECURE_PREFIX = 'nextwatch_secure_';
 const SAFE_KEY_PATTERN = /^[a-zA-Z0-9._-]+$/;
 const MAX_SECRET_LENGTH = 2048;
-const ORPHAN_PROBE_LIMIT = 16;
+const MAX_CHUNKS = 256;
 
 function assertValidKey(key: string): void {
   if (!key || !SAFE_KEY_PATTERN.test(key)) {
@@ -72,20 +72,38 @@ export const SecureStore = {
   },
 };
 
-async function deleteTrailingOrphanChunks(safeKey: string, startIndex: number, prevCount: number): Promise<void> {
-  if (prevCount > 0) {
-    for (let i = startIndex; i < prevCount; i++) {
-      await SecureStore.deleteItemAsync(itemChunkKey(safeKey, i)).catch(() => {});
-    }
-    return;
-  }
+// O ponteiro é o único registro publicado. Cada slot tem seu próprio contador
+// para permitir a limpeza de uma gravação interrompida, mesmo depois de reiniciar.
+type Slot = 'a' | 'b';
 
-  for (let i = startIndex; i < startIndex + ORPHAN_PROBE_LIMIT; i++) {
-    const chunkKey = itemChunkKey(safeKey, i);
-    const existing = await SecureStore.getItemAsync(chunkKey).catch(() => null);
-    if (existing === null) break;
-    await SecureStore.deleteItemAsync(chunkKey).catch(() => {});
-  }
+async function readCount(key: string): Promise<number> {
+  const raw = await SecureStore.getItemAsync(metaChunkKey(key));
+  if (raw === null) return 0;
+  const count = parseChunkCount(raw);
+  if (!count) throw new Error('Contador de sessão inválido.');
+  return count;
+}
+
+async function clearChunks(key: string, expectedCount?: number): Promise<void> {
+  const count = expectedCount ?? await readCount(key);
+  for (let i = 0; i < count; i++) await SecureStore.deleteItemAsync(itemChunkKey(key, i));
+  if (count) await SecureStore.deleteItemAsync(metaChunkKey(key));
+}
+
+// Versões antigas podiam deixar partes sem contador se o processo fosse encerrado.
+async function clearLegacyStorage(key: string): Promise<void> {
+  const count = await readCount(key);
+  let end = count;
+  while (end < MAX_CHUNKS && await SecureStore.getItemAsync(itemChunkKey(key, end)) !== null) end++;
+  for (let i = end - 1; i >= count; i--) await SecureStore.deleteItemAsync(itemChunkKey(key, i));
+  await clearChunks(key, count);
+  await SecureStore.deleteItemAsync(key);
+}
+
+async function readSlot(key: string): Promise<Slot | null> {
+  const slot = await SecureStore.getItemAsync(key + '.__active');
+  if (slot !== null && slot !== 'a' && slot !== 'b') throw new Error('Versão de sessão inválida.');
+  return slot;
 }
 
 const keyOperationQueue = new Map<string, Promise<unknown>>();
@@ -99,7 +117,7 @@ function enqueueKeyOperation<T>(safeKey: string, task: () => Promise<T>): Promis
     }
   });
   keyOperationQueue.set(safeKey, tracked);
-  return next;
+  return tracked;
 }
 
 /**
@@ -118,18 +136,18 @@ export const SupabaseSecureStorage = {
     }
 
     return enqueueKeyOperation(safeKey, async () => {
-      const countRaw = await SecureStore.getItemAsync(metaChunkKey(safeKey)).catch(() => null);
-      const count = parseChunkCount(countRaw);
-      if (count > 0) {
-        const parts: string[] = [];
-        for (let i = 0; i < count; i++) {
-          const part = await SecureStore.getItemAsync(itemChunkKey(safeKey, i)).catch(() => null);
-          if (part === null) return null;
-          parts.push(part);
-        }
-        return parts.join('');
+      const slot = await readSlot(safeKey);
+      const chunkKey = slot ? safeKey + '.' + slot : safeKey;
+      const count = await readCount(chunkKey);
+      if (!slot && !count) return SecureStore.getItemAsync(safeKey);
+      if (!count) throw new Error('Sessão persistida incompleta.');
+      const parts: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const part = await SecureStore.getItemAsync(itemChunkKey(chunkKey, i));
+        if (part === null) throw new Error('Sessão persistida incompleta.');
+        parts.push(part);
       }
-      return SecureStore.getItemAsync(safeKey).catch(() => null);
+      return parts.join('');
     });
   },
 
@@ -142,25 +160,28 @@ export const SupabaseSecureStorage = {
       return Promise.resolve();
     }
 
+    if (!value) return SupabaseSecureStorage.removeItem(key);
     return enqueueKeyOperation(safeKey, async () => {
-      const metaKey = metaChunkKey(safeKey);
-      const prevCountRaw = await SecureStore.getItemAsync(metaKey).catch(() => null);
-      const prevCount = parseChunkCount(prevCountRaw);
-
-      if (!value) {
-        await SecureStore.deleteItemAsync(safeKey).catch(() => {});
-        await SecureStore.deleteItemAsync(metaKey).catch(() => {});
-        await deleteTrailingOrphanChunks(safeKey, 0, prevCount);
-        return;
-      }
-
+      const active = await readSlot(safeKey);
+      const next: Slot = active === 'a' ? 'b' : 'a';
+      const target = safeKey + '.' + next;
       const chunks = splitUtf8Chunks(value, CHUNK_MAX_BYTES);
-      for (let i = 0; i < chunks.length; i++) {
-        await SecureStore.setItemAsync(itemChunkKey(safeKey, i), chunks[i]!);
+      if (chunks.length > MAX_CHUNKS) throw new Error('Sessão excede o limite de armazenamento.');
+
+      await clearChunks(target);
+      await SecureStore.setItemAsync(metaChunkKey(target), String(chunks.length));
+      for (const [i, chunk] of chunks.entries()) {
+        const partKey = itemChunkKey(target, i);
+        await SecureStore.setItemAsync(partKey, chunk);
+        if (await SecureStore.getItemAsync(partKey) !== chunk) {
+          throw new Error('Falha ao persistir sessão.');
+        }
       }
-      await SecureStore.setItemAsync(metaKey, String(chunks.length));
-      await SecureStore.deleteItemAsync(safeKey).catch(() => {});
-      await deleteTrailingOrphanChunks(safeKey, chunks.length, prevCount);
+      if (await readCount(target) !== chunks.length) throw new Error('Falha ao persistir a sessão.');
+      await SecureStore.setItemAsync(safeKey + '.__active', next);
+      if (await readSlot(safeKey) !== next) throw new Error('Falha ao publicar a sessão.');
+      if (active) await clearChunks(safeKey + '.' + active);
+      await clearLegacyStorage(safeKey);
     });
   },
 
@@ -174,13 +195,10 @@ export const SupabaseSecureStorage = {
     }
 
     return enqueueKeyOperation(safeKey, async () => {
-      const metaKey = metaChunkKey(safeKey);
-      const prevCountRaw = await SecureStore.getItemAsync(metaKey).catch(() => null);
-      const prevCount = parseChunkCount(prevCountRaw);
-
-      await SecureStore.deleteItemAsync(safeKey).catch(() => {});
-      await SecureStore.deleteItemAsync(metaKey).catch(() => {});
-      await deleteTrailingOrphanChunks(safeKey, 0, prevCount);
+      await clearLegacyStorage(safeKey);
+      await clearChunks(safeKey + '.a');
+      await clearChunks(safeKey + '.b');
+      await SecureStore.deleteItemAsync(safeKey + '.__active');
     });
   },
 };

@@ -1,0 +1,7 @@
+<h2>Redefinir a senha do NextWatch</h2>
+<p>Abra o NextWatch, escolha “Esqueci minha senha” e “Já tenho um código”. Informe seu e-mail e o código abaixo.</p>
+<p><strong>{{ .Token }}</strong></p>
+{{ if and .RedirectTo (ne .RedirectTo .SiteURL) }}
+<p>No aparelho e navegador em que pediu a recuperação, você também pode <a href="{{ .ConfirmationURL }}">abrir o link para redefinir a senha</a>.</p>
+{{ end }}
+<p>Use apenas uma das opções. Se você não solicitou a recuperação, ignore esta mensagem.</p>

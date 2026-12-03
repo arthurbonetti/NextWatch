@@ -22,17 +22,6 @@ function readSegment(url: string): [string, string] {
   return [queryString, hashString];
 }
 
-function getNormalizedPathname(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.pathname.toLowerCase();
-  } catch {
-    const withoutFragment = url.split('#')[0] ?? url;
-    const withoutQuery = withoutFragment.split('?')[0] ?? withoutFragment;
-    return withoutQuery.toLowerCase();
-  }
-}
-
 export function parseRecoveryUrlParams(url: string | null | undefined): RecoveryUrlParams {
   if (!url) return {};
 
@@ -76,12 +65,14 @@ export function hasRecoveryPayload(params: RecoveryUrlParams): boolean {
 
 export function isPasswordRecoveryUrl(url: string | null | undefined): boolean {
   if (!url) return false;
-  const params = parseRecoveryUrlParams(url);
-  if (params.type === 'recovery') {
-    return true;
+  try {
+    const candidate = new URL(url);
+    return candidate.protocol === 'https:' && !candidate.username && !candidate.password &&
+      candidate.origin + candidate.pathname === process.env.EXPO_PUBLIC_RECOVERY_URL &&
+      hasRecoveryPayload(parseRecoveryUrlParams(url));
+  } catch {
+    return false;
   }
-  const pathname = getNormalizedPathname(url);
-  return pathname.includes('reset-password') && hasRecoveryPayload(params);
 }
 
 export function formatRecoveryLinkError(params: RecoveryUrlParams): string | null {

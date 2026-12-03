@@ -47,6 +47,8 @@ export type UpdatePasswordPayload = {
 
 export const MIN_NAME_LENGTH = 2;
 export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_NEW_PASSWORD_BYTES = 72;
+export const PASSWORD_REQUIREMENTS = `Use ao menos ${MIN_PASSWORD_LENGTH} caracteres com letra (A–Z ou a–z) e número. O limite é de ${MAX_NEW_PASSWORD_BYTES} bytes.`;
 export const MIN_LOGIN_PASSWORD_LENGTH = 6;
 export const MAX_PASSWORD_LENGTH = 128;
 export const MAX_EMAIL_LENGTH = 254;
@@ -60,7 +62,7 @@ export function isValidEmail(email: string): boolean {
 }
 
 export function isStrongPassword(password: string): boolean {
-  if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+  if (Array.from(password).length < MIN_PASSWORD_LENGTH || new TextEncoder().encode(password).length > MAX_NEW_PASSWORD_BYTES) {
     return false;
   }
   return /[a-zA-Z]/.test(password) && /\d/.test(password);

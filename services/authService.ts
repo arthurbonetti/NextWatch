@@ -7,6 +7,7 @@ import type {
 
 import { getPasswordResetRedirectUrl } from '@/services/recoveryService';
 import {
+  confirmLocalSignOut,
   createRecoveryAuthClient,
   migrateLegacySupabaseSession,
   purgeLegacyAuthTokens,
@@ -22,7 +23,7 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_LOGIN_PASSWORD_LENGTH,
   MIN_NAME_LENGTH,
-  MIN_PASSWORD_LENGTH,
+  PASSWORD_REQUIREMENTS,
   type RegisterPayload,
 } from '@/types/auth';
 
@@ -38,6 +39,12 @@ const PRESERVED_STORAGE_KEYS = new Set(['@nextwatch/theme-mode']);
 const AUTH_RATE_LIMIT_WINDOW_MS = 60_000;
 const AUTH_RATE_LIMIT_MAX_ATTEMPTS = 5;
 const authAttemptTimestamps: number[] = [];
+
+function requirePkceCrypto() {
+  if (!globalThis.crypto?.subtle?.digest || !globalThis.crypto.getRandomValues || typeof TextEncoder === 'undefined') {
+    throw new Error('Para continuar, abra o aplicativo ou use um navegador com conexão HTTPS.');
+  }
+}
 
 function checkAuthRateLimit(): void {
   const now = Date.now();
@@ -92,7 +99,7 @@ function formatSupabaseError(errorMsg?: string): string {
     return 'A nova senha deve ser diferente da senha atual.';
   }
   if (lower.includes('password should be at least') || lower.includes('weak_password')) {
-    return `A senha deve conter no mínimo ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`;
+    return PASSWORD_REQUIREMENTS;
   }
   if (lower.includes('email not confirmed')) {
     return 'E-mail ainda não confirmado. Verifique sua caixa de entrada.';
@@ -154,15 +161,10 @@ export async function loginWithCredentials({ email, password }: LoginCredentials
 export async function registerAccount({ name, email, password }: RegisterPayload): Promise<RegistrationResult> {
   const normalizedName = name.trim().slice(0, MAX_NAME_LENGTH);
   const normalizedEmail = email.trim().toLowerCase();
-  if (
-    normalizedName.length < MIN_NAME_LENGTH ||
-    !isValidEmail(normalizedEmail) ||
-    !isStrongPassword(password)
-  ) {
-    throw new Error(
-      `Verifique os dados informados. A senha precisa ter ao menos ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`,
-    );
+  if (normalizedName.length < MIN_NAME_LENGTH || !isValidEmail(normalizedEmail)) {
+    throw new Error('Verifique o nome e o e-mail informados.');
   }
+  if (!isStrongPassword(password)) throw new Error(PASSWORD_REQUIREMENTS);
 
   if (!supabase) {
     throw new Error('Serviço de autenticação não configurado corretamente.');
@@ -170,6 +172,7 @@ export async function registerAccount({ name, email, password }: RegisterPayload
 
   checkAuthRateLimit();
 
+  requirePkceCrypto();
   const { data, error } = await supabase.auth.signUp({
     email: normalizedEmail,
     password,
@@ -253,9 +256,7 @@ export async function changeUserPassword({
   }
 
   if (!isStrongPassword(newPassword)) {
-    throw new Error(
-      `A nova senha deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`,
-    );
+    throw new Error(PASSWORD_REQUIREMENTS);
   }
 
   if (newPassword === currentPassword) {
@@ -289,6 +290,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
     throw new Error('Informe um e-mail válido.');
   }
   checkAuthRateLimit();
+  requirePkceCrypto();
   const auth = createRecoveryAuthClient();
   if (!auth) throw new Error('Serviço de autenticação não configurado corretamente.');
   try {
@@ -301,29 +303,12 @@ export async function requestPasswordReset(email: string): Promise<void> {
   }
 }
 
-export async function clearLocalAuthSessionOnly(): Promise<void> {
-  if (supabase) {
-    try {
-      await supabase.auth.signOut({ scope: 'local' });
-    } catch {
-      // Ignora erro ao encerrar sessão local
-    }
-  }
-  await purgeLegacyAuthTokens();
-  await purgeLocalStorageCaches();
-}
-
 export async function restoreAuthSession(): Promise<AuthSession | null> {
   if (!supabase) return null;
 
-  try {
-    const { data, error } = await supabase.auth.getSession();
-    if (!error && data.session?.user) {
-      return toAuthSession(data.session);
-    }
-  } catch {
-    // Prossegue para tentativa de migração legada
-  }
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (data.session?.user) return toAuthSession(data.session);
 
   const migratedSession = await migrateLegacySupabaseSession();
   if (migratedSession?.user) {
@@ -354,16 +339,34 @@ export async function getAccessToken(): Promise<string | null> {
   }
 }
 
-export async function clearAuthSession(): Promise<void> {
-  if (supabase) {
-    try {
-      await supabase.auth.signOut({ scope: 'global' });
-    } catch {
-      // Prossegue com limpeza local mesmo se offline
-    }
+async function trySdkSignOut(scope: 'global' | 'local'): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.auth.signOut({ scope });
+    return !error;
+  } catch {
+    return false;
   }
+}
+
+async function signOut(scope: 'global' | 'local') {
   await purgeLegacyAuthTokens();
+  const remoteRevocationPending = scope === 'global' && !await trySdkSignOut('global');
+  if (scope === 'local' || remoteRevocationPending) {
+    // O SDK limpa a sessão antes de tentar revogar o token deste aparelho na rede.
+    await trySdkSignOut('local');
+  }
+  await confirmLocalSignOut();
   await purgeLocalStorageCaches();
+  return { remoteRevocationPending };
+}
+
+export async function clearLocalAuthSessionOnly(): Promise<void> {
+  await signOut('local');
+}
+
+export function clearAuthSession(): Promise<{ remoteRevocationPending: boolean }> {
+  return signOut('global');
 }
 
 export function onAuthStateChange(

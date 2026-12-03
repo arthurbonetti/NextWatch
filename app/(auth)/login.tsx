@@ -11,7 +11,7 @@ import { AppText } from '@/components/atoms/AppText';
 import { PasswordInput } from '@/components/atoms/PasswordInput';
 import { ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { AuthBrandHeader } from '@/components/organisms/AuthBrandHeader';
-import { AuthStatusBanners } from '@/components/organisms/AuthStatusBanners';
+import { AuthStatusBanners, StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
@@ -30,13 +30,12 @@ export default function LoginScreen() {
     isPasswordRecovery,
     needsPostSignupOnboarding,
     signIn,
-    sendPasswordReset,
     status,
     errorMessage,
     isConnected,
     clearAuthError,
   } = useAuth();
-  const { passwordReset } = useLocalSearchParams<{ passwordReset?: string }>();
+  const { passwordReset, logout } = useLocalSearchParams<{ passwordReset?: string; logout?: string }>();
   const [dismissedResetBanner, setDismissedResetBanner] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,9 +50,7 @@ export default function LoginScreen() {
   const [recoveryVisible, setRecoveryVisible] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryEmailError, setRecoveryEmailError] = useState('');
-  const [recoveryError, setRecoveryError] = useState('');
   const [recoverySuccess, setRecoverySuccess] = useState('');
-  const [isSendingRecovery, setIsSendingRecovery] = useState(false);
 
   const isLoading = status === 'loading';
   const showPasswordResetSuccess = passwordReset === '1' && !dismissedResetBanner;
@@ -106,37 +103,19 @@ export default function LoginScreen() {
     Keyboard.dismiss();
     setRecoveryEmail(email.trim());
     setRecoveryEmailError('');
-    setRecoveryError('');
     setRecoverySuccess('');
     setRecoveryVisible(true);
   };
 
-  const handleSendPasswordReset = async () => {
-    if (isSendingRecovery) return;
-    setRecoveryError('');
+  const handleSendPasswordReset = () => {
     setRecoverySuccess('');
-    const normalized = recoveryEmail.trim();
-    if (!isValidEmail(normalized)) {
+    if (!isValidEmail(recoveryEmail.trim())) {
       setRecoveryEmailError('Informe um e-mail válido.');
       recoveryEmailInputRef.current?.focus();
       return;
     }
     setRecoveryEmailError('');
-    setIsSendingRecovery(true);
-    try {
-      await sendPasswordReset(normalized);
-      setRecoverySuccess(
-        'Se houver uma conta com este e-mail, enviamos um link para redefinir sua senha.',
-      );
-    } catch (error) {
-      setRecoveryError(
-        error instanceof Error
-          ? error.message
-          : 'Não foi possível enviar o link de recuperação. Tente novamente.',
-      );
-    } finally {
-      setIsSendingRecovery(false);
-    }
+    setRecoverySuccess('Demonstração concluída. Nenhum e-mail foi enviado e sua senha permanece a mesma.');
   };
 
   return (
@@ -184,6 +163,9 @@ export default function LoginScreen() {
                 </View>
               ) : null}
 
+              {logout === 'local' && (
+                <StatusFeedbackBanner tone="warning" message="Você saiu deste aparelho. A revogação das sessões nos outros aparelhos ficou sem confirmação." />
+              )}
               <AuthStatusBanners
                 isConnected={isConnected}
                 offlineMessage="Sem conexão com a internet. Você ainda pode acessar sua sessão salva neste aparelho."
@@ -289,7 +271,7 @@ export default function LoginScreen() {
           {RECOVERY_TITLE}
         </AppText>
         <AppText tipo="legenda" style={styles.sheetSubtitle}>
-          Informe o e-mail da sua conta para enviarmos um link de redefinição de senha.
+          Esta é uma demonstração da recuperação de senha. Informe um e-mail para experimentar.
         </AppText>
 
         <AppInput
@@ -300,36 +282,16 @@ export default function LoginScreen() {
           onChangeText={(value) => {
             setRecoveryEmail(value);
             setRecoveryEmailError('');
-            setRecoveryError('');
-            setRecoverySuccess('');
+                    setRecoverySuccess('');
           }}
           autoCapitalize="none"
           autoComplete="email"
           keyboardType="email-address"
           textContentType="emailAddress"
           returnKeyType="done"
-          editable={!isSendingRecovery}
-          onSubmitEditing={() => { void handleSendPasswordReset(); }}
+          onSubmitEditing={handleSendPasswordReset}
           erro={recoveryEmailError}
         />
-
-        {recoveryError ? (
-          <View
-            style={[styles.feedbackBanner, styles.errorBanner]}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="assertive">
-            <MaterialIcons
-              name="error-outline"
-              size={18}
-              color={colors.dangerText}
-              accessible={false}
-              importantForAccessibility="no"
-            />
-            <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.errorText]}>
-              {recoveryError}
-            </AppText>
-          </View>
-        ) : null}
 
         {recoverySuccess ? (
           <View
@@ -349,9 +311,8 @@ export default function LoginScreen() {
         ) : null}
 
         <AppButton
-          titulo={isSendingRecovery ? 'Enviando link…' : 'Enviar link de recuperação'}
-          onPress={() => { void handleSendPasswordReset(); }}
-          disabled={isSendingRecovery || isConnected === false}
+          titulo="Simular recuperação"
+          onPress={handleSendPasswordReset}
           estilo={styles.submitButton}
         />
       </AnimatedModalShell>

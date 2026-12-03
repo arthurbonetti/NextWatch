@@ -10,7 +10,7 @@ import { FontDisplay, useFonts } from 'expo-font';
 import * as Linking from 'expo-linking';
 import { router, Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform, StatusBar, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -50,12 +50,15 @@ function RecoveryLinkGuard() {
   const { isPasswordRecovery, authReady } = useAuth();
   const pathname = usePathname();
   const incomingUrl = Linking.useURL();
+  const handledUrl = useRef<string | null>(null);
 
   useEffect(() => {
     const webHref = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : null;
     const candidateUrl = incomingUrl ?? webHref;
 
-    if (isPasswordRecoveryUrl(candidateUrl) && pathname !== '/reset-password') {
+    if (candidateUrl !== handledUrl.current && isPasswordRecoveryUrl(candidateUrl)) {
+      handledUrl.current = candidateUrl;
+      if (pathname === '/reset-password') return;
       const parsed = parseRecoveryUrlParams(candidateUrl);
       setPendingRecoveryParams(parsed);
       if (Platform.OS === 'web' && typeof window !== 'undefined') {

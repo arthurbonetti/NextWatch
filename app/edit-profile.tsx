@@ -26,7 +26,7 @@ import {
   MAX_NAME_LENGTH,
   MIN_LOGIN_PASSWORD_LENGTH,
   MIN_NAME_LENGTH,
-  MIN_PASSWORD_LENGTH,
+  PASSWORD_REQUIREMENTS,
   type PendingAvatarUpload,
 } from '@/types/auth';
 import { triggerSelectionHaptic } from '@/utils/haptics';
@@ -231,7 +231,7 @@ export default function EditProfileScreen() {
     setCurrentPasswordError(validCurrent ? '' : 'Informe sua senha atual.');
     setNewPasswordError(
       !validNew
-        ? `Use pelo menos ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`
+        ? PASSWORD_REQUIREMENTS
         : !isDifferent
           ? 'A nova senha deve ser diferente da senha atual.'
           : '',

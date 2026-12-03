@@ -14,7 +14,7 @@ import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { resendSignupConfirmation } from '@/services/authService';
-import { isStrongPassword, isValidEmail, MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from '@/types/auth';
+import { isStrongPassword, isValidEmail, MAX_NAME_LENGTH, PASSWORD_REQUIREMENTS } from '@/types/auth';
 
 export default function RegisterScreen() {
   const { colors } = useTheme();
@@ -80,7 +80,7 @@ export default function RegisterScreen() {
     setPasswordError(
       validPassword
         ? ''
-        : `Use pelo menos ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`,
+        : PASSWORD_REQUIREMENTS,
     );
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
     if (!validName) {
@@ -227,7 +227,7 @@ export default function RegisterScreen() {
                   ref={passwordInputRef}
                   rotulo="Senha"
                   placeholder="Crie uma senha"
-                  helperText={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres com letras e números`}
+                  helperText={PASSWORD_REQUIREMENTS}
                   value={password}
                   onChangeText={(value) => { setPassword(value); setPasswordError(''); clearAuthError(); }}
                   autoComplete="new-password"

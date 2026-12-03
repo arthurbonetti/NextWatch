@@ -1,4 +1,5 @@
 import { AuthClient, createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { digest, getRandomValues } from 'expo-crypto';
 import { AppState, Platform } from 'react-native';
 
 import { SecureStore, SupabaseSecureStorage } from '@/services/secureStore';
@@ -49,11 +50,22 @@ export function hasSupabaseConfig(): boolean {
 
 const resolvedUrl = getSupabaseUrl();
 
+// Hermes precisa das primitivas nativas para o SDK gerar um desafio S256.
+if (Platform.OS !== 'web') {
+  if (!globalThis.crypto) Object.defineProperty(globalThis, 'crypto', { value: {} });
+  if (!globalThis.crypto.getRandomValues) Object.assign(globalThis.crypto, { getRandomValues });
+  if (!globalThis.crypto.subtle) Object.assign(globalThis.crypto, { subtle: { digest } });
+}
+
+const sessionStorageKey = resolvedUrl ? `sb-${new URL(resolvedUrl).hostname.split('.')[0]}-auth-token` : '';
+
 export const supabase: SupabaseClient | null =
   resolvedUrl && SUPABASE_ANON_KEY
     ? createClient(resolvedUrl, SUPABASE_ANON_KEY, {
         auth: {
           storage: SupabaseSecureStorage,
+          storageKey: sessionStorageKey,
+          flowType: 'pkce',
           autoRefreshToken: true,
           persistSession: true,
           detectSessionInUrl: false,
@@ -160,34 +172,54 @@ export function classifySupabaseError(error: SupabaseErrorLike | null | undefine
   return 'retry';
 }
 
-export async function purgeLegacyAuthTokens(): Promise<void> {
-  await SecureStore.deleteItemAsync(LEGACY_ACCESS_TOKEN_KEY).catch(() => {});
-  await SecureStore.deleteItemAsync(LEGACY_REFRESH_TOKEN_KEY).catch(() => {});
+// Uma troca de tokens iniciada antes do logout deve terminar antes da limpeza.
+let legacyOperation: Promise<void> = Promise.resolve();
+
+function withLegacyCredentials<T>(operation: () => Promise<T>): Promise<T> {
+  const result = legacyOperation.then(operation);
+  legacyOperation = result.then(() => {}, () => {});
+  return result;
 }
 
-export async function migrateLegacySupabaseSession(): Promise<Session | null> {
-  if (!supabase) return null;
-
-  const legacyAccessToken = await SecureStore.getItemAsync(LEGACY_ACCESS_TOKEN_KEY).catch(() => null);
-  const legacyRefreshToken = await SecureStore.getItemAsync(LEGACY_REFRESH_TOKEN_KEY).catch(() => null);
-
-  if (legacyAccessToken && legacyRefreshToken) {
-    try {
-      const { data, error } = await supabase.auth.setSession({
-        access_token: legacyAccessToken,
-        refresh_token: legacyRefreshToken,
-      });
-      if (!error && data.session?.user) {
-        return data.session;
-      }
-    } catch {
-      // Migração falhou (offline ou tokens expirados)
-    } finally {
-      await purgeLegacyAuthTokens();
-    }
-  } else if (legacyAccessToken || legacyRefreshToken) {
-    await purgeLegacyAuthTokens();
+async function deleteLegacyAuthTokens(): Promise<void> {
+  for (const key of [LEGACY_ACCESS_TOKEN_KEY, LEGACY_REFRESH_TOKEN_KEY]) {
+    await SecureStore.deleteItemAsync(key);
+    if (await SecureStore.getItemAsync(key) !== null) throw new Error('Falha ao apagar credenciais locais.');
   }
+}
 
-  return null;
+export function purgeLegacyAuthTokens(): Promise<void> {
+  return withLegacyCredentials(deleteLegacyAuthTokens);
+}
+
+export async function confirmLocalSignOut(): Promise<void> {
+  if (!sessionStorageKey) return;
+  await SupabaseSecureStorage.removeItem(sessionStorageKey);
+  if (await SupabaseSecureStorage.getItem(sessionStorageKey) !== null) {
+    throw new Error('Falha ao apagar a sessão local.');
+  }
+}
+
+async function migrateLegacySession(): Promise<Session | null> {
+  if (!supabase) return null;
+  const legacyAccessToken = await SecureStore.getItemAsync(LEGACY_ACCESS_TOKEN_KEY);
+  const legacyRefreshToken = await SecureStore.getItemAsync(LEGACY_REFRESH_TOKEN_KEY);
+  if (!legacyAccessToken || !legacyRefreshToken) return null;
+
+  const { data, error } = await supabase.auth.setSession({
+    access_token: legacyAccessToken,
+    refresh_token: legacyRefreshToken,
+  });
+  if (error || !data.session?.user) return null;
+  const persisted = JSON.parse(await SupabaseSecureStorage.getItem(sessionStorageKey) ?? 'null');
+  if (persisted?.access_token !== data.session.access_token ||
+      persisted?.refresh_token !== data.session.refresh_token) {
+    throw new Error('Falha ao persistir a sessão migrada.');
+  }
+  await deleteLegacyAuthTokens();
+  return data.session;
+}
+
+export function migrateLegacySupabaseSession(): Promise<Session | null> {
+  return withLegacyCredentials(migrateLegacySession);
 }

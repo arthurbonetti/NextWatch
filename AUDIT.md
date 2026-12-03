@@ -2,7 +2,7 @@
 
 **Base auditada** · commit `eee0b79` de `main`, em 1º de dezembro de 2026. Os caminhos abaixo partem da raiz do repositório. Cada tarefa inclui a evidência, os passos de correção e uma forma de verificar o resultado.
 
-**Revisão do estado atual** · commit `1209ca6`, em 2 de dezembro de 2026. O logout sem rede e a prova de recuperação continuam entre as prioridades. As migrações de assinaturas e histórico, o foco do diálogo e a carga paginada do catálogo foram implementados. O catálogo agora é sincronizado no PostgreSQL, com busca global e detalhes pelo proxy TMDB.
+**Revisão do estado atual** · commit `1209ca6`, em 2 de dezembro de 2026. O logout sem rede foi corrigido e a recuperação de senha na tela de login é demonstrativa para o MVP. As migrações de assinaturas e histórico, o foco do diálogo e a carga paginada do catálogo foram implementados. O catálogo agora é sincronizado no PostgreSQL, com busca global e detalhes pelo proxy TMDB.
 
 | Prioridade | Segurança | Otimização | Design | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -22,7 +22,7 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
 
 ## Prioridade alta
 
-1. [ ] **AUD-001 · Garantir logout local quando a rede falha**
+1. [x] **AUD-001 · Garantir logout local quando a rede falha**
 
     **Segurança · Alta**  
     **Local** — `services/authService.ts:305,346` (restoreAuthSession, clearAuthSession) · `contexts/AuthContext.tsx:271` (signOut)
@@ -33,6 +33,8 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
 
     1. Tratar tanto a exceção quanto o campo error do logout global. Em caso de falha, executar a saída local garantida pelo SDK e confirmar a remoção da sessão do armazenamento antes de anunciar sucesso.
     2. Informar separadamente se a revogação nos outros aparelhos ficou sem confirmação. Com uma sessão de teste, simular falha de rede, sair, encerrar e reabrir o app e verificar que a área privada exige login.
+
+    **Verificação da Fase 2B.** Os testes exercitam o SDK instalado com falha retornada e exceção no logout global. Um novo cliente sobre o mesmo armazenamento inicia sem sessão. Falhas persistentes de exclusão impedem a confirmação na interface.
 
 2. [ ] **AUD-002 · Vincular o retorno de recuperação ao app legítimo**
 
@@ -46,6 +48,10 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
     1. Configurar um domínio HTTPS de recuperação, verificar sua associação no Android e no iOS e cadastrar o callback exato no Supabase Auth.
     2. Usar PKCE, preservar o verificador no cliente iniciador e trocar o código uma única vez. Definir o fluxo de uso em outro dispositivo, por exemplo um código de recuperação digitável. Expirar a compatibilidade com links antigos dentro da validade já emitida.
     3. Validar abertura a frio e com o app aberto nos dois sistemas, expiração, segundo uso e retorno em navegador sem o app instalado.
+
+    **Estado do MVP.** A tela “Esqueci minha senha” apenas simula a solicitação e informa que nenhum e-mail é enviado e nenhuma senha é alterada. A interface não oferece entrada de código. O código de recuperação real e seus testes permanecem no projeto, mas a solicitação não está conectada à tela do MVP.
+
+    **Pendente para recuperação real.** Reconectar o fluxo à interface, configurar o envio e o template no Supabase e verificar a recuperação completa. Para usar links HTTPS no aplicativo, também é necessário um domínio associado, o callback cadastrado e testes em Android, iOS e navegador. O SDK foi exercitado anteriormente com PKCE e código digitado em uma instância local isolada do Supabase Auth v2.198.0. O template e a configuração hospedada não foram alterados.
 
 3. [x] **AUD-003 · Exigir prova de recuperação antes de trocar a senha**
 
@@ -252,6 +258,10 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
 
     1. Confrontar configurações de Auth em homologação com os requisitos da interface, incluindo confirmação de e-mail, redirects, proteção das trocas de senha e limites por operação.
     2. Versionar as opções suportadas pela CLI, documentar as que dependem do painel e testar as regras diretamente pelo SDK em ambiente isolado. Alinhar as mensagens de validação aos requisitos efetivos.
+
+    **Fase 2B, pendente de conferência hospedada.** O endpoint público do projeto vinculado confirmou cadastro por e-mail habilitado e confirmação automática. A política versionada exige pelo menos oito caracteres com letra e número para novas senhas, protege a alteração de senha e fixa limites por operação. O SDK foi exercitado contra o Auth v2.198.0 isolado para cadastro, rejeição de senha fraca, exigência da senha atual, recuperação e novo login.
+
+    Falta conferir no painel de homologação a força da senha, a reautenticação, os limites de envio e verificação, as URLs, o SMTP e o template de recuperação. A consulta administrativa por CLI exigiu credencial. A configuração e o template hospedados não foram alterados.
 
 19. [x] **AUD-019 · Paginar coleções pessoais sem perder itens no cache**
 
@@ -556,7 +566,7 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
     1. Identificar a versão de @expo/fingerprint compatível com o SDK que resolve minimatch corrigido. Verificar especificamente a cópia aninhada com npm explain minimatch.
     2. Regenerar o lockfile e comparar fingerprints de um projeto inalterado. Executar o build e npm audit sem aceitar automaticamente o downgrade de Expo sugerido pela ferramenta.
 
-42. [ ] **AUD-042 · Tornar a gravação e a migração de sessão recuperáveis**
+42. [x] **AUD-042 · Tornar a gravação e a migração de sessão recuperáveis**
 
     **Segurança · Média**  
     **Local** — `services/secureStore.ts:145,157` (SupabaseSecureStorage.setItem) · `services/supabase.ts:153,164` (migrateLegacySupabaseSession)
@@ -567,6 +577,8 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
 
     1. Gravar partes sob uma nova versão, conferir sua integridade e só então trocar o ponteiro da versão ativa. Apagar a geração anterior após a confirmação e manter leitura compatível com o formato existente.
     2. Na migração legada, remover os dados após confirmar persistência bem-sucedida, revogação definitiva ou saída explícita. Testar interrupção entre partes e migração iniciada offline, garantindo retomada ou pedido claro de login.
+
+    **Verificação da Fase 2B.** Os testes interrompem a escrita de uma parte e a publicação do ponteiro, simulam uma parte corrompida e retomam a gravação. Também cobrem migração offline, confirmação por releitura e saída durante a migração.
 
 43. [ ] **AUD-043 · Reconciliar marcações concorrentes de episódios**
 

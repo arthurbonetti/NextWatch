@@ -1,15 +1,14 @@
-import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 
 import { createRecoveryAuthClient } from '@/services/supabase';
-import { isStrongPassword, MIN_PASSWORD_LENGTH } from '@/types/auth';
+import { isStrongPassword, isValidEmail, PASSWORD_REQUIREMENTS } from '@/types/auth';
 import { formatRecoveryLinkError, type RecoveryUrlParams } from '@/utils/recoveryUrl';
 
 const EXPIRED_RECOVERY_LINK_MESSAGE =
   'Este link de recuperação expirou ou já foi utilizado. Solicite um novo envio na tela de login.';
 const RECOVERY_TIMEOUT_MS = 15_000;
 const RECOVERY_TIMEOUT_MESSAGE =
-  'Tempo esgotado ao validar o link. Verifique sua conexão e tente novamente.';
+  'Tempo esgotado ao validar a recuperação. Verifique sua conexão e tente novamente.';
 
 export type RecoverySessionHandle = Readonly<{ userId: string; expiresAt: number }>;
 
@@ -23,6 +22,7 @@ type RecoveryAttempt = {
 
 let active: RecoveryAttempt | null = null;
 let mainUserId: string | null = null;
+const exchangedCodes = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 export function subscribeToRecovery(listener: () => void) {
@@ -66,7 +66,7 @@ function formatRecoveryPasswordError(errorMsg?: string): string {
     return 'A nova senha deve ser diferente da senha atual.';
   }
   if (lower.includes('password should be at least') || lower.includes('weak_password')) {
-    return `A senha deve conter no mínimo ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`;
+    return PASSWORD_REQUIREMENTS;
   }
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
     return 'Muitas solicitações. Aguarde alguns instantes e tente novamente.';
@@ -75,13 +75,13 @@ function formatRecoveryPasswordError(errorMsg?: string): string {
 }
 
 export function getPasswordResetRedirectUrl(): string | undefined {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      return `${window.location.origin}/reset-password`;
-    }
+  const callback = process.env.EXPO_PUBLIC_RECOVERY_URL;
+  if (!callback) return undefined;
+  // Um navegador em outra origem não consegue reler o verificador após o redirect.
+  if (Platform.OS === 'web' && (typeof window === 'undefined' || new URL(callback).origin !== window.location.origin)) {
     return undefined;
   }
-  return Linking.createURL('reset-password');
+  return callback;
 }
 
 export function withRecoveryTimeout<T>(
@@ -103,20 +103,29 @@ export function withRecoveryTimeout<T>(
 }
 
 export async function validateAndPrepareRecoverySession(
-  params: RecoveryUrlParams,
+  params: RecoveryUrlParams | { email: string; otp: string },
   controller = new AbortController(),
 ): Promise<PrepareRecoveryResult> {
-  const invalid = { ok: false, errorMessage: EXPIRED_RECOVERY_LINK_MESSAGE } as const;
+  const manual = 'otp' in params;
+  const invalid = {
+    ok: false,
+    errorMessage: manual ? 'Código inválido, expirado ou já utilizado. Confira o e-mail ou solicite outro código.'
+      : EXPIRED_RECOVERY_LINK_MESSAGE,
+  } as const;
   if (controller.signal.aborted) return invalid;
+  const code = manual ? '' : params.code?.trim() ?? '';
+  if (!manual && code && exchangedCodes.has(code)) return invalid;
   invalidatePasswordRecovery();
-  const linkError = formatRecoveryLinkError(params);
-  if (linkError) return { ok: false, errorMessage: linkError };
 
-  const tokenHash = params.tokenHash?.trim();
-  const code = params.code?.trim() ?? '';
-  // Tokens de sessão do fluxo implícito não comprovam a finalidade de recuperação.
-  if (Boolean(tokenHash) === Boolean(code) || (params.type && params.type !== 'recovery')) {
-    return invalid;
+  if (manual) {
+    if (!isValidEmail(params.email) || !/^\d{6,10}$/.test(params.otp)) {
+      return { ok: false, errorMessage: 'Informe o e-mail e o código numérico recebido.' };
+    }
+  } else {
+    const linkError = formatRecoveryLinkError(params);
+    if (linkError) return { ok: false, errorMessage: linkError };
+    if (!code || params.tokenHash || params.accessToken || params.refreshToken ||
+        (params.type && params.type !== 'recovery')) return invalid;
   }
 
   const auth = createRecoveryAuthClient(controller.signal);
@@ -127,13 +136,21 @@ export async function validateAndPrepareRecoverySession(
   active = attempt;
   controller.signal.addEventListener('abort', () => discard(attempt), { once: true });
   try {
+    if (code) {
+      const now = Date.now();
+      for (const [key, expires] of exchangedCodes) if (expires <= now) exchangedCodes.delete(key);
+      exchangedCodes.set(code, now + 5 * 60_000);
+    }
     const { data, error } = await withRecoveryTimeout(
-      tokenHash
-        ? auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+      manual
+        ? auth.verifyOtp({ email: params.email.trim().toLowerCase(), token: params.otp, type: 'recovery' })
         : auth.exchangeCodeForSession(code),
     );
+    if (error?.status === 429) {
+      return { ok: false, errorMessage: 'Muitas tentativas. Aguarde alguns instantes antes de verificar novamente.' };
+    }
     // O SDK associa redirectType ao verificador PKCE criado por resetPasswordForEmail.
-    if (!tokenHash && !('redirectType' in data && data.redirectType === 'recovery')) return invalid;
+    if (!manual && !('redirectType' in data && data.redirectType === 'recovery')) return invalid;
     const session = data.session;
     const expiresAt = (session?.expires_at ?? 0) * 1000;
     if (
@@ -170,9 +187,7 @@ export async function completePasswordRecovery(
   try {
     if (handle.expiresAt <= Date.now()) throw new Error(EXPIRED_RECOVERY_LINK_MESSAGE);
     if (!isStrongPassword(newPassword)) {
-      throw new Error(
-        `A nova senha deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres com letras e números.`,
-      );
+      throw new Error(PASSWORD_REQUIREMENTS);
     }
     const { data: { session }, error } = await attempt.auth.getSession();
     if (

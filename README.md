@@ -64,7 +64,7 @@ A arquitetura opera com sincronização autenticada via Supabase: o catálogo de
 - Histórico cronológico dos últimos sorteios realizados, com contagem e filtragem por ação tomada.
 
 ### Autenticação e Perfil
-- Fluxo completo de login e cadastro integrado ao Supabase Auth, com validação de senha forte, renovação automática via `refresh_token` e controle de tentativas (*rate limiting*).
+- Login e cadastro integrados ao Supabase Auth, com renovação automática da sessão e validação de senha. A recuperação de senha na tela de login é uma demonstração para o MVP.
 - Armazenamento seguro de sessão no Keychain/Keystore nativo (`expo-secure-store`) e sincronização automática entre dispositivos quando conectado.
 
 ---
@@ -202,3 +202,9 @@ Ao término da build, o link para download do `.apk` será exibido no terminal.
 - Metadados de filmes, séries, animes e disponibilidade em provedores de streaming são fornecidos por [The Movie Database (TMDB)](https://www.themoviedb.org/) e JustWatch.
 - Este produto utiliza a API do TMDB, mas não é endossado nem certificado pelo TMDB.
 - Projeto distribuído sob licença de uso privado e educacional.
+
+### Recuperação de senha no MVP
+
+Na tela de login, “Esqueci minha senha” apresenta uma demonstração. Após a validação do e-mail, o aplicativo informa que a simulação terminou. Nenhum e-mail é enviado e a senha não é alterada. A alteração de senha para quem já está autenticado continua disponível no perfil.
+
+O projeto mantém código e testes para uma possível recuperação real, mas o fluxo de solicitação não está conectado à tela do MVP. Para ativá-lo futuramente, será necessário implementar novamente a entrada na interface, configurar um serviço de envio e o template do Supabase, além de testar o processo completo. Se forem usados links HTTPS que abram o app, também será necessário um domínio associado ao Android e ao iOS. Os itens AUD-002 e AUD-018 em `AUDIT.md` registram as verificações pendentes.

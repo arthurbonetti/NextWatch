@@ -18,10 +18,12 @@ const storage = () => {
 const localStorage = storage();
 const sessionStorage = storage();
 Object.assign(globalThis, { window: { localStorage, sessionStorage, location: new URL('https://app.test/reset-password') } });
+process.env.EXPO_PUBLIC_RECOVERY_URL = 'https://app.test/reset-password';
 process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://auth.test';
 process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'test-public-key';
 
 const stubs: Record<string, string> = {
+  'expo-crypto': 'export const digest = undefined, getRandomValues = undefined;',
   'react-native': "export const Platform = { OS: 'web' }, AppState = {};",
   'expo-linking': 'export const useURL = () => null;',
   'expo-router': 'export const useLocalSearchParams = () => ({});',
@@ -62,7 +64,8 @@ function makeSession(id: string) {
 }
 const normal = makeSession('ordinary');
 const recovery = makeSession('recovering');
-const verified = () => validateAndPrepareRecoverySession({ tokenHash: 'email-hash' });
+const manual = { email: recovery.user.email, otp: '12345678' };
+const verified = () => validateAndPrepareRecoverySession(manual);
 const expired = /expirou/;
 const mainSession = async () => (await supabase!.auth.getSession()).data.session?.access_token;
 
@@ -77,6 +80,7 @@ test('a confirmação PKCE do e-mail autoriza uma troca isolada e de uso único'
     const body = JSON.parse(String(init.body));
     switch (endpoint.pathname) {
       case '/auth/v1/recover':
+        assert.equal(endpoint.searchParams.get('redirect_to'), process.env.EXPO_PUBLIC_RECOVERY_URL);
         challenge = body.code_challenge;
         assert.equal(body.code_challenge_method, 's256');
         return Response.json({});
@@ -100,6 +104,8 @@ test('a confirmação PKCE do e-mail autoriza uma troca isolada e de uso único'
   assert.equal(getRecoveryHandle(), null);
   const result = await validateAndPrepareRecoverySession({ code: 'email-code' });
   assert.ok(result.ok);
+  assert.equal((await validateAndPrepareRecoverySession({ code: 'email-code' })).ok, false);
+  assert.equal(getRecoveryHandle(), result.handle);
   assert.equal(result.handle.userId, recovery.user.id);
   assert.equal(result.handle.expiresAt, recovery.expires_at * 1000);
   await assert.rejects(completePasswordRecovery(password, { ...result.handle }), expired);
@@ -129,20 +135,24 @@ test('recarga com bloqueio de navegação e sessão normal começa sem autoriza�
   assert.equal(fetch.mock.callCount(), 1);
 });
 
-test('hash inválido revoga a prova anterior e tokens de login não comprovam recuperação', async (t) => {
+test('código digitado inválido revoga a prova anterior e tokens de login não comprovam recuperação', async (t) => {
   const responses = [Response.json(recovery), Response.json({ message: 'expired' }, { status: 400 })];
   const fetch = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.equal(new URL(url).pathname, '/auth/v1/verify');
-    assert.equal(JSON.parse(String(init.body)).type, 'recovery');
+    const { email, token, type } = JSON.parse(String(init.body));
+    assert.equal(type, 'recovery');
+    assert.equal(email, recovery.user.email);
+    assert.match(token, /^\d{8}$/);
     return responses.shift()!;
   });
   const first = await verified();
   assert.ok(first.ok);
-  assert.equal((await validateAndPrepareRecoverySession({ tokenHash: 'invalid' })).ok, false);
+  assert.equal((await validateAndPrepareRecoverySession({ ...manual, otp: '00000000' })).ok, false);
   await assert.rejects(completePasswordRecovery(password, first.handle), expired);
   assert.equal((await validateAndPrepareRecoverySession({
     accessToken: normal.access_token, refreshToken: normal.refresh_token, type: 'recovery',
   })).ok, false);
+  assert.equal((await validateAndPrepareRecoverySession({ tokenHash: 'old-hash' })).ok, false);
   assert.equal(fetch.mock.callCount(), 2);
 });
 
@@ -180,7 +190,7 @@ test('cancelamento e expiração impedem o uso de uma prova já confirmada', asy
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(makeSession('recovering')));
   const screen = new AbortController();
-  const cancelled = await validateAndPrepareRecoverySession({ tokenHash: 'email-hash' }, screen);
+  const cancelled = await validateAndPrepareRecoverySession(manual, screen);
   assert.ok(cancelled.ok);
   screen.abort();
   assert.equal(getRecoveryHandle(), null);

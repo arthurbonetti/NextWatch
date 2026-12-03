@@ -5,6 +5,7 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 const supabaseStub = `data:text/javascript,${encodeURIComponent(`
   export const supabase = { auth: {} };
+  export const confirmLocalSignOut = async () => {};
   export const createRecoveryAuthClient = () => null;
   export const migrateLegacySupabaseSession = async () => null;
   export const purgeLegacyAuthTokens = async () => {};
@@ -65,4 +66,13 @@ test('resend uses the signup type and honors the server rate limit', async (t) =
   await resendSignupConfirmation(' Teste@Example.com ');
   assert.deepEqual(resend.mock.calls[0].arguments[0], { type: 'signup', email: 'teste@example.com' });
   await assert.rejects(resendSignupConfirmation('teste@example.com'), /Muitas solicitações/);
+});
+
+test('a senha nova respeita o mínimo em caracteres e o máximo de 72 bytes do Auth', async () => {
+  const { isStrongPassword } = await import('../types/auth.ts');
+  assert.equal(isStrongPassword('a1' + '🚀'.repeat(3)), false);
+  assert.equal(isStrongPassword('a1' + 'á'.repeat(35)), true);
+  assert.equal(isStrongPassword('a1' + 'á'.repeat(36)), false);
+  assert.equal(isStrongPassword('abcdefgh'), false);
+  assert.equal(isStrongPassword('12345678'), false);
 });

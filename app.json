@@ -8,7 +8,8 @@
     "scheme": "nextwatch",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.arthurbonetti.NextWatch"
     },
     "android": {
       "adaptiveIcon": {

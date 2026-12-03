@@ -10,7 +10,8 @@
     "web": "NODE_OPTIONS=--max-old-space-size=4096 expo start --web",
     "lint": "expo lint",
     "test": "node --test __tests__/*.test.mts",
-    "artwork": "node --env-file-if-exists=.env.local scripts/fetch-tmdb-artwork.mts"
+    "artwork": "node --env-file-if-exists=.env.local scripts/fetch-tmdb-artwork.mts",
+    "prepare:recovery-site": "node --env-file-if-exists=.env.local scripts/prepare-recovery-site.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fraunces": "^0.4.1",
@@ -23,6 +24,7 @@
     "expo-blur": "~57.0.3",
     "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.25",
+    "expo-crypto": "57.0.4",
     "expo-font": "~57.0.4",
     "expo-haptics": "~57.0.3",
     "expo-image": "~57.0.5",

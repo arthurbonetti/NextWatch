@@ -57,6 +57,7 @@ export default function ProfileTabScreen() {
     refreshSummary,
   } = useProfileSummary({ previewHistoryLimit: PREVIEW_HISTORY_LIMIT });
 
+  const [logoutError, setLogoutError] = useState('');
   const [scrolled, setScrolled] = useState(false);
   const scrollY = useSharedValue(0);
   const avatarTriggerStart = useSharedValue(-1);
@@ -125,8 +126,13 @@ export default function ProfileTabScreen() {
   );
 
   const handleSignOut = async () => {
-    await signOut();
-    router.replace('/(auth)/login');
+    try {
+      setLogoutError('');
+      const { remoteRevocationPending } = await signOut();
+      router.replace({ pathname: '/(auth)/login', params: remoteRevocationPending ? { logout: 'local' } : {} });
+    } catch {
+      setLogoutError('Não foi possível confirmar a saída deste aparelho. Tente sair novamente.');
+    }
   };
 
   const handleSelectTheme = (mode: ThemeMode) => {
@@ -396,6 +402,7 @@ export default function ProfileTabScreen() {
 
           <View style={styles.accountDangerSection}>
             <View style={styles.sectionDivider} />
+            {logoutError ? <AppText accessibilityRole="alert">{logoutError}</AppText> : null}
             <Pressable
               style={({ pressed }) => [styles.logoutCard, pressed && styles.pressed]}
               onPress={() => { void handleSignOut(); }}

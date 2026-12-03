@@ -6,7 +6,7 @@ import { PasswordInput } from '@/components/atoms/PasswordInput';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
-import { MIN_PASSWORD_LENGTH } from '@/types/auth';
+import { PASSWORD_REQUIREMENTS } from '@/types/auth';
 
 type PasswordChangeSectionProps = {
   currentPassword: string;
@@ -72,7 +72,7 @@ export function PasswordChangeSection({
       <PasswordInput
         rotulo="Nova senha"
         placeholder="Digite a nova senha"
-        helperText={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres com letras e números`}
+        helperText={PASSWORD_REQUIREMENTS}
         value={newPassword}
         onChangeText={onChangeNewPassword}
         autoComplete="new-password"
