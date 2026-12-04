@@ -133,6 +133,7 @@ export async function loadRichTitleDetails(
         typeof details.vote_count === 'number' && details.vote_count > 0
           ? details.vote_count
           : null,
+      homepage: typeof details.homepage === 'string' && details.homepage.trim() ? details.homepage.trim() : null,
       trailerUrl,
       providers,
       cast,

@@ -95,6 +95,7 @@ registerHookMocks({
   },
   '@/utils/linking': {
     openStreamingService: (service: string, title: string) => { openedServices.push([service, title]); },
+    prefetchStreamingLinks: () => {},
     searchWhereToWatch: () => {},
   },
 });

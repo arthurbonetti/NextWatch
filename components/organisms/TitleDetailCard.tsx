@@ -20,7 +20,7 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
 import type { Subscription } from '@/types/subscription';
 import { triggerSelectionHaptic } from '@/utils/haptics';
-import { openStreamingService, searchWhereToWatch } from '@/utils/linking';
+import { openStreamingService, prefetchStreamingLinks, searchWhereToWatch } from '@/utils/linking';
 import { buildDrawReason } from '@/utils/roulette';
 import type { TitleRatingSummary } from '@/utils/titleRating';
 
@@ -183,9 +183,13 @@ export function TitleDetailCard({
     onSaveChange?.(nextSaved);
   };
 
+  useEffect(() => {
+    prefetchStreamingLinks(title);
+  }, [title]);
+
   const handleOpenProvider = (providerName: string) => {
     triggerSelectionHaptic();
-    void openStreamingService(providerName, title.title);
+    void openStreamingService(providerName, title.title, title);
   };
 
   const handlePrimaryWatchPress = () => {

@@ -66,6 +66,7 @@ export type TmdbVideosResponse = {
 };
 
 export type TmdbMediaDetails = Partial<TmdbMediaResult> & {
+  homepage?: string | null;
   genres?: { id?: number; name?: string }[] | null;
   runtime?: number | null;
   episode_run_time?: number[] | null;

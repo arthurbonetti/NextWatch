@@ -1,6 +1,6 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Share } from 'react-native';
 
 import {
@@ -28,7 +28,7 @@ import {
   triggerSelectionHaptic,
   triggerSuccessHaptic,
 } from '@/utils/haptics';
-import { openStreamingService, searchWhereToWatch } from '@/utils/linking';
+import { openStreamingService, prefetchStreamingLinks, searchWhereToWatch } from '@/utils/linking';
 import { hasWatchedAnyPart } from '@/utils/watchedProgress';
 
 /**
@@ -236,14 +236,33 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     void Linking.openURL(richDetails.trailerUrl).catch(() => {});
   }, [richDetails?.trailerUrl]);
 
+  useEffect(() => {
+    if (!title) return;
+    prefetchStreamingLinks({
+      id: title.id,
+      title: title.title,
+      originalTitle: title.originalTitle,
+      year: title.year,
+      kind: title.kind,
+      homepage: richDetails?.homepage ?? null,
+    });
+  }, [richDetails?.homepage, title]);
+
   const handleOpenService = useCallback(
     (serviceName: string) => {
       if (!title) return;
       triggerSelectionHaptic();
       setStreamingDrawerOpen(false);
-      void openStreamingService(serviceName, title.title);
+      void openStreamingService(serviceName, title.title, {
+        id: title.id,
+        title: title.title,
+        originalTitle: title.originalTitle,
+        year: title.year,
+        kind: title.kind,
+        homepage: richDetails?.homepage ?? null,
+      });
     },
-    [title],
+    [richDetails?.homepage, title],
   );
 
   const handlePrimaryWatchPress = useCallback(() => {

@@ -17,33 +17,33 @@ export const SUBSCRIPTION_PROVIDERS: SubscriptionProvider[] = [
 
 export const PROVIDER_DEEP_LINKS: Record<string, ProviderDeepLinkConfig> = {
   Netflix: {
-    buildAppUrls: (q) => (q ? [`nflx://www.netflix.com/search?q=${q}`, 'nflx://www.netflix.com'] : ['nflx://www.netflix.com']),
+    buildAppUrls: (q) => (q ? [`nflx://www.netflix.com/search?q=${q}`] : ['nflx://www.netflix.com']),
     buildWebUrl: (q) => (q ? `https://www.netflix.com/search?q=${q}` : 'https://www.netflix.com'),
   },
   'Disney+': {
-    buildAppUrls: () => ['disneyplus://'],
-    buildWebUrl: () => 'https://www.disneyplus.com',
+    buildAppUrls: (q) => (q ? [] : ['disneyplus://']),
+    buildWebUrl: (q) => (q ? 'https://www.disneyplus.com/search' : 'https://www.disneyplus.com'),
   },
   Max: {
-    buildAppUrls: () => ['max://', 'hbomax://'],
-    buildWebUrl: () => 'https://play.max.com',
+    buildAppUrls: (q) => (q ? [] : ['max://', 'hbomax://']),
+    buildWebUrl: (q) => (q ? 'https://play.max.com/search' : 'https://play.max.com'),
   },
   'Prime Video': {
-    buildAppUrls: () =>
-      Platform.OS === 'ios' ? ['aiv://', 'primevideo://'] : ['primevideo://', 'aiv://', 'amzn://'],
+    buildAppUrls: (q) =>
+      q ? [] : Platform.OS === 'ios' ? ['aiv://', 'primevideo://'] : ['primevideo://', 'aiv://', 'amzn://'],
     buildWebUrl: (q) =>
       q ? `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}` : 'https://www.primevideo.com',
   },
   'Apple TV+': {
-    buildAppUrls: () => (Platform.OS === 'ios' ? ['videos://'] : []),
-    buildWebUrl: (q) => (q ? `https://tv.apple.com/search?term=${q}` : 'https://tv.apple.com'),
+    buildAppUrls: (q) => (q ? [] : Platform.OS === 'ios' ? ['videos://'] : []),
+    buildWebUrl: (q) => (q ? `https://tv.apple.com/br/search?term=${q}` : 'https://tv.apple.com/br'),
   },
   Globoplay: {
-    buildAppUrls: () => ['globoplay://', 'globoplay-gcom://'],
+    buildAppUrls: (q) => (q ? [] : ['globoplay://', 'globoplay-gcom://']),
     buildWebUrl: (q) => (q ? `https://globoplay.globo.com/busca/?q=${q}` : 'https://globoplay.globo.com'),
   },
   Crunchyroll: {
-    buildAppUrls: () => ['crunchyroll://'],
+    buildAppUrls: (q) => (q ? [] : ['crunchyroll://']),
     buildWebUrl: (q) => (q ? `https://www.crunchyroll.com/search?q=${q}` : 'https://www.crunchyroll.com'),
   },
 };

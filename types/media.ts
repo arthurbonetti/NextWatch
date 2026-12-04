@@ -59,6 +59,7 @@ export type RichTitleDetails = {
   statusLabel: string | null;
   certification: string | null;
   voteCount: number | null;
+  homepage?: string | null;
   trailerUrl: string | null;
   providers: string[] | null;
   cast: CastMember[];
