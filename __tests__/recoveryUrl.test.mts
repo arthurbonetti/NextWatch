@@ -15,7 +15,7 @@ process.env.EXPO_PUBLIC_RECOVERY_URL = 'https://app.test/reset-password';
 
 test('parseRecoveryUrlParams extracts implicit hash tokens and recovery type', () => {
   const url =
-    'http://localhost:8081/reset-password#access_token=abc.def.ghi&refresh_token=ref123&expires_in=3600&token_type=bearer&type=recovery';
+    'http://localhost:8080/reset-password#access_token=abc.def.ghi&refresh_token=ref123&expires_in=3600&token_type=bearer&type=recovery';
   const parsed = parseRecoveryUrlParams(url);
 
   assert.equal(parsed.accessToken, 'abc.def.ghi');
@@ -27,10 +27,10 @@ test('parseRecoveryUrlParams extracts implicit hash tokens and recovery type', (
 
 test('only the exact configured HTTPS callback can hand off a recovery link', () => {
   const rootRecoveryUrl =
-    'http://localhost:8081/#access_token=tok1&refresh_token=ref1&type=recovery';
+    'http://localhost:8080/#access_token=tok1&refresh_token=ref1&type=recovery';
   const otpRecoveryUrl =
     'https://nextwatch.app/?token_hash=hash123&type=recovery';
-  const normalUrl = 'http://localhost:8081/explore?q=matrix';
+  const normalUrl = 'http://localhost:8080/explore?q=matrix';
 
   assert.equal(isPasswordRecoveryUrl(rootRecoveryUrl), false);
   assert.equal(isPasswordRecoveryUrl(otpRecoveryUrl), false);

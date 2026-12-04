@@ -7,7 +7,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppIcon, type MaterialIconName } from '@/components/atoms/AppIcon';
@@ -23,6 +23,7 @@ import { Theme, ThemeMode } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useProfileSummary } from '@/hooks/useProfileSummary';
+import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { formatCount } from '@/utils/format';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
@@ -36,16 +37,15 @@ const THEME_OPTIONS: { id: ThemeMode; label: string; icon: MaterialIconName }[] 
 ];
 
 export default function ProfileTabScreen() {
-  const insets = useSafeAreaInsets();
   const { colors, themeMode, resolvedMode, setThemeMode } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const paddingBottom = useTabBarClearance();
   const { user, signOut, startHomeWelcomeTour } = useAuth();
   const {
     profile,
     activeSubscriptionsCount,
     monthlyTotal,
     watchedCount,
-    myListsCount,
     historyCount,
     previewHistory,
     resolveHistoryTitle,
@@ -170,7 +170,7 @@ export default function ProfileTabScreen() {
       <Animated.ScrollView
         onScroll={scrollHandler}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.container, { paddingBottom: Math.max(124, 108 + insets.bottom) }]}
+        contentContainerStyle={[styles.container, { paddingBottom }]}
         showsVerticalScrollIndicator={false}>
         <FadeInBlock delay={0} onLayout={handleProfileFadeLayout}>
           <View style={styles.profileCard} onLayout={handleProfileCardLayout}>
@@ -223,27 +223,8 @@ export default function ProfileTabScreen() {
         <FadeInBlock delay={70}>
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            onPress={() => router.push('/my-list')}
-            accessibilityRole="button">
-            <MaterialIcons name="bookmarks" size={22} color={colors.accentLink} />
-            <AppText peso="forte" style={styles.rowText}>Minhas Listas</AppText>
-            <AppText tipo="legenda" peso="forte" tabular style={styles.rowCount}>
-              {myListsCount}
-            </AppText>
-            <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            onPress={() => router.push('/subscriptions')}
-            accessibilityRole="button">
-            <MaterialIcons name="subscriptions" size={22} color={colors.accentLink} />
-            <AppText peso="forte" style={styles.rowText}>Gerenciar assinaturas</AppText>
-            <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             onPress={() => {
-              void startHomeWelcomeTour().then(() => router.push('/(tabs)'));
+              void startHomeWelcomeTour().then(() => router.navigate('/'));
             }}
             accessibilityRole="button"
             accessibilityLabel="Abrir guia de primeiros passos">
@@ -428,7 +409,7 @@ export default function ProfileTabScreen() {
 
 const createStyles = (theme: Theme) => ({
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
-  container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36 },
+  container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
   profileCard: { alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderRadius: 22, borderWidth: 1, borderColor: theme.colors.borderSubtle, paddingVertical: 22, paddingHorizontal: 20, marginBottom: 22 },
   avatarWrap: { marginBottom: 12 },
@@ -457,7 +438,6 @@ const createStyles = (theme: Theme) => ({
   currencyPrefix: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
   row: { minHeight: 58, flexDirection: 'row' as const, alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderRadius: 16, paddingHorizontal: 16, marginBottom: 10 },
   rowText: { color: theme.colors.textPrimary, flex: 1, fontSize: 15, lineHeight: 20, marginLeft: 12 },
-  rowCount: { color: theme.colors.accentLink, backgroundColor: theme.colors.bgSurfaceAlt, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, marginRight: 6 },
   appearanceCard: {
     backgroundColor: theme.colors.bgSurface,
     borderWidth: 1,

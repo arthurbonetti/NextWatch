@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Redirect, router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -10,7 +10,7 @@ import {
   View,
   type ViewToken,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
@@ -22,6 +22,7 @@ import { Theme, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitlesByIds, useTitlesDurations } from '@/hooks/useCatalog';
+import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import {
@@ -51,8 +52,8 @@ const WINDOW_SLICE_OPTIONS = {
 export default function MyListScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const insets = useSafeAreaInsets();
-  const { user, token, authReady, isPasswordRecovery } = useAuth();
+  const paddingBottom = useTabBarClearance();
+  const { user, token } = useAuth();
   const { savedTitles, storageReady, findSavedTitle, removeFromMyList, refreshMyList } = useMyList();
   const { history, storageReady: historyReady, refreshDrawHistory } = useDrawHistory();
   const { progressTitleIds, progressByTitleId, progressReady, refreshProgressIds } =
@@ -234,15 +235,6 @@ export default function MyListScreen() {
     [drawWatchedById, getSummary, openTitleById, progressByTitleId, resolveWatchedTitle],
   );
 
-  if (!authReady) return null;
-  if (isPasswordRecovery) return <Redirect href="/(auth)/reset-password" />;
-  if (!user) return <Redirect href="/(auth)/login" />;
-
-  const listContentStyle = [
-    styles.container,
-    { paddingBottom: Math.max(36, insets.bottom + 16) },
-  ];
-
   const tabBarNode = (
     <View style={styles.tabBar} accessibilityRole="tablist">
       {(
@@ -267,7 +259,7 @@ export default function MyListScreen() {
             ]}
             onPress={() => handleSelectTab(tab.id)}
             accessibilityRole="tab"
-            accessibilityState={{ selected }}
+            aria-selected={selected}
             accessibilityLabel={`${tab.label}, ${tab.count} ${tab.count === 1 ? 'obra' : 'obras'}`}>
             <MaterialIcons
               name={tab.icon}
@@ -300,8 +292,6 @@ export default function MyListScreen() {
       <ScreenHeader
         eyebrow="SUA COLEÇÃO"
         title="Minhas Listas"
-        showBack
-        fallbackHref="/(tabs)/profile"
         bottomSlot={tabBarNode}
         scrolled={scrolled}
       />
@@ -313,7 +303,7 @@ export default function MyListScreen() {
           renderItem={renderFilaItem}
           onScroll={handleFilaScroll}
           scrollEventThrottle={16}
-          contentContainerStyle={listContentStyle}
+          contentContainerStyle={[styles.container, { paddingBottom }]}
           showsVerticalScrollIndicator={false}
           initialNumToRender={10}
           maxToRenderPerBatch={10}
@@ -331,7 +321,7 @@ export default function MyListScreen() {
                   description={'Toque em "Salvar" nos detalhes de qualquer filme, série ou anime para guardá-lo aqui.'}
                   actionLabel="Explorar títulos"
                   actionIcon="search"
-                  onAction={() => router.push('/(tabs)/explore')}
+                  onAction={() => router.navigate('/explore')}
                 />
               </FadeInBlock>
             ) : null
@@ -347,7 +337,7 @@ export default function MyListScreen() {
             renderItem={renderWatchedItem}
             onScroll={handleWatchedScroll}
             scrollEventThrottle={16}
-            contentContainerStyle={listContentStyle}
+            contentContainerStyle={[styles.container, { paddingBottom }]}
             showsVerticalScrollIndicator={false}
             initialNumToRender={10}
             maxToRenderPerBatch={10}
@@ -365,7 +355,7 @@ export default function MyListScreen() {
                     description="Marque filmes como assistidos ou acompanhe episódios nos detalhes das séries para ver seu progresso aqui."
                     actionLabel="Explorar títulos"
                     actionIcon="search"
-                    onAction={() => router.push('/(tabs)/explore')}
+                    onAction={() => router.navigate('/explore')}
                   />
                 </FadeInBlock>
               ) : null
@@ -387,7 +377,6 @@ const createStyles = (theme: Theme) => ({
     alignSelf: 'center' as const,
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 36,
   },
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
   tabBar: {

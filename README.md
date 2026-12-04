@@ -166,6 +166,8 @@ Para a sincronização automática via `pg_cron` + `pg_net` (incremental diária
 npm start
 ```
 
+O servidor de desenvolvimento usa a porta **8080** por padrão. Na web, acesse [http://localhost:8080](http://localhost:8080). A URL local de autenticação do Supabase também está configurada para essa porta.
+
 Para executar diretamente em plataformas específicas ou redes com restrições:
 
 ```bash

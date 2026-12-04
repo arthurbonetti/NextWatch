@@ -10,7 +10,7 @@ const FALLBACK_TAB_BAR_REF: RefObject<View | null> = { current: null };
 const HomeTourTargetsContext = createContext<HomeTourTargetsContextValue | null>(null);
 
 /**
- * Compartilha referências de layout persistentes da área de abas (como a FloatingTabBar)
+ * Compartilha a referência da barra de abas
  * para que o tour guiado da Home meça e destaque elementos fora do ScrollView.
  */
 export function HomeTourTargetsProvider({ children }: PropsWithChildren) {

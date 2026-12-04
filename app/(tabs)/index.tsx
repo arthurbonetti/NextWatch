@@ -10,16 +10,14 @@ import {
   ScrollView,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { NextWatchLogo } from '@/components/atoms/NextWatchLogo';
 import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { getArtworkUri, TitleArtwork } from '@/components/atoms/TitleArtwork';
-import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { DrawFlowModal } from '@/components/organisms/DrawModal/DrawFlowModal';
 import { HomeWelcomeTourOverlay } from '@/components/organisms/HomeWelcomeTourOverlay';
 import { PersonalRatingModal } from '@/components/organisms/PersonalRatingModal';
@@ -39,6 +37,7 @@ import { usePersonalRating } from '@/hooks/usePersonalRating';
 import { useProfile } from '@/hooks/useProfile';
 import { useRouletteFlow } from '@/hooks/useRouletteFlow';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
+import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { useTitleRatingSummary } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { formatCount, formatCurrency } from '@/utils/format';
@@ -47,9 +46,9 @@ import type { HomeTourTargetId } from '@/utils/welcomeTour';
 
 export default function HomeScreen() {
   const { profile } = useProfile();
+  const paddingBottom = useTabBarClearance();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const insets = useSafeAreaInsets();
   const { drawGenre, drawKind, autoSpin, drawNonce } = useLocalSearchParams<{
     drawGenre?: string;
     drawKind?: string;
@@ -85,7 +84,6 @@ export default function HomeScreen() {
   const [isScreenFocused, setIsScreenFocused] = useState(true);
 
   const scrollViewRef = useRef<ScrollView | null>(null);
-  const topbarActionsRef = useRef<View | null>(null);
   const statsRef = useRef<View | null>(null);
   const heroRef = useRef<View | null>(null);
   const servicesRef = useRef<View | null>(null);
@@ -94,9 +92,8 @@ export default function HomeScreen() {
   const scrollOffsetYRef = useRef(0);
   const scrollViewportHeightRef = useRef(0);
 
-  const targetRefs = useMemo<Record<HomeTourTargetId, typeof topbarActionsRef>>(
+  const targetRefs = useMemo<Record<HomeTourTargetId, typeof statsRef>>(
     () => ({
-      'topbar-actions': topbarActionsRef,
       stats: statsRef,
       today: todayRef,
       'tab-bar': tabBarDockRef,
@@ -186,34 +183,8 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={[styles.stickyTopbar, scrolled && styles.stickyTopbarScrolled]}>
         <View style={styles.topbar}>
-          <View style={styles.brandRow}>
-            <NextWatchLogo size={38} />
-            <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
-          </View>
-          <View ref={topbarActionsRef} collapsable={false} style={styles.topbarActions}>
-            <Pressable
-              style={({ pressed }) => [styles.listsButton, pressed && styles.pressed]}
-              onPress={() => router.push('/my-list')}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Abrir Minhas Listas">
-              <AppIcon name="bookmark-border" size={28} color={colors.accentLink} />
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.avatarButton, pressed && styles.pressed]}
-              onPress={() => router.push('/(tabs)/profile')}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Abrir perfil">
-              <UserAvatar
-                size={44}
-                name={profile?.name}
-                avatarType={profile?.avatarType}
-                avatarPreset={profile?.avatarPreset}
-                avatarUrl={profile?.avatarUrl}
-              />
-            </Pressable>
-          </View>
+          <NextWatchLogo size={38} />
+          <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
         </View>
         {scrolled && (
           <LinearGradient
@@ -229,7 +200,7 @@ export default function HomeScreen() {
         onLayout={handleScrollViewLayout}
         onScroll={handleScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.container, { paddingBottom: Math.max(124, 108 + insets.bottom) }]}
+        contentContainerStyle={[styles.container, { paddingBottom }]}
         showsVerticalScrollIndicator={false}>
 
         <FadeInBlock delay={35} onLayout={handleSectionLayout('stats')}>
@@ -239,7 +210,7 @@ export default function HomeScreen() {
             style={[styles.statsRow, isFetchingCatalog && availableTitles.length > 0 && styles.statsRowSyncing]}>
             <Pressable
               style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
-              onPress={() => router.push('/subscriptions')}
+              onPress={() => router.navigate('/subscriptions')}
               accessibilityRole="button">
               <AppText tipo="subtitulo" peso="forte" tabular style={styles.statNumber}>{formatCount(activeSubscriptions.length)}</AppText>
               <AppText tipo="legenda" peso="medio" style={styles.statLabel}>streamings ativos</AppText>
@@ -247,7 +218,7 @@ export default function HomeScreen() {
             <View style={styles.statDivider} />
             <Pressable
               style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
-              onPress={() => router.push('/(tabs)/explore')}
+              onPress={() => router.navigate('/explore')}
               accessibilityRole="button">
               <AppText tipo="subtitulo" peso="forte" tabular style={styles.statNumber}>{formatCount(availableCount)}</AppText>
               <AppText tipo="legenda" peso="medio" style={styles.statLabel}>no catálogo</AppText>
@@ -349,7 +320,7 @@ export default function HomeScreen() {
               </View>
               <Pressable
                 style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
-                onPress={() => router.push('/subscriptions')}
+                onPress={() => router.navigate('/subscriptions')}
                 accessibilityRole="button">
                 <AppText tipo="legenda" peso="forte" style={styles.link}>Gerenciar</AppText>
                 <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
@@ -360,7 +331,7 @@ export default function HomeScreen() {
               <Pressable
                 style={({ pressed }) => [styles.serviceCard, pressed && styles.pressed]}
                 key={subscription.id}
-                onPress={() => router.push('/subscriptions')}
+                onPress={() => router.navigate('/subscriptions')}
                 accessibilityRole="button">
                 <ServiceLogo name={subscription.provider} size={39} />
                 <View style={styles.serviceCopy}>
@@ -372,7 +343,7 @@ export default function HomeScreen() {
               {activeSubscriptions.length === 0 && (
                 <Pressable
                   style={({ pressed }) => [styles.emptyServiceCard, pressed && styles.pressed]}
-                  onPress={() => router.push('/subscriptions')}
+                  onPress={() => router.navigate('/subscriptions')}
                   accessibilityRole="button">
                   <MaterialIcons name="add-circle-outline" size={20} color={colors.accentLink} />
                   <AppText tipo="legenda" peso="forte" style={styles.link}>Ativar primeiro streaming</AppText>
@@ -391,7 +362,7 @@ export default function HomeScreen() {
               </View>
               <Pressable
                 style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
-                onPress={() => router.push('/(tabs)/explore')}
+                onPress={() => router.navigate('/explore')}
                 accessibilityRole="button">
                 <AppText tipo="legenda" peso="forte" style={styles.link}>Explorar catálogo</AppText>
                 <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
@@ -466,7 +437,7 @@ export default function HomeScreen() {
               ) : (
                 <Pressable
                   style={({ pressed }) => [styles.emptyTitlesCard, pressed && styles.pressed]}
-                  onPress={() => router.push('/subscriptions')}
+                  onPress={() => router.navigate('/subscriptions')}
                   accessibilityRole="button">
                   <MaterialIcons name="subscriptions" size={22} color={colors.accentLink} />
                   <AppText tipo="legenda" peso="forte" style={styles.link}>Adicione uma assinatura para ver os títulos</AppText>
@@ -606,13 +577,9 @@ const createStyles = (theme: Theme) => ({
     bottom: -11,
     height: 10,
   },
-  container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 32 },
-  topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 10 },
-  brandRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11 },
+  container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
+  topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, paddingHorizontal: 20, paddingVertical: 10 },
   brandTitle: { color: theme.colors.textPrimary, fontSize: 17, lineHeight: 22, letterSpacing: 2.1 },
-  topbarActions: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6 },
-  listsButton: { minWidth: 44, minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const },
-  avatarButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center' as const, justifyContent: 'center' as const },
   pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
   statsRow: { flexDirection: 'row' as const, alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.borderSubtle, paddingVertical: 15, paddingHorizontal: 10, marginBottom: 22 },
   statsRowSyncing: { marginBottom: 10 },

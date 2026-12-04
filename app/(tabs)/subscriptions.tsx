@@ -1,8 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Redirect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
 import { AppIcon } from '@/components/atoms/AppIcon';
@@ -16,18 +15,17 @@ import { ScreenHeader } from '@/components/organisms/ScreenHeader';
 import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEditorModal';
 import type { Subscription } from '@/types/subscription';
 import { darkColors, Theme, withAlpha } from '@/constants/theme';
-import { useAuth } from '@/contexts/AuthContext';
 import { useRenewalReminders } from '@/contexts/RenewalRemindersContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
+import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { formatCurrency } from '@/utils/format';
 
 export default function SubscriptionsScreen() {
-  const { user, authReady, isPasswordRecovery } = useAuth();
   const { colors } = useTheme();
   const reminders = useRenewalReminders();
   const styles = useThemedStyles(createStyles);
-  const insets = useSafeAreaInsets();
+  const paddingBottom = useTabBarClearance();
   const {
     subscriptions, source, isLoading, isFetching, errorMessage, changeNotice, refreshSubscriptions,
     saveSubscription, toggleSubscription, removeSubscription,
@@ -48,14 +46,10 @@ export default function SubscriptionsScreen() {
   const monthlyTotal = useMemo(() => activeSubscriptions.reduce((total, subscription) => total + subscription.monthlyPrice, 0), [activeSubscriptions]);
   const averagePerService = activeSubscriptions.length > 0 ? monthlyTotal / activeSubscriptions.length : 0;
 
-  if (!authReady) return null;
-  if (isPasswordRecovery) return <Redirect href="/(auth)/reset-password" />;
-  if (!user) return <Redirect href="/(auth)/login" />;
-
   if (!source) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <ScreenHeader eyebrow="SEU PAINEL" title="Assinaturas" showBack fallbackHref="/(tabs)/profile" />
+        <ScreenHeader eyebrow="SEU PAINEL" title="Assinaturas" />
         <View style={styles.container} accessibilityLiveRegion="polite">
           {isLoading ? (
             <EmptyStateCard
@@ -130,8 +124,6 @@ export default function SubscriptionsScreen() {
       <ScreenHeader
         eyebrow="SEU PAINEL"
         title="Assinaturas"
-        showBack
-        fallbackHref="/(tabs)/profile"
         scrolled={scrolled}
         rightSlot={
           <Pressable
@@ -147,10 +139,7 @@ export default function SubscriptionsScreen() {
       <ScrollView
         onScroll={handleScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={[
-          styles.container,
-          { paddingBottom: Math.max(42, insets.bottom + 20) },
-        ]}
+        contentContainerStyle={[styles.container, { paddingBottom }]}
         showsVerticalScrollIndicator={false}>
 
         {(errorMessage || isFetching || source === 'local') && (
@@ -442,7 +431,7 @@ export default function SubscriptionsScreen() {
 
 const createStyles = (theme: Theme) => ({
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
-  container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 42 },
+  container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   loadNotice: { marginBottom: 12, gap: 4 },
   loadNoticeText: { color: theme.colors.textSecondary },
   reminderAction: { minHeight: theme.touchTarget.min, justifyContent: 'center' as const, alignSelf: 'flex-start' as const },

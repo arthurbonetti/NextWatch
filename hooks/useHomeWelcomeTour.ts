@@ -179,10 +179,7 @@ export function useHomeWelcomeTour({
       });
     };
 
-    const isFixedOutsideScroll =
-      activeStep.targetId === 'topbar-actions' || activeStep.targetId === 'tab-bar';
-
-    if (isFixedOutsideScroll) {
+    if (activeStep.targetId === 'tab-bar') {
       rafId = requestAnimationFrame(() => {
         scheduleTimer(() => runMeasure(0), 40);
       });

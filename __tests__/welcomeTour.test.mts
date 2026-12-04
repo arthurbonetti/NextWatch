@@ -11,38 +11,37 @@ import {
   HOME_TOUR_STEPS,
 } from '../utils/welcomeTour.ts';
 
-test('HOME_TOUR_STEPS defines 6 steps ending with streaming and first-draw', () => {
-  assert.equal(HOME_TOUR_STEPS.length, 6);
-  assert.equal(HOME_TOUR_STEPS[0]?.id, 'topbar-actions');
-  assert.equal(HOME_TOUR_STEPS[4]?.id, 'streaming');
-  assert.equal(HOME_TOUR_STEPS[4]?.interactive, 'add-streaming');
-  assert.equal(HOME_TOUR_STEPS[5]?.id, 'first-draw');
-  assert.equal(HOME_TOUR_STEPS[5]?.interactive, 'first-draw');
+test('HOME_TOUR_STEPS starts at the tab bar and ends with streaming and first-draw', () => {
+  assert.deepEqual(HOME_TOUR_STEPS.map(({ id }) => id), [
+    'tab-bar', 'stats', 'today', 'streaming', 'first-draw',
+  ]);
+  assert.equal(HOME_TOUR_STEPS[0]?.targetId, 'tab-bar');
+  assert.match(HOME_TOUR_STEPS[0]!.description, /Início, Assinaturas, Explorar, Minhas Listas e Perfil/);
+  assert.equal(HOME_TOUR_STEPS[3]?.interactive, 'add-streaming');
+  assert.equal(HOME_TOUR_STEPS[4]?.interactive, 'first-draw');
 });
 
 test('getHomeTourStep and stage navigation transitions cover full tour lifecycle', () => {
   assert.equal(getHomeTourStep('idle'), null);
   assert.equal(getHomeTourStep('welcome'), null);
   assert.equal(getHomeTourStep('completed'), null);
-  assert.equal(getHomeTourStep('streaming')?.stepNumber, 5);
+  assert.equal(getHomeTourStep('streaming')?.stepNumber, 4);
 
   assert.equal(getNextHomeTourStage('idle'), 'welcome');
-  assert.equal(getNextHomeTourStage('welcome'), 'topbar-actions');
-  assert.equal(getNextHomeTourStage('topbar-actions'), 'stats');
+  assert.equal(getNextHomeTourStage('welcome'), 'tab-bar');
+  assert.equal(getNextHomeTourStage('tab-bar'), 'stats');
   assert.equal(getNextHomeTourStage('stats'), 'today');
-  assert.equal(getNextHomeTourStage('today'), 'tab-bar');
-  assert.equal(getNextHomeTourStage('tab-bar'), 'streaming');
+  assert.equal(getNextHomeTourStage('today'), 'streaming');
   assert.equal(getNextHomeTourStage('streaming'), 'first-draw');
   assert.equal(getNextHomeTourStage('first-draw'), 'completed');
   assert.equal(getNextHomeTourStage('completed'), 'idle');
 
   assert.equal(getPreviousHomeTourStage('idle'), 'idle');
   assert.equal(getPreviousHomeTourStage('welcome'), 'idle');
-  assert.equal(getPreviousHomeTourStage('topbar-actions'), 'welcome');
-  assert.equal(getPreviousHomeTourStage('stats'), 'topbar-actions');
+  assert.equal(getPreviousHomeTourStage('tab-bar'), 'welcome');
+  assert.equal(getPreviousHomeTourStage('stats'), 'tab-bar');
   assert.equal(getPreviousHomeTourStage('today'), 'stats');
-  assert.equal(getPreviousHomeTourStage('tab-bar'), 'today');
-  assert.equal(getPreviousHomeTourStage('streaming'), 'tab-bar');
+  assert.equal(getPreviousHomeTourStage('streaming'), 'today');
   assert.equal(getPreviousHomeTourStage('first-draw'), 'streaming');
   assert.equal(getPreviousHomeTourStage('completed'), 'first-draw');
 });

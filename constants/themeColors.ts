@@ -41,12 +41,10 @@ export type ThemeColors = {
   dangerBorder: string;
   dangerSolidBg: string;
 
-  // Barra de navegação inferior flutuante
+  // Barra de navegação inferior
   tabBarBg: string;
   tabBarBorder: string;
-  tabBarShadow: string;
   tabBarActiveBg: string;
-  tabBarActiveBorder: string;
   tabBarActiveTint: string;
   tabBarInactiveTint: string;
 
@@ -163,13 +161,11 @@ export const lightColors: ThemeColors = {
   dangerBorder: '#F1D6D3',
   dangerSolidBg: '#C0392B',
 
-  tabBarBg: '#182230',
-  tabBarBorder: '#263442',
-  tabBarShadow: 'rgba(24, 34, 48, 0.24)',
-  tabBarActiveBg: 'rgba(243, 180, 63, 0.15)',
-  tabBarActiveBorder: '#F3B43F',
-  tabBarActiveTint: '#F3B43F',
-  tabBarInactiveTint: '#A9B1B8',
+  tabBarBg: '#FFFFFF',
+  tabBarBorder: '#E8E2D5',
+  tabBarActiveBg: '#F7ECDD',
+  tabBarActiveTint: '#854B15',
+  tabBarInactiveTint: '#5E5C57',
 
   primaryButtonBg: '#182230',
   primaryButtonText: '#FFFDF8',
@@ -283,9 +279,7 @@ export const darkColors: ThemeColors = {
 
   tabBarBg: '#1C2430',
   tabBarBorder: '#2D3748',
-  tabBarShadow: 'rgba(0, 0, 0, 0.52)',
-  tabBarActiveBg: 'rgba(242, 174, 48, 0.14)',
-  tabBarActiveBorder: '#F2AE30',
+  tabBarActiveBg: '#3A3730',
   tabBarActiveTint: '#F2AE30',
   tabBarInactiveTint: '#9AA4B2',
 

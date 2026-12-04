@@ -68,8 +68,8 @@ type WelcomePreviewItem = {
 const WELCOME_PREVIEW_ITEMS: readonly WelcomePreviewItem[] = [
   {
     icon: 'explore',
-    title: 'Conheça a tela inicial',
-    subtitle: 'Veja seus atalhos, painel e curadoria diária',
+    title: 'Conheça a navegação',
+    subtitle: 'Encontre suas assinaturas e listas na barra inferior',
   },
   {
     icon: 'subscriptions',
@@ -594,8 +594,8 @@ export function HomeWelcomeTourOverlay({
                 </AppText>
 
                 <AppText tipo="texto" style={styles.welcomeSubtitle}>
-                  Preparamos um tour rápido pela tela inicial para você configurar seu primeiro
-                  streaming e fazer o seu primeiro sorteio.
+                  Conheça as abas do NextWatch, adicione seu primeiro streaming e faça seu primeiro
+                  sorteio.
                 </AppText>
 
                 <View style={styles.previewCard}>
@@ -824,8 +824,8 @@ export function HomeWelcomeTourOverlay({
                 </AppText>
 
                 <AppText tipo="texto" style={styles.completedSubtitle}>
-                  Você já conhece os atalhos principais da Home e fez seu primeiro sorteio. Bom
-                  entretenimento!
+                  Explore o catálogo, organize suas listas e volte à Roleta sempre que quiser
+                  descobrir o que assistir.
                 </AppText>
 
                 <Pressable

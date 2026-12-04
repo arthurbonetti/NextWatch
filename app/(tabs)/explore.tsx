@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
@@ -27,6 +27,7 @@ import { Theme } from '@/constants/theme';
 import { FONT_FAMILIES } from '@/constants/typography';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useExploreCatalog } from '@/hooks/useExploreCatalog';
+import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { useMyList } from '@/hooks/useMyList';
 import { useTitleRatingSummaries } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
@@ -38,7 +39,7 @@ const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 15 };
 export default function ExploreScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const insets = useSafeAreaInsets();
+  const paddingBottom = useTabBarClearance();
   const { isSaved, toggleSavedTitle, refreshMyList } = useMyList();
 
   useFocusEffect(
@@ -208,10 +209,7 @@ export default function ExploreScreen() {
         renderItem={renderTitleItem}
         onScroll={handleScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={[
-          styles.container,
-          { paddingBottom: Math.max(124, 108 + insets.bottom) },
-        ]}
+        contentContainerStyle={[styles.container, { paddingBottom }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         initialNumToRender={12}
@@ -350,7 +348,7 @@ export default function ExploreScreen() {
                 }
                 onAction={
                   explore.activeServicesCount === 0
-                    ? () => router.push('/subscriptions')
+                    ? () => router.navigate('/subscriptions')
                     : explore.hasResettableFilters
                       ? explore.clearAllFilters
                       : undefined
@@ -394,7 +392,6 @@ const createStyles = (theme: Theme) => ({
     alignSelf: 'center' as const,
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 34,
   },
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
   searchRow: {

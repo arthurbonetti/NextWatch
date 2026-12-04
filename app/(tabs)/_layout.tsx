@@ -1,23 +1,58 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Image } from 'expo-image';
 import { Redirect, Tabs, usePathname } from 'expo-router';
 import { ComponentProps, useEffect, useState } from 'react';
-import { Keyboard, Platform, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { AppText } from '@/components/atoms/AppText';
 import { BottomFadeScrim } from '@/components/atoms/BottomFadeScrim';
+import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { HomeTourTargetsProvider, useHomeTourTargets } from '@/contexts/HomeTourTargetsContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { useProfile } from '@/hooks/useProfile';
+import { TAB_BAR_GAP, TAB_BAR_ITEM_HEIGHT, TAB_BAR_VERTICAL_PADDING } from '@/hooks/useTabBarClearance';
 import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
 
-type FloatingTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+const TAB_ITEMS = [
+  {
+    name: 'index',
+    title: 'Início',
+    outline: require('@/assets/icons/tabs/home.svg'),
+    solid: require('@/assets/icons/tabs/home-solid.svg'),
+  },
+  {
+    name: 'subscriptions',
+    title: 'Assinaturas',
+    outline: require('@/assets/icons/tabs/subscriptions.svg'),
+    solid: require('@/assets/icons/tabs/subscriptions-solid.svg'),
+  },
+  {
+    name: 'explore',
+    title: 'Explorar',
+    outline: require('@/assets/icons/tabs/explore.svg'),
+    solid: require('@/assets/icons/tabs/explore-solid.svg'),
+  },
+  {
+    name: 'my-list',
+    title: 'Minhas Listas',
+    outline: require('@/assets/icons/tabs/lists.svg'),
+    solid: require('@/assets/icons/tabs/lists-solid.svg'),
+  },
+  {
+    name: 'profile',
+    title: 'Perfil',
+    outline: require('@/assets/icons/tabs/profile.svg'),
+    solid: require('@/assets/icons/tabs/profile-solid.svg'),
+  },
+] as const;
 
-function FloatingTabBar({ state, descriptors, navigation, insets }: FloatingTabBarProps) {
+type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+function TabBar({ state, descriptors, navigation, insets }: TabBarProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { tabBarDockRef } = useHomeTourTargets();
+  const { profile } = useProfile();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   useEffect(() => {
@@ -34,23 +69,29 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: FloatingTabB
 
   if (keyboardVisible) return null;
 
+  const bottomOffset = insets.bottom + TAB_BAR_GAP;
+
   return (
     <View
       style={[
-        styles.wrapper,
-        { paddingBottom: Math.max(8, insets.bottom + 2), pointerEvents: 'box-none' },
+        styles.bar,
+        {
+          paddingLeft: insets.left + 14,
+          paddingRight: insets.right + 14,
+          paddingBottom: bottomOffset,
+        },
       ]}>
-      <BottomFadeScrim
-        color={colors.bgPrimary}
-        height={Math.max(108, 92 + insets.bottom)}
-        style={styles.bottomScrim}
-      />
+      <BottomFadeScrim color={colors.bgPrimary} height={bottomOffset + 80} style={styles.scrim} />
       <View ref={tabBarDockRef} collapsable={false} style={styles.dock} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
+          const item = TAB_ITEMS.find(({ name }) => name === route.name);
+          if (!item) return null;
+
           const focused = state.index === index;
           const { options } = descriptors[route.key];
-          const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : (options.title ?? route.name);
           const color = focused ? colors.tabBarActiveTint : colors.tabBarInactiveTint;
+          const hasAvatar = item.name === 'profile' &&
+            (profile?.avatarType === 'preset' || Boolean(profile?.avatarUrl));
 
           const onPress = () => {
             const event = navigation.emit({
@@ -76,21 +117,30 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: FloatingTabB
               onPress={onPress}
               onLongPress={onLongPress}
               accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
-              style={({ pressed }) => [
-                styles.item,
-                focused && styles.itemActive,
-                pressed && styles.itemPressed,
-              ]}>
-              {options.tabBarIcon?.({ focused, color, size: 22 })}
-              <AppText
-                tipo="legenda"
-                peso={focused ? 'forte' : 'semiforte'}
-                numberOfLines={1}
-                style={[styles.label, { color }]}>
-                {label}
-              </AppText>
+              aria-selected={focused}
+              accessibilityLabel={options.tabBarAccessibilityLabel ?? item.title}
+              style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}>
+              <View style={styles.iconPlate}>
+                {focused && <View style={styles.iconPlateActive} />}
+                {hasAvatar ? (
+                  <UserAvatar
+                    name={profile?.name}
+                    avatarType={profile?.avatarType}
+                    avatarPreset={profile?.avatarPreset}
+                    avatarUrl={profile?.avatarUrl}
+                    size={28}
+                    borderWidth={focused ? 2 : 1}
+                    borderColor={color}
+                  />
+                ) : (
+                  <Image
+                    source={focused ? item.solid : item.outline}
+                    style={styles.icon}
+                    tintColor={color}
+                    accessible={false}
+                  />
+                )}
+              </View>
             </Pressable>
           );
         })}
@@ -102,7 +152,6 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: FloatingTabB
 export default function TabLayout() {
   const { user, authReady, isPasswordRecovery, needsPostSignupOnboarding } = useAuth();
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const webRecoveryPending =
     Platform.OS === 'web' &&
@@ -122,94 +171,64 @@ export default function TabLayout() {
   return (
     <HomeTourTargetsProvider>
       <Tabs
-        tabBar={(props) => <FloatingTabBar {...props} insets={insets} />}
+        tabBar={(props) => <TabBar {...props} />}
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: colors.bgPrimary },
         }}>
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: 'Início',
-            tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="home" color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="explore"
-          options={{
-            title: 'Explorar',
-            tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="search" color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: 'Perfil',
-            tabBarIcon: ({ color, size }) => <MaterialIcons size={size} name="person" color={color} />,
-          }}
-        />
+        {TAB_ITEMS.map(({ name, title }) => (
+          <Tabs.Screen key={name} name={name} options={{ title }} />
+        ))}
       </Tabs>
     </HomeTourTargetsProvider>
   );
 }
 
 const createStyles = (theme: Theme) => ({
-  wrapper: {
-    position: 'absolute' as const,
-    left: 0,
-    right: 0,
-    bottom: 0,
+  bar: {
+    ...StyleSheet.absoluteFill,
+    top: undefined,
+    pointerEvents: 'box-none' as const,
     alignItems: 'center' as const,
-    paddingHorizontal: 14,
   },
-  bottomScrim: {
-    position: 'absolute' as const,
-    left: 0,
-    right: 0,
-    bottom: 0,
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    top: undefined,
   },
   dock: {
     width: '100%' as const,
     maxWidth: 400,
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 6,
-    padding: 6,
+    paddingVertical: TAB_BAR_VERTICAL_PADDING,
+    paddingHorizontal: 4,
     borderRadius: 28,
-    backgroundColor: theme.colors.tabBarBg,
     borderWidth: 1,
     borderColor: theme.colors.tabBarBorder,
-    shadowColor: theme.isDark ? theme.colors.bgPrimary : theme.colors.heroBg,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: theme.isDark ? 0.36 : 0.2,
-    shadowRadius: 18,
-    boxShadow: `0px 10px 24px ${theme.colors.tabBarShadow}`,
-    elevation: 10,
+    backgroundColor: theme.colors.tabBarBg,
+    boxShadow: theme.isDark ? '0px 6px 18px rgba(0, 0, 0, 0.45)' : '0px 6px 18px rgba(24, 34, 48, 0.18)',
   },
   item: {
     flex: 1,
-    minHeight: 52,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: theme.colors.transparent,
+    minHeight: TAB_BAR_ITEM_HEIGHT,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    gap: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
   },
-  itemActive: {
+  iconPlate: {
+    width: 64,
+    maxWidth: '94%' as const,
+    height: 38,
+    borderRadius: 19,
+    overflow: 'hidden' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  iconPlateActive: {
+    ...StyleSheet.absoluteFill,
     backgroundColor: theme.colors.tabBarActiveBg,
-    borderColor: theme.colors.tabBarActiveBorder,
   },
   itemPressed: {
     opacity: 0.85,
     transform: [{ scale: 0.96 }],
   },
-  label: {
-    fontSize: 11,
-    lineHeight: 15,
-    letterSpacing: 0.2,
-    textAlign: 'center' as const,
-  },
+  icon: { width: 26, height: 26 },
 });

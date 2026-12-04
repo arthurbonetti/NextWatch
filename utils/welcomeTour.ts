@@ -1,5 +1,4 @@
 export type HomeTourTargetId =
-  | 'topbar-actions'
   | 'stats'
   | 'today'
   | 'tab-bar'
@@ -7,10 +6,9 @@ export type HomeTourTargetId =
   | 'hero';
 
 export type HomeTourStepId =
-  | 'topbar-actions'
+  | 'tab-bar'
   | 'stats'
   | 'today'
-  | 'tab-bar'
   | 'streaming'
   | 'first-draw';
 
@@ -30,7 +28,6 @@ export type ClampedSpotlightRect = SpotlightRect & {
 export type TooltipPlacement = 'below' | 'above';
 
 export type HomeTourStepIcon =
-  | 'bookmarks'
   | 'insights'
   | 'movie-filter'
   | 'explore'
@@ -53,23 +50,23 @@ export type HomeTourStepDefinition = {
 
 export const HOME_TOUR_STEPS: readonly HomeTourStepDefinition[] = [
   {
-    id: 'topbar-actions',
+    id: 'tab-bar',
     stepNumber: 1,
-    targetId: 'topbar-actions',
-    eyebrow: 'PASSO 1 DE 6 · ATALHOS',
-    icon: 'bookmarks',
-    title: 'Minhas Listas e Perfil',
+    targetId: 'tab-bar',
+    eyebrow: 'PASSO 1 DE 5 · NAVEGAÇÃO',
+    icon: 'explore',
+    title: 'Navegue pela barra inferior',
     description:
-      'Salve títulos para assistir depois no ícone de marcador e acesse seu perfil, tema e histórico de sorteios pelo avatar.',
-    preferredPlacement: 'below',
+      'Na barra inferior, você encontra Início, Assinaturas, Explorar, Minhas Listas e Perfil. O ícone preenchido e o fundo destacado indicam a aba aberta.',
+    preferredPlacement: 'above',
     padding: 6,
-    borderRadius: 24,
+    borderRadius: 14,
   },
   {
     id: 'stats',
     stepNumber: 2,
     targetId: 'stats',
-    eyebrow: 'PASSO 2 DE 6 · PAINEL',
+    eyebrow: 'PASSO 2 DE 5 · PAINEL',
     icon: 'insights',
     title: 'Seu painel em tempo real',
     description:
@@ -82,7 +79,7 @@ export const HOME_TOUR_STEPS: readonly HomeTourStepDefinition[] = [
     id: 'today',
     stepNumber: 3,
     targetId: 'today',
-    eyebrow: 'PASSO 3 DE 6 · CURADORIA',
+    eyebrow: 'PASSO 3 DE 5 · CURADORIA',
     icon: 'movie-filter',
     title: 'Para assistir hoje',
     description:
@@ -92,27 +89,14 @@ export const HOME_TOUR_STEPS: readonly HomeTourStepDefinition[] = [
     borderRadius: 18,
   },
   {
-    id: 'tab-bar',
-    stepNumber: 4,
-    targetId: 'tab-bar',
-    eyebrow: 'PASSO 4 DE 6 · NAVEGAÇÃO',
-    icon: 'explore',
-    title: 'Navegue pelo NextWatch',
-    description:
-      'Alterne entre Início, Explorar (para buscar e filtrar filmes, séries e animes) e Perfil para gerenciar conta, tema e assinaturas.',
-    preferredPlacement: 'above',
-    padding: 6,
-    borderRadius: 30,
-  },
-  {
     id: 'streaming',
-    stepNumber: 5,
+    stepNumber: 4,
     targetId: 'services',
-    eyebrow: 'PASSO 5 DE 6 · STREAMINGS',
+    eyebrow: 'PASSO 4 DE 5 · STREAMINGS',
     icon: 'subscriptions',
     title: 'Adicione seu primeiro streaming',
     description:
-      'Escolha um serviço que você assina para liberar o catálogo na Roleta e acompanhar seus gastos mensais.',
+      'Adicione um serviço para liberar seu catálogo na Roleta. Na aba Assinaturas, você pode gerenciar os serviços e acompanhar os gastos mensais.',
     preferredPlacement: 'below',
     padding: 8,
     borderRadius: 18,
@@ -120,9 +104,9 @@ export const HOME_TOUR_STEPS: readonly HomeTourStepDefinition[] = [
   },
   {
     id: 'first-draw',
-    stepNumber: 6,
+    stepNumber: 5,
     targetId: 'hero',
-    eyebrow: 'PASSO 6 DE 6 · PRIMEIRO SORTEIO',
+    eyebrow: 'PASSO 5 DE 5 · PRIMEIRO SORTEIO',
     icon: 'casino',
     title: 'Faça seu primeiro sorteio',
     description:

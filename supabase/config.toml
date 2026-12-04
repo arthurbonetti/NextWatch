@@ -1,5 +1,5 @@
 [auth]
-site_url = "http://localhost:8081"
+site_url = "http://localhost:8080"
 # Adicionar somente o EXPO_PUBLIC_RECOVERY_URL exato após verificar o domínio.
 additional_redirect_urls = []
 enable_signup = true

@@ -28,6 +28,14 @@ function contrastRatio(fgHex: string, bgHex: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+test('tab icons have at least 3:1 contrast against their backgrounds in both themes', () => {
+  for (const colors of [lightColors, darkColors]) {
+    assert.ok(contrastRatio(colors.tabBarInactiveTint, colors.tabBarBg) >= 3);
+    assert.ok(contrastRatio(colors.tabBarActiveTint, colors.tabBarActiveBg) >= 3);
+    assert.notEqual(colors.tabBarActiveBg, colors.tabBarBg);
+  }
+});
+
 test('savedActiveText, ratingScoreText, and focusRing meet WCAG 2.2 contrast thresholds in light and dark themes', () => {
   for (const [mode, colors] of [
     ['light', lightColors],

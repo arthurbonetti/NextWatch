@@ -11,7 +11,6 @@ import {
 } from '@/hooks/useSeriesProgress';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import type { MediaTitle } from '@/types/media';
-import { computeMyListsCounts } from '@/utils/watchedProgress';
 
 const DEFAULT_PREVIEW_HISTORY_LIMIT = 3;
 const MIN_MANUAL_REFRESH_DURATION_MS = 650;
@@ -31,7 +30,7 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
   const { user, token } = useAuth();
   const { profile, refreshProfile } = useProfile();
   const { subscriptions } = useSubscriptions();
-  const { savedTitles, findSavedTitle, refreshMyList } = useMyList();
+  const { findSavedTitle, refreshMyList } = useMyList();
   const { history, storageReady: historyReady, refreshDrawHistory } = useDrawHistory();
   const { progressTitleIds, progressReady, refreshProgressIds } = useWatchedProgressSummary(
     user?.id ?? null,
@@ -103,14 +102,7 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     [activeSubscriptions],
   );
 
-  const { watchedCount, totalCount: myListsCount } = useMemo(
-    () =>
-      computeMyListsCounts(
-        savedTitles.map((title) => title.id),
-        progressTitleIds,
-      ),
-    [progressTitleIds, savedTitles],
-  );
+  const watchedCount = useMemo(() => new Set(progressTitleIds).size, [progressTitleIds]);
 
   const previewHistory = useMemo(
     () => history.slice(0, previewHistoryLimit),
@@ -143,7 +135,6 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     activeSubscriptionsCount: activeSubscriptions.length,
     monthlyTotal,
     watchedCount,
-    myListsCount,
     historyCount: history.length,
     previewHistory,
     resolveHistoryTitle,
