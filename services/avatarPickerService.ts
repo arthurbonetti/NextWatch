@@ -1,6 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 import type { SelectedAvatarAsset } from '@/hooks/useProfile';
 import {
@@ -15,24 +15,127 @@ import {
 export type PickAvatarAssetResult =
   | { status: 'selected'; asset: SelectedAvatarAsset }
   | { status: 'canceled' }
-  | { status: 'error'; error: string };
+  | { status: 'error'; error: string; needsSettings?: boolean };
 
 const AVATAR_COMPRESSION_QUALITY = 0.85;
 
+type PhotoLibraryPermissionResult =
+  | { granted: true }
+  | { granted: false; error: string; needsSettings: boolean };
+
+const DENIED_PHOTO_PERMISSION_ERROR =
+  'Permissão de acesso às fotos negada. Permita o acesso para enviar uma foto de perfil.';
+const SETTINGS_PHOTO_PERMISSION_ERROR =
+  'Permita o acesso às fotos e arquivos nos Ajustes do aparelho para enviar uma foto.';
+
+async function requestPhotoLibraryPermission(): Promise<PhotoLibraryPermissionResult> {
+  if (Platform.OS === 'web') {
+    return { granted: true };
+  }
+
+  if (Platform.OS === 'android') {
+    const androidSdk = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version);
+
+    if (androidSdk >= 34) {
+      const imagesPerm = PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES;
+      const selectedPerm = PermissionsAndroid.PERMISSIONS.READ_MEDIA_VISUAL_USER_SELECTED;
+      const [hasImages, hasSelected] = await Promise.all([
+        PermissionsAndroid.check(imagesPerm),
+        PermissionsAndroid.check(selectedPerm),
+      ]);
+      if (hasImages || hasSelected) {
+        return { granted: true };
+      }
+
+      const results = await PermissionsAndroid.requestMultiple([imagesPerm, selectedPerm]);
+      const granted =
+        results[imagesPerm] === PermissionsAndroid.RESULTS.GRANTED ||
+        results[selectedPerm] === PermissionsAndroid.RESULTS.GRANTED;
+      if (granted) {
+        return { granted: true };
+      }
+
+      const needsSettings = results[imagesPerm] === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+      return {
+        granted: false,
+        needsSettings,
+        error: needsSettings ? SETTINGS_PHOTO_PERMISSION_ERROR : DENIED_PHOTO_PERMISSION_ERROR,
+      };
+    }
+
+    if (androidSdk === 33) {
+      const imagesPerm = PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES;
+      if (await PermissionsAndroid.check(imagesPerm)) {
+        return { granted: true };
+      }
+
+      const result = await PermissionsAndroid.request(imagesPerm, {
+        title: 'Acesso às fotos',
+        message: 'Permitir que o NextWatch acesse suas fotos para escolher uma foto de perfil.',
+        buttonPositive: 'Permitir',
+        buttonNegative: 'Agora não',
+      });
+      if (result === PermissionsAndroid.RESULTS.GRANTED) {
+        return { granted: true };
+      }
+
+      const needsSettings = result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+      return {
+        granted: false,
+        needsSettings,
+        error: needsSettings ? SETTINGS_PHOTO_PERMISSION_ERROR : DENIED_PHOTO_PERMISSION_ERROR,
+      };
+    }
+
+    const storagePerm = PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
+    if (await PermissionsAndroid.check(storagePerm)) {
+      return { granted: true };
+    }
+
+    const result = await PermissionsAndroid.request(storagePerm, {
+      title: 'Acesso aos arquivos',
+      message: 'Permitir que o NextWatch acesse suas fotos e arquivos para escolher uma foto de perfil.',
+      buttonPositive: 'Permitir',
+      buttonNegative: 'Agora não',
+    });
+    if (result === PermissionsAndroid.RESULTS.GRANTED) {
+      return { granted: true };
+    }
+
+    const needsSettings = result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+    return {
+      granted: false,
+      needsSettings,
+      error: needsSettings ? SETTINGS_PHOTO_PERMISSION_ERROR : DENIED_PHOTO_PERMISSION_ERROR,
+    };
+  }
+
+  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (permission.granted) {
+    return { granted: true };
+  }
+
+  const needsSettings = !permission.canAskAgain;
+  return {
+    granted: false,
+    needsSettings,
+    error: needsSettings ? SETTINGS_PHOTO_PERMISSION_ERROR : DENIED_PHOTO_PERMISSION_ERROR,
+  };
+}
+
 /**
- * Solicita permissão (quando necessário), abre a galeria para escolher uma foto quadrada
- * e redimensiona a imagem para o limite exibido antes da leitura dos bytes finais.
+ * Solicita permissão de fotos/arquivos (quando necessário), abre a galeria para escolher uma foto
+ * quadrada e redimensiona a imagem para o limite exibido antes da leitura dos bytes finais.
  */
 export async function pickAvatarAssetFromLibrary(): Promise<PickAvatarAssetResult> {
   try {
-    if (Platform.OS !== 'web') {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        return {
-          status: 'error',
-          error: 'Permita o acesso à galeria nas configurações do aparelho para enviar uma foto.',
-        };
-      }
+    const permission = await requestPhotoLibraryPermission();
+    if (!permission.granted) {
+      return {
+        status: 'error',
+        error: permission.error,
+        needsSettings: permission.needsSettings,
+      };
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({

@@ -20,7 +20,12 @@
       },
       "predictiveBackGestureEnabled": false,
       "allowBackup": false,
-      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
       "package": "com.arthurbonetti.NextWatch"
     },
     "web": {

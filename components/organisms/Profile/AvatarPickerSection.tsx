@@ -23,6 +23,7 @@ type AvatarPickerSectionProps = {
   isPickingImage: boolean;
   isSavingProfile: boolean;
   pickerError: string;
+  onOpenSettings?: () => void;
   showHeader?: boolean;
   embedded?: boolean;
   onPickImage: () => void;
@@ -39,6 +40,7 @@ export function AvatarPickerSection({
   isPickingImage,
   isSavingProfile,
   pickerError,
+  onOpenSettings,
   showHeader = true,
   embedded = false,
   onPickImage,
@@ -128,9 +130,22 @@ export function AvatarPickerSection({
       </View>
 
       {pickerError ? (
-        <AppText tipo="legenda" peso="medio" style={styles.pickerErrorText}>
-          {pickerError}
-        </AppText>
+        <View style={styles.pickerErrorBlock}>
+          <AppText tipo="legenda" peso="medio" style={styles.pickerErrorText}>
+            {pickerError}
+          </AppText>
+          {onOpenSettings ? (
+            <Pressable
+              onPress={onOpenSettings}
+              style={({ pressed }) => [styles.settingsActionBtn, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir ajustes do aparelho">
+              <AppText tipo="legenda" peso="forte" style={styles.settingsActionText}>
+                Abrir Ajustes
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
 
       <View style={styles.presetsHeader}>
@@ -267,9 +282,27 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.accentLink,
     fontSize: 13,
   },
+  pickerErrorBlock: {
+    marginBottom: 12,
+    gap: 8,
+    alignItems: 'flex-start' as const,
+  },
   pickerErrorText: {
     color: theme.colors.dangerText,
-    marginBottom: 12,
+  },
+  settingsActionBtn: {
+    minHeight: theme.touchTarget.min,
+    justifyContent: 'center' as const,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
+    backgroundColor: theme.colors.bgSurfaceAlt,
+  },
+  settingsActionText: {
+    color: theme.colors.accentLink,
+    fontSize: 13,
   },
   presetsHeader: {
     flexDirection: 'row' as const,

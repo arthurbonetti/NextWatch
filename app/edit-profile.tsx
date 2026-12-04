@@ -3,6 +3,7 @@ import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Linking,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
@@ -59,6 +60,7 @@ export default function EditProfileScreen() {
   const [pendingUpload, setPendingUpload] = useState<PendingAvatarUpload | null>(null);
   const [isPickingImage, setIsPickingImage] = useState(false);
   const [pickerError, setPickerError] = useState('');
+  const [pickerNeedsSettings, setPickerNeedsSettings] = useState(false);
   const [nameError, setNameError] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -147,6 +149,7 @@ export default function EditProfileScreen() {
     setAvatarPreset(presetId);
     setPendingUpload(null);
     setPickerError('');
+    setPickerNeedsSettings(false);
     setProfileError('');
     setProfileSuccess('');
   };
@@ -157,13 +160,21 @@ export default function EditProfileScreen() {
     setAvatarPreset(null);
     setPendingUpload(null);
     setPickerError('');
+    setPickerNeedsSettings(false);
     setProfileError('');
     setProfileSuccess('');
+  };
+
+  const handleOpenSettings = () => {
+    void Linking.openSettings().catch(() => {
+      setPickerError('Abra os Ajustes do aparelho e permita o acesso às fotos e arquivos do NextWatch.');
+    });
   };
 
   const handlePickImage = async () => {
     if (isPickingImage || isSavingProfile) return;
     setPickerError('');
+    setPickerNeedsSettings(false);
     setProfileError('');
     setProfileSuccess('');
     setIsPickingImage(true);
@@ -175,6 +186,7 @@ export default function EditProfileScreen() {
       }
       if (picked.status === 'error') {
         setPickerError(picked.error);
+        setPickerNeedsSettings(Boolean(picked.needsSettings));
         return;
       }
 
@@ -351,6 +363,7 @@ export default function EditProfileScreen() {
                       isPickingImage={isPickingImage}
                       isSavingProfile={isSavingProfile}
                       pickerError={pickerError}
+                      onOpenSettings={pickerNeedsSettings ? handleOpenSettings : undefined}
                       onPickImage={() => {
                         void handlePickImage();
                       }}
