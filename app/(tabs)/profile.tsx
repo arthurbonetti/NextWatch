@@ -19,6 +19,7 @@ import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
+import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
@@ -56,6 +57,7 @@ export default function ProfileTabScreen() {
   } = useProfileSummary({ previewHistoryLimit: PREVIEW_HISTORY_LIMIT });
 
   const [guideOpen, setGuideOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const [scrolled, setScrolled] = useState(false);
   const scrollY = useSharedValue(0);
@@ -367,7 +369,7 @@ export default function ProfileTabScreen() {
             ) : null}
             <Pressable
               style={({ pressed }) => [styles.logoutCard, pressed && styles.pressed]}
-              onPress={() => { void handleSignOut(); }}
+              onPress={() => setLogoutConfirmOpen(true)}
               accessibilityRole="button">
               <View style={styles.logoutIconBox}>
                 <AppIcon name="logout" size={20} color={colors.dangerText} />
@@ -400,6 +402,20 @@ export default function ProfileTabScreen() {
           <AppButton titulo="Fechar guia" onPress={() => setGuideOpen(false)} />
         </View>
       </AnimatedModalShell>
+      <ConfirmDialog
+        visible={logoutConfirmOpen}
+        icon="logout"
+        title="Sair da conta?"
+        message="Você precisará entrar novamente para acessar sua conta neste aparelho."
+        confirmLabel="Sim, sair"
+        cancelAccessibilityLabel="Cancelar saída da conta"
+        tone="danger"
+        onConfirm={() => {
+          setLogoutConfirmOpen(false);
+          void handleSignOut();
+        }}
+        onCancel={() => setLogoutConfirmOpen(false)}
+      />
     </SafeAreaView>
   );
 }
