@@ -58,6 +58,9 @@ registerHooks({
 });
 
 const profileRepo = await import('../services/repositories/profileRepo.ts');
+const signedUrlCache = await import('../services/avatarSignedUrlCache.ts');
+const avatarStorage = await import('../services/avatarStorageService.ts');
+const { runSessionSignOutHandlers, runSessionUserChangeHandlers } = await import('../services/sessionLifecycle.ts');
 
 function makeValidPngBytes(width = 128, height = 128): Uint8Array {
   return new Uint8Array([
@@ -72,7 +75,7 @@ function makeValidPngBytes(width = 128, height = 128): Uint8Array {
 
 test('profileRepo resolves and renews signed avatar URLs and strips signed URLs from persisted cache', async (t) => {
   storageMap.clear();
-  profileRepo.clearSignedAvatarUrlCache();
+  signedUrlCache.clearSignedAvatarUrlCache();
 
   let nowMs = 1_760_000_000_000;
   t.mock.method(Date, 'now', () => nowMs);
@@ -116,7 +119,7 @@ test('profileRepo resolves and renews signed avatar URLs and strips signed URLs 
   Reflect.set(globalThis, '__nextwatchTestSupabaseClient', mockClient);
   t.after(() => {
     Reflect.deleteProperty(globalThis, '__nextwatchTestSupabaseClient');
-    profileRepo.clearSignedAvatarUrlCache();
+    signedUrlCache.clearSignedAvatarUrlCache();
     storageMap.clear();
   });
 
@@ -127,7 +130,7 @@ test('profileRepo resolves and renews signed avatar URLs and strips signed URLs 
   assert.equal(signCalls, 1);
 
   // Cache hit inside valid window does not re-sign
-  const cachedEntry = await profileRepo.resolveSignedAvatarUrl(avatarPath);
+  const cachedEntry = await signedUrlCache.resolveSignedAvatarUrl(avatarPath);
   assert.equal(cachedEntry?.signedUrl, fetched.avatarUrl);
   assert.equal(signCalls, 1);
 
@@ -139,18 +142,18 @@ test('profileRepo resolves and renews signed avatar URLs and strips signed URLs 
   assert.equal(rawStored.avatarUrlExpiresAt, null);
 
   // Advance clock into refresh buffer (< 30s left) -> cache expires and renews signed URL
-  nowMs += (profileRepo.AVATAR_SIGNED_URL_TTL_SECONDS - 20) * 1000;
+  nowMs += (signedUrlCache.AVATAR_SIGNED_URL_TTL_SECONDS - 20) * 1000;
   const cachedProfileAfterExpiry = await profileRepo.readCachedUserProfile(userId);
   assert.equal(cachedProfileAfterExpiry?.avatarUrl, null);
 
-  const renewed = await profileRepo.resolveSignedAvatarUrl(avatarPath);
+  const renewed = await signedUrlCache.resolveSignedAvatarUrl(avatarPath);
   assert.match(renewed?.signedUrl ?? '', /token=sig-2/);
   assert.equal(signCalls, 2);
 });
 
 test('profileRepo enforces owner path on upsert, validates upload bytes/dimensions, and reconciles failed deletions', async (t) => {
   storageMap.clear();
-  profileRepo.clearSignedAvatarUrlCache();
+  signedUrlCache.clearSignedAvatarUrlCache();
 
   const userId = '550e8400-e29b-41d4-a716-446655440000';
   const otherUserId = '660e8400-e29b-41d4-a716-446655440000';
@@ -191,7 +194,7 @@ test('profileRepo enforces owner path on upsert, validates upload bytes/dimensio
   Reflect.set(globalThis, '__nextwatchTestSupabaseClient', mockClient);
   t.after(() => {
     Reflect.deleteProperty(globalThis, '__nextwatchTestSupabaseClient');
-    profileRepo.clearSignedAvatarUrlCache();
+    signedUrlCache.clearSignedAvatarUrlCache();
     storageMap.clear();
   });
 
@@ -207,7 +210,7 @@ test('profileRepo enforces owner path on upsert, validates upload bytes/dimensio
   );
 
   // Upload validates image dimensions/bytes and uses short cacheControl + signed URL
-  const uploaded = await profileRepo.uploadCustomAvatar(userId, {
+  const uploaded = await avatarStorage.uploadCustomAvatar(userId, {
     uri: 'file:///avatar.png',
     bytes: makeValidPngBytes(256, 256),
     contentType: 'image/png',
@@ -215,11 +218,11 @@ test('profileRepo enforces owner path on upsert, validates upload bytes/dimensio
   });
   assert.equal(uploaded.path.startsWith(`${userId}/avatar-`), true);
   assert.match(uploaded.signedUrl, /^https:\/\/storage\.test\/sign\//);
-  assert.equal(uploadedCacheControl, profileRepo.AVATAR_UPLOAD_CACHE_CONTROL);
+  assert.equal(uploadedCacheControl, avatarStorage.AVATAR_UPLOAD_CACHE_CONTROL);
 
   // Corrupted image bytes are rejected on upload
   await assert.rejects(
-    profileRepo.uploadCustomAvatar(userId, {
+    avatarStorage.uploadCustomAvatar(userId, {
       uri: 'file:///bad.png',
       bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
       contentType: 'image/png',
@@ -229,21 +232,57 @@ test('profileRepo enforces owner path on upsert, validates upload bytes/dimensio
   );
 
   // deleteCustomAvatar treats 404 as ok and 500 as failure, allowing durable enqueue + reconciliation
-  assert.deepEqual(await profileRepo.deleteCustomAvatar(missingPath), { ok: true });
-  const failedDelete = await profileRepo.deleteCustomAvatar(oldPath);
+  assert.deepEqual(await avatarStorage.deleteCustomAvatar(missingPath), { ok: true });
+  const failedDelete = await avatarStorage.deleteCustomAvatar(oldPath);
   assert.equal(failedDelete.ok, false);
 
-  await profileRepo.enqueuePendingAvatarDeletion(userId, oldPath);
-  await profileRepo.enqueuePendingAvatarDeletion(userId, activePath);
-  await profileRepo.enqueuePendingAvatarDeletion(userId, `${otherUserId}/avatar-foreign.png`);
+  await avatarStorage.enqueuePendingAvatarDeletion(userId, oldPath);
+  await avatarStorage.enqueuePendingAvatarDeletion(userId, activePath);
+  await avatarStorage.enqueuePendingAvatarDeletion(userId, `${otherUserId}/avatar-foreign.png`);
 
   // First reconciliation fails for oldPath (kept in queue) and skips activePath/foreign
-  await profileRepo.reconcilePendingAvatarDeletions(userId, activePath);
-  assert.deepEqual(await profileRepo.readPendingAvatarDeletions(userId), [oldPath]);
+  await avatarStorage.reconcilePendingAvatarDeletions(userId, activePath);
+  assert.deepEqual(await avatarStorage.readPendingAvatarDeletions(userId), [oldPath]);
 
   // Second reconciliation succeeds and drains the queue without touching activePath
   failOldRemoval = false;
-  await profileRepo.reconcilePendingAvatarDeletions(userId, activePath);
+  await avatarStorage.reconcilePendingAvatarDeletions(userId, activePath);
   assert.deepEqual(removedPaths, [oldPath]);
-  assert.deepEqual(await profileRepo.readPendingAvatarDeletions(userId), []);
+  assert.deepEqual(await avatarStorage.readPendingAvatarDeletions(userId), []);
+});
+
+test('avatar URL requests deduplicate and cannot restore the cache after a session transition', async (t) => {
+  const path = '550e8400-e29b-41d4-a716-446655440000/avatar-abc123.png';
+  const delayed = Promise.withResolvers<{ data: { signedUrl: string }; error: null }>();
+  let signCalls = 0;
+  Reflect.set(globalThis, '__nextwatchTestSupabaseClient', {
+    storage: {
+      from: () => ({
+        createSignedUrl: () => {
+          signCalls++;
+          return signCalls === 1
+            ? delayed.promise
+            : Promise.resolve({ data: { signedUrl: 'https://storage.test/new' }, error: null });
+        },
+      }),
+    },
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, '__nextwatchTestSupabaseClient');
+    signedUrlCache.clearSignedAvatarUrlCache();
+  });
+
+  const original = signedUrlCache.resolveSignedAvatarUrl(path);
+  const duplicate = signedUrlCache.resolveSignedAvatarUrl(path);
+  assert.equal(signCalls, 1);
+  await runSessionUserChangeHandlers('550e8400-e29b-41d4-a716-446655440001');
+  const fresh = await signedUrlCache.resolveSignedAvatarUrl(path);
+
+  delayed.resolve({ data: { signedUrl: 'https://storage.test/old' }, error: null });
+  assert.deepEqual(await Promise.all([original, duplicate]), [null, null]);
+  assert.equal(signCalls, 2);
+  assert.equal(signedUrlCache.getValidCachedSignedAvatarUrl(path), fresh);
+
+  await runSessionSignOutHandlers();
+  assert.equal(signedUrlCache.getValidCachedSignedAvatarUrl(path), null);
 });

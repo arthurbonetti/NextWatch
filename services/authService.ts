@@ -6,6 +6,7 @@ import type {
 } from '@supabase/supabase-js';
 
 import { getPasswordResetRedirectUrl } from '@/services/recoveryService';
+import { registerSessionSignOutHandler, runSessionSignOutHandlers } from '@/services/sessionLifecycle';
 import {
   confirmLocalSignOut,
   createRecoveryAuthClient,
@@ -123,6 +124,8 @@ async function purgeLocalStorageCaches(): Promise<void> {
     // Ignora falha ao limpar cache local
   }
 }
+
+registerSessionSignOutHandler('app-storage', purgeLocalStorageCaches);
 
 async function signInInternal(
   normalizedEmail: string,
@@ -357,7 +360,7 @@ async function signOut(scope: 'global' | 'local') {
     await trySdkSignOut('local');
   }
   await confirmLocalSignOut();
-  await purgeLocalStorageCaches();
+  await runSessionSignOutHandlers();
   return { remoteRevocationPending };
 }
 

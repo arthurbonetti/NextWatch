@@ -8,6 +8,7 @@ import {
   RENEWAL_REMINDER_PREFIX,
   type PlannedReminder,
 } from '@/services/renewalReminderReconciliation';
+import { registerSessionSignOutHandler, registerSessionUserChangeHandler } from '@/services/sessionLifecycle';
 import type { Subscription } from '@/types/subscription';
 import { RENEWAL_HOUR } from '@/utils/renewalDates';
 
@@ -85,13 +86,16 @@ async function clearForeignReminders(owner: string | null, isCurrent: () => bool
   return delivered;
 }
 
-export function clearRenewalRemindersForLogout() {
+function clearRemindersForSessionChange(owner: string | null) {
   setRenewalReminderAccount(null);
   const version = accountVersion;
   return supportsRenewalReminders
-    ? enqueue(() => clearForeignReminders(null, () => accountVersion === version))
+    ? enqueue(() => clearForeignReminders(owner, () => accountVersion === version))
     : Promise.resolve();
 }
+
+registerSessionSignOutHandler('renewal-reminders', () => clearRemindersForSessionChange(null));
+registerSessionUserChangeHandler('renewal-reminders', clearRemindersForSessionChange);
 
 function isGranted(permission: Notifications.NotificationPermissionsStatus) {
   if (Platform.OS !== 'ios') return permission.granted;

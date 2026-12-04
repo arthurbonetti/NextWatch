@@ -4,17 +4,22 @@ import { useCallback, useMemo } from 'react';
 import { type AvatarPresetId, type AvatarType, isAvatarPresetId } from '@/constants/avatars';
 import { useAuth } from '@/contexts/AuthContext';
 import { updateAuthDisplayName } from '@/services/authService';
-import { queryKeys } from '@/services/queryKeys';
 import {
   AVATAR_SIGNED_URL_TTL_SECONDS,
-  deleteCustomAvatar,
-  enqueuePendingAvatarDeletion,
-  fetchUserProfile,
-  readCachedUserProfile,
-  reconcilePendingAvatarDeletions,
   resolveSignedAvatarUrl,
   type SignedAvatarUrlEntry,
+} from '@/services/avatarSignedUrlCache';
+import {
+  deleteCustomAvatar,
+  enqueuePendingAvatarDeletion,
+  reconcilePendingAvatarDeletions,
   uploadCustomAvatar,
+} from '@/services/avatarStorageService';
+import { getSessionQueryCacheVersion } from '@/services/queryClient';
+import { queryKeys } from '@/services/queryKeys';
+import {
+  fetchUserProfile,
+  readCachedUserProfile,
   upsertUserProfile,
   type UserProfileRecord,
   writeCachedUserProfile,
@@ -28,7 +33,7 @@ import {
 import {
   type AvatarReadInput,
   readAndValidateAvatarAsset,
-} from '@/utils/avatarImage';
+} from '@/utils/avatarValidation';
 
 export type SelectedAvatarAsset = AvatarReadInput;
 
@@ -144,16 +149,17 @@ export function useProfile() {
     enabled: Boolean(userId),
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 30,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!userId) return null;
 
       const cached = await readCachedUserProfile(userId);
+      if (signal.aborted) return null;
       if (cached && queryClient.getQueryData<UserProfileRecord | null>(queryKey) === undefined) {
         queryClient.setQueryData<UserProfileRecord | null>(queryKey, cached);
       }
 
-      const remote = await fetchUserProfile(userId);
-      if (remote) {
+      const remote = await fetchUserProfile(userId, signal);
+      if (!signal.aborted && remote) {
         void writeCachedUserProfile(userId, remote);
         void reconcilePendingAvatarDeletions(userId, remote.avatarPath);
         return remote;
@@ -207,10 +213,10 @@ export function useProfile() {
   const mutation = useMutation<
     UserProfileRecord,
     Error,
-    UpdateProfilePayload,
+    { payload: UpdateProfilePayload; cacheVersion: number },
     { previous: UserProfileRecord | null | undefined; hadPrevious: boolean }
   >({
-    onMutate: async (payload) => {
+    onMutate: async ({ payload, cacheVersion }) => {
       if (!user || !userId) {
         return { previous: undefined, hadPrevious: false };
       }
@@ -223,6 +229,9 @@ export function useProfile() {
       }
 
       await queryClient.cancelQueries({ queryKey });
+      if (cacheVersion !== getSessionQueryCacheVersion()) {
+        return { previous: undefined, hadPrevious: false };
+      }
       const previous = queryClient.getQueryData<UserProfileRecord | null>(queryKey);
       const optimisticRecord: UserProfileRecord = {
         userId,
@@ -239,8 +248,9 @@ export function useProfile() {
       queryClient.setQueryData<UserProfileRecord | null>(queryKey, optimisticRecord);
       return { previous, hadPrevious: true };
     },
-    mutationFn: async (payload) => {
-      if (!user || !userId) {
+    mutationFn: async ({ payload, cacheVersion }) => {
+      const isCurrent = () => cacheVersion === getSessionQueryCacheVersion();
+      if (!user || !userId || !isCurrent()) {
         throw new Error('Sua sessão expirou. Faça login novamente.');
       }
 
@@ -257,10 +267,12 @@ export function useProfile() {
             signedUrl: uploaded.signedUrl,
             expiresAtMs: uploaded.expiresAtMs,
           };
-          queryClient.setQueryData<SignedAvatarUrlEntry | null>(
-            queryKeys.avatarSignedUrl(userId, uploaded.path),
-            signedEntry,
-          );
+          if (isCurrent()) {
+            queryClient.setQueryData<SignedAvatarUrlEntry | null>(
+              queryKeys.avatarSignedUrl(userId, uploaded.path),
+              signedEntry,
+            );
+          }
         } else {
           nextPath = validated.previousPath;
         }
@@ -268,6 +280,7 @@ export function useProfile() {
 
       let savedProfile: UserProfileRecord;
       try {
+        if (!isCurrent()) throw new Error('Sua sessão expirou. Faça login novamente.');
         savedProfile = await upsertUserProfile(userId, {
           displayName: validated.normalizedName,
           avatarType: validated.nextType,
@@ -291,24 +304,26 @@ export function useProfile() {
         }
       }
 
-      await writeCachedUserProfile(userId, savedProfile);
+      if (isCurrent()) await writeCachedUserProfile(userId, savedProfile);
 
-      if (validated.normalizedName !== validated.previousName) {
+      if (isCurrent() && validated.normalizedName !== validated.previousName) {
         await updateAuthDisplayName(validated.normalizedName).catch(() => {});
       }
 
       return savedProfile;
     },
-    onSuccess: (savedProfile) => {
-      queryClient.setQueryData<UserProfileRecord | null>(queryKey, savedProfile);
+    onSuccess: (savedProfile, { cacheVersion }) => {
+      if (cacheVersion === getSessionQueryCacheVersion()) {
+        queryClient.setQueryData<UserProfileRecord | null>(queryKey, savedProfile);
+      }
     },
-    onError: (_error, _payload, context) => {
-      if (context?.hadPrevious) {
+    onError: (_error, { cacheVersion }, context) => {
+      if (cacheVersion === getSessionQueryCacheVersion() && context?.hadPrevious) {
         queryClient.setQueryData<UserProfileRecord | null>(queryKey, context.previous ?? null);
       }
     },
-    onSettled: () => {
-      if (userId) {
+    onSettled: (_savedProfile, _error, { cacheVersion }) => {
+      if (userId && cacheVersion === getSessionQueryCacheVersion()) {
         void queryClient.invalidateQueries({ queryKey });
       }
     },
@@ -316,7 +331,7 @@ export function useProfile() {
 
   const updateProfile = useCallback(
     async (payload: UpdateProfilePayload) => {
-      await mutation.mutateAsync(payload);
+      await mutation.mutateAsync({ payload, cacheVersion: getSessionQueryCacheVersion() });
     },
     [mutation],
   );
@@ -328,8 +343,9 @@ export function useProfile() {
 
   const refreshAvatarUrl = useCallback(async () => {
     if (!userId || !customAvatarPath) return;
+    const cacheVersion = getSessionQueryCacheVersion();
     const refreshed = await resolveSignedAvatarUrl(customAvatarPath, { forceRefresh: true });
-    if (refreshed) {
+    if (refreshed && cacheVersion === getSessionQueryCacheVersion()) {
       queryClient.setQueryData<SignedAvatarUrlEntry | null>(
         queryKeys.avatarSignedUrl(userId, customAvatarPath),
         refreshed,

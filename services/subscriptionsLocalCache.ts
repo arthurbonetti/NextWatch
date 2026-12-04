@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Subscription } from '@/types/subscription';
 import { isSubscription } from '@/services/repositories/subscriptionsRepo';
+import { registerSessionSignOutHandler, registerSessionUserChangeHandler } from '@/services/sessionLifecycle';
 
 const BASE_STORAGE_KEY = '@nextwatch/subscriptions';
 
@@ -50,6 +51,9 @@ export function clearSubscriptionsLocalCache(): void {
   notifyLocalCacheListeners();
 }
 
+registerSessionSignOutHandler('subscriptions', clearSubscriptionsLocalCache);
+registerSessionUserChangeHandler('subscriptions', clearSubscriptionsLocalCache);
+
 function parseStoredSubscriptionsEntry(raw: string | null): Subscription[] | null {
   if (raw === null) return null;
   try {
@@ -79,6 +83,7 @@ export function hydrateLocalSubscriptions(
     .then((raw) => {
       const parsed = parseStoredSubscriptionsEntry(raw);
       if (
+        localHydrationInFlight.get(userId) === promise &&
         (localCacheWriteSeq.get(userId) ?? 0) === writeSeqAtStart &&
         localSubscriptionsCache.get(userId) === undefined
       ) {
@@ -88,6 +93,7 @@ export function hydrateLocalSubscriptions(
     })
     .catch(() => {
       if (
+        localHydrationInFlight.get(userId) === promise &&
         (localCacheWriteSeq.get(userId) ?? 0) === writeSeqAtStart &&
         localSubscriptionsCache.get(userId) === undefined
       ) {
@@ -96,7 +102,9 @@ export function hydrateLocalSubscriptions(
       return null;
     })
     .finally(() => {
-      localHydrationInFlight.delete(userId);
+      if (localHydrationInFlight.get(userId) === promise) {
+        localHydrationInFlight.delete(userId);
+      }
     });
 
   localHydrationInFlight.set(userId, promise);

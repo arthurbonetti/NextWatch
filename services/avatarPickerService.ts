@@ -10,7 +10,7 @@ import {
   MAX_AVATAR_SOURCE_DIMENSION,
   shouldManipulateAvatarAsset,
   validateAvatarMetadata,
-} from '@/utils/avatarImage';
+} from '@/utils/avatarValidation';
 
 export type PickAvatarAssetResult =
   | { status: 'selected'; asset: SelectedAvatarAsset }

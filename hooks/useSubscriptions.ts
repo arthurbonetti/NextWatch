@@ -4,6 +4,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import type { Subscription } from '@/types/subscription';
 import { useAuth } from '@/contexts/AuthContext';
+import { getSessionQueryCacheVersion } from '@/services/queryClient';
 import { queryKeys } from '@/services/queryKeys';
 import {
   deleteSubscription,
@@ -36,6 +37,10 @@ const EMPTY_SUBSCRIPTIONS: Subscription[] = [];
 
 function persistSubscriptions(storageKey: string, subscriptions: Subscription[]) {
   return AsyncStorage.setItem(storageKey, JSON.stringify(subscriptions)).then(() => true, () => false);
+}
+
+function prepareSubscriptionChange(change: SubscriptionChange) {
+  return { change, cacheVersion: getSessionQueryCacheVersion() };
 }
 
 export function useSubscriptions() {
@@ -75,13 +80,16 @@ export function useSubscriptions() {
   const availableData = data ?? localData;
 
   const { mutate, mutateAsync, error: mutationError, data: mutationOutcome } =
-    useMutation<MutationOutcome, Error, SubscriptionChange>({
+    useMutation<MutationOutcome, Error, ReturnType<typeof prepareSubscriptionChange>>({
       networkMode: 'always',
       scope: { id: storageKey ?? 'subscriptions:signed-out' },
-      mutationFn: async (change) => {
-        if (!userId || !storageKey) throw new Error('Sessão indisponível.');
+      mutationFn: async ({ change, cacheVersion }) => {
+        const isCurrent = () => cacheVersion === getSessionQueryCacheVersion();
+        if (!userId || !storageKey || !isCurrent()) throw new Error('Sessão indisponível.');
         await queryClient.cancelQueries({ queryKey });
+        if (!isCurrent()) throw new Error('Sessão indisponível.');
         const cachedLocal = await hydrateLocalSubscriptions(userId, storageKey);
+        if (!isCurrent()) throw new Error('Sessão indisponível.');
         const previous = queryClient.getQueryData<SubscriptionData>(queryKey)
           ?? { subscriptions: cachedLocal ?? [], source: 'local' };
         const current = previous.subscriptions;
@@ -99,6 +107,7 @@ export function useSubscriptions() {
         }
 
         await queryClient.cancelQueries({ queryKey });
+        if (!isCurrent()) return 'offline';
         setLocalSubscriptionsCache(userId, next);
         queryClient.setQueryData<SubscriptionData>(queryKey, { subscriptions: next, source: 'local' });
 
@@ -108,22 +117,28 @@ export function useSubscriptions() {
           : await upsertSubscription(userId, updated);
         if (outcome !== 'drop') return outcome;
 
-        const restored = await persistSubscriptions(storageKey, current);
-        setLocalSubscriptionsCache(userId, current);
-        queryClient.setQueryData<SubscriptionData>(queryKey, { ...previous, localWriteFailed: !restored });
-        if (!restored) throw new Error('A alteração foi recusada e a cópia local precisa ser atualizada.');
+        if (isCurrent()) {
+          const restored = await persistSubscriptions(storageKey, current);
+          if (isCurrent()) {
+            setLocalSubscriptionsCache(userId, current);
+            queryClient.setQueryData<SubscriptionData>(queryKey, { ...previous, localWriteFailed: !restored });
+          }
+          if (!restored) throw new Error('A alteração foi recusada e a cópia local precisa ser atualizada.');
+        }
         throw new Error(change.type === 'remove'
           ? 'Não foi possível remover a assinatura.'
           : 'Não foi possível salvar a assinatura.');
       },
-      onSuccess: (outcome) => {
-        if (outcome === 'ok' && userId && hasToken) void queryClient.invalidateQueries({ queryKey });
+      onSuccess: (outcome, { cacheVersion }) => {
+        if (outcome === 'ok' && userId && hasToken && cacheVersion === getSessionQueryCacheVersion()) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
       },
     });
 
   const saveSubscription = useCallback(async (subscription: Subscription) => {
     if (!userId || !isSubscription(subscription)) throw new Error('Não foi possível salvar a assinatura.');
-    await mutateAsync({ type: 'save', subscription });
+    await mutateAsync(prepareSubscriptionChange({ type: 'save', subscription }));
   }, [mutateAsync, userId]);
 
   return {
@@ -140,7 +155,7 @@ export function useSubscriptions() {
         : null),
     refreshSubscriptions: refetch,
     saveSubscription,
-    toggleSubscription: (id: string) => mutate({ type: 'toggle', id }),
-    removeSubscription: (id: string) => mutate({ type: 'remove', id }),
+    toggleSubscription: (id: string) => mutate(prepareSubscriptionChange({ type: 'toggle', id })),
+    removeSubscription: (id: string) => mutate(prepareSubscriptionChange({ type: 'remove', id })),
   };
 }

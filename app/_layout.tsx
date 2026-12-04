@@ -20,6 +20,7 @@ import { ModalPortalProvider } from '@/components/atoms/ModalPortal';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { RenewalRemindersProvider } from '@/contexts/RenewalRemindersContext';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
+import '@/services/personalRatingCache';
 import { queryClient } from '@/services/queryClient';
 import { patchWebScrollViewRejectionWarning } from '@/utils/patchWebScrollView';
 import {

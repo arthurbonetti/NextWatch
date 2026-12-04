@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { registerSessionSignOutHandler } from '@/services/sessionLifecycle';
 import { normalizePendingOnboardingUserId } from '@/utils/onboarding';
 
 export const PENDING_ONBOARDING_STORAGE_KEY = '@nextwatch/pending-onboarding';
@@ -78,3 +79,7 @@ export async function clearPendingHomeTourUserId(): Promise<void> {
     // Ignora falha ao remover pendência local
   }
 }
+
+registerSessionSignOutHandler('signup-onboarding', () =>
+  Promise.all([clearPendingOnboardingUserId(), clearPendingHomeTourUserId()]),
+);

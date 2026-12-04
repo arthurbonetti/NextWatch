@@ -2,6 +2,7 @@ import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
 import * as Network from 'expo-network';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 
+import { registerSessionSignOutHandler, registerSessionUserChangeHandler } from '@/services/sessionLifecycle';
 import { subscribeNativeConnectivity } from '@/utils/networkConnectivity';
 
 if (Platform.OS !== 'web') {
@@ -35,3 +36,17 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+let sessionCacheVersion = 0;
+
+export function getSessionQueryCacheVersion() {
+  return sessionCacheVersion;
+}
+
+function clearQueryCache() {
+  sessionCacheVersion++;
+  queryClient.clear();
+}
+
+registerSessionSignOutHandler('query-client', clearQueryCache);
+registerSessionUserChangeHandler('query-client', clearQueryCache);

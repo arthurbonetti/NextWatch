@@ -50,6 +50,7 @@ const {
   fetchAllCatalogForProviders,
   fetchTitleById,
   loadRichTitleDetails,
+  loadTitleById,
   loadTitleDuration,
   raceWithAbort,
   request,
@@ -313,6 +314,32 @@ test('a detail 404 is cached as missing while a 503 can recover on retry', async
   assert.deepEqual(recovered?.services, []);
   assert.equal(fetch.mock.callCount(), 3);
   await assert.rejects(fetchTitleById('tmdb-movie-5003'), { status: 404, fromUpstream: false });
+});
+
+test('session change clears TMDB details and drops late cache writes', async (t) => {
+  const { queryClient } = await import('../services/queryClient.ts');
+  const { queryKeys } = await import('../services/queryKeys.ts');
+  const { runSessionUserChangeHandlers } = await import('../services/sessionLifecycle.ts');
+  const titleId = 'tmdb-movie-5001';
+  const durationKey = queryKeys.titleDuration(titleId);
+  queryClient.setQueryData(durationKey, '90 min');
+  t.after(() => queryClient.clear());
+
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, 'fetch', () => {
+    started.resolve();
+    return response.promise;
+  });
+  const lookup = loadTitleById(titleId);
+  await started.promise;
+
+  await runSessionUserChangeHandlers('next-user');
+  assert.equal(queryClient.getQueryData(durationKey), undefined);
+  response.resolve(Response.json({ id: 5001, title: 'Filme', runtime: 120 }));
+  await assert.rejects(lookup, { name: 'AbortError' });
+  assert.equal(queryClient.getQueryData(durationKey), undefined);
+  assert.equal(queryClient.getQueryData(queryKeys.relatedTitle(titleId)), undefined);
 });
 
 test('a failed provider lookup keeps availability unknown', async (t) => {

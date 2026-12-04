@@ -18,6 +18,7 @@ import {
   sanitizeProgressObject,
   upsertSeriesProgress,
 } from '@/services/repositories/progressRepo';
+import { registerSessionSignOutHandler, registerSessionUserChangeHandler } from '@/services/sessionLifecycle';
 import { hasSupabaseConfig } from '@/services/supabase';
 import type { RefreshOptions } from '@/types/common';
 import { createProgressIndexStore } from '@/utils/progressIndexStore';
@@ -58,8 +59,15 @@ const legacyReconciledStorage = createVersionedStorage<string[]>({
       : EMPTY_IDS,
 });
 
-const legacyReconciledCache = new Map<string, Set<string>>();
+let legacyReconciledCache = new Map<string, Set<string>>();
 const legacyReconcileQueues = new Map<string, Promise<unknown>>();
+
+function clearLegacyReconciledCache() {
+  legacyReconciledCache = new Map();
+}
+
+registerSessionSignOutHandler('legacy-watched-progress', clearLegacyReconciledCache);
+registerSessionUserChangeHandler('legacy-watched-progress', clearLegacyReconciledCache);
 
 function enqueueLegacyReconcileTask<T>(scope: string, task: () => Promise<T>): Promise<T> {
   const prev = legacyReconcileQueues.get(scope) ?? Promise.resolve();
@@ -74,11 +82,12 @@ function enqueueLegacyReconcileTask<T>(scope: string, task: () => Promise<T>): P
 }
 
 async function readLegacyReconciledSet(scope: string): Promise<Set<string>> {
-  const cached = legacyReconciledCache.get(scope);
+  const cache = legacyReconciledCache;
+  const cached = cache.get(scope);
   if (cached) return cached;
   const list = await legacyReconciledStorage.read(`${LEGACY_RECONCILED_PREFIX}:${scope}`);
   const set = new Set(list);
-  legacyReconciledCache.set(scope, set);
+  cache.set(scope, set);
   return set;
 }
 

@@ -1,6 +1,6 @@
 import { sanitizeTmdbPath } from '@/constants/catalog';
 import { CATALOG } from '@/constants/fallbackCatalog';
-import { queryClient } from '@/services/queryClient';
+import { getSessionQueryCacheVersion, queryClient } from '@/services/queryClient';
 import { queryKeys } from '@/services/queryKeys';
 import type {
   CastMember,
@@ -430,12 +430,14 @@ export async function loadTitleById(titleId: string, signal?: AbortSignal): Prom
     throw new CatalogBackendNotConfiguredError();
   }
 
+  const cacheVersion = getSessionQueryCacheVersion();
   try {
     const details = await request<TmdbMediaDetails>(
       `/${target.endpoint}/${target.tmdbId}`,
       { language: 'pt-BR', append_to_response: 'watch/providers' },
       { signal },
     );
+    if (signal?.aborted || cacheVersion !== getSessionQueryCacheVersion()) throw createAbortError();
     const genreIds = (details.genres ?? [])
       .map((g) => g.id)
       .filter((id): id is number => typeof id === 'number');
@@ -515,6 +517,7 @@ export async function loadRichTitleDetails(
     return null;
   }
 
+  const cacheVersion = getSessionQueryCacheVersion();
   try {
     const append =
       target.endpoint === 'tv'
@@ -526,6 +529,7 @@ export async function loadRichTitleDetails(
       { language: 'pt-BR', append_to_response: append },
       { signal: options?.signal },
     );
+    if (options?.signal?.aborted || cacheVersion !== getSessionQueryCacheVersion()) throw createAbortError();
 
     const providers = extractProvidersFromDetails(details);
     const regularSeasons =
@@ -563,7 +567,8 @@ export async function loadRichTitleDetails(
     if (trailerUrl) {
       queryClient.setQueryData<string | null>(queryKeys.titleTrailerUrl(title.id), trailerUrl);
     } else {
-      trailerUrl = await fetchTitleTrailerUrl(title);
+      trailerUrl = await fetchTitleTrailerUrl(title, options?.signal);
+      if (options?.signal?.aborted || cacheVersion !== getSessionQueryCacheVersion()) throw createAbortError();
     }
 
     const cast: CastMember[] = (details.credits?.cast ?? [])
