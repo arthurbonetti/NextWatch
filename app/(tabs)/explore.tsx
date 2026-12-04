@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
+import { FilterCountBadge } from '@/components/atoms/FilterCountBadge';
 import { ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
@@ -150,13 +151,7 @@ export default function ExploreScreen() {
             size={21}
             color={explore.activeSheetFilterCount > 0 ? colors.savedActiveText : colors.textPrimary}
           />
-          {explore.activeSheetFilterCount > 0 && (
-            <View style={styles.filterCount}>
-              <AppText peso="forte" tabular style={styles.filterCountText}>
-                {explore.activeSheetFilterCount}
-              </AppText>
-            </View>
-          )}
+          <FilterCountBadge count={explore.activeSheetFilterCount} />
         </Pressable>
       </View>
 
@@ -459,22 +454,6 @@ const createStyles = (theme: Theme) => ({
     borderColor: theme.colors.savedActiveBorder,
     backgroundColor: theme.colors.savedActiveBg,
   },
-  filterCount: {
-    position: 'absolute' as const,
-    top: -6,
-    right: -6,
-    zIndex: 2,
-    minWidth: 21,
-    height: 21,
-    paddingHorizontal: 5,
-    borderRadius: 10.5,
-    borderWidth: 2,
-    borderColor: theme.colors.bgPrimary,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: theme.colors.accentPrimary,
-  },
-  filterCountText: { color: theme.colors.textOnAccent, fontSize: 10.5, lineHeight: 13 },
   quickFilters: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,

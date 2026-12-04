@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
+import { FilterCountBadge } from '@/components/atoms/FilterCountBadge';
 import { NextWatchLogo } from '@/components/atoms/NextWatchLogo';
 import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
@@ -145,7 +146,7 @@ export default function HomeScreen() {
   const hasCatalog = activeSubscriptions.length > 0 && availableCount > 0;
   const isInitialCatalogLoading = subscriptionsLoading ||
     (activeSubscriptions.length > 0 && (catalogStatus === 'loading' || isFetchingCatalog));
-  const hasActiveFilters = roulette.filterSummary.length > 0;
+  const hasActiveFilters = roulette.activeFilterCount > 0;
   const featuredArtwork = featuredSample && getArtworkUri(featuredSample.id, 'backdrop', {
     posterPath: featuredSample.tmdbPosterPath,
     backdropPath: featuredSample.tmdbBackdropPath,
@@ -286,15 +287,27 @@ export default function HomeScreen() {
                       <AppText peso="forte" style={[styles.drawButtonText, styles.drawButtonSegmentText]}>Sortear agora</AppText>
                     </Pressable>
                     <Pressable
-                      style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}
+                      style={({ pressed }) => [
+                        styles.filterButton,
+                        pressed && styles.pressed,
+                      ]}
                       onPress={roulette.openDrawModal}
                       disabled={!roulette.drawPreferencesReady || roulette.isDrawing}
                       accessibilityRole="button"
-                      accessibilityLabel={hasActiveFilters ? 'Ajustar filtros, filtros ativos' : 'Ajustar filtros'}>
-                      <View>
-                        <MaterialIcons name="tune" size={19} color={colors.textOnAccent} />
-                        {hasActiveFilters && <View style={styles.activeFilterDot} />}
-                      </View>
+                      accessibilityLabel={
+                        hasActiveFilters
+                          ? `Ajustar filtros (${roulette.activeFilterCount} ${roulette.activeFilterCount === 1 ? 'ativo' : 'ativos'})`
+                          : 'Ajustar filtros'
+                      }>
+                      <MaterialIcons
+                        name="tune"
+                        size={20}
+                        color={colors.textOnAccent}
+                      />
+                      <FilterCountBadge
+                        count={roulette.activeFilterCount}
+                        borderColor={colors.heroBg}
+                      />
                     </Pressable>
                   </View>
                 </View>
@@ -556,10 +569,9 @@ const createStyles = (theme: Theme) => ({
   heroTitle: { color: theme.colors.textOnNavy, fontSize: 32, lineHeight: 36, letterSpacing: -0.65, marginTop: 4, marginBottom: 12, maxWidth: 320 },
   heroDescription: { color: theme.colors.textOnNavyMuted, maxWidth: 290, fontSize: 13, lineHeight: 19, marginBottom: 12 },
   drawButton: { alignSelf: 'flex-start' as const, minHeight: 44, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, borderRadius: 12, backgroundColor: theme.colors.accentPrimary, paddingHorizontal: 16, paddingVertical: 11 },
-  drawButtonGroup: { alignSelf: 'flex-start' as const, flexDirection: 'row' as const, borderRadius: 12, backgroundColor: theme.colors.accentPrimary },
+  drawButtonGroup: { alignSelf: 'flex-start' as const, flexDirection: 'row' as const, borderRadius: 12, backgroundColor: theme.colors.accentPrimary, overflow: 'visible' as const },
   drawButtonSegment: { minHeight: 56, paddingHorizontal: 22, flexShrink: 1, alignSelf: 'stretch' as const, backgroundColor: 'transparent' },
-  filterButton: { minWidth: 56, minHeight: 56, borderLeftWidth: 1, borderLeftColor: withAlpha(theme.colors.textOnAccent, 0.24), alignItems: 'center' as const, justifyContent: 'center' as const },
-  activeFilterDot: { position: 'absolute' as const, top: -4, right: -5, width: 9, height: 9, borderRadius: 5, backgroundColor: '#b91c1c' },
+  filterButton: { minWidth: 56, minHeight: 56, borderLeftWidth: 1, borderLeftColor: withAlpha(theme.colors.textOnAccent, 0.24), borderTopRightRadius: 12, borderBottomRightRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const, overflow: 'visible' as const },
   drawButtonSegmentText: { fontSize: 16 },
   drawButtonDisabled: { opacity: 0.55 },
   drawButtonText: { color: theme.colors.textOnAccent, fontSize: 14 },

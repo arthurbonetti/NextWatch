@@ -165,6 +165,11 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   );
 
   const hasDisabledServices = enabledServices.length < activeServiceNames.length;
+  const activeFilterCount =
+    Number(filters.kind !== 'Todos') +
+    filters.selectedGenres.length +
+    Number(hasDisabledServices) +
+    Number(filters.hideWatched);
   const filterSummary = [
     filters.kind !== 'Todos' ? filters.kind : null,
     filters.selectedGenres.length <= 2
@@ -540,6 +545,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     openDrawModal,
     drawNow,
     drawPreferencesReady,
+    activeFilterCount,
     filterSummary,
     phase,
     spinSession,
