@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { AnimatedModalShell, ModalSheetScrollView } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell, ModalSheetScrollView } from '@/components/organisms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
 import { BottomFadeScrim } from '@/components/atoms/BottomFadeScrim';
 import { FilterChip } from '@/components/atoms/FilterChip';

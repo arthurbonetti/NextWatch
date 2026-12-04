@@ -19,7 +19,7 @@ import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { getArtworkUri, TitleArtwork } from '@/components/atoms/TitleArtwork';
 import { DrawFlowModal } from '@/components/organisms/DrawModal/DrawFlowModal';
-import { HomeWelcomeTourOverlay } from '@/components/organisms/HomeWelcomeTourOverlay';
+import { HomeWelcomeTourOverlay } from '@/components/organisms/HomeWelcomeTour/HomeWelcomeTourOverlay';
 import { PersonalRatingModal } from '@/components/organisms/PersonalRatingModal';
 import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEditorModal';
 import { TitleDetailsModal } from '@/components/organisms/TitleDetailsModal';

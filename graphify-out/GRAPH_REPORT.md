@@ -1,24 +1,24 @@
 # Graph Report - NextWatch  (2026-12-04)
 
 ## Corpus Check
-- 234 files · ~157,118 words
+- 287 files · ~157,229 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 13 file(s) not represented in the graph (top: (none) 9, .example 1, .zip 1)
 
 ## Summary
-- 1654 nodes · 5774 edges · 72 communities (67 shown, 5 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 178 edges (avg confidence: 0.88)
+- 1820 nodes · 6539 edges · 72 communities (61 shown, 11 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 143 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `78323845`
+- Built from commit: `95606a3c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- TitleDetailCard.tsx
+- useTheme
 - useAuth
-- profileRepo.ts
+- useProfile.ts
 - useThemedStyles
 - expo
 - useSubscriptions.ts
@@ -28,9 +28,9 @@
 - tmdb-proxy/index.ts
 - useMyList.ts
 - app/_layout.tsx
-- useRouletteFlow.ts
-- useSeriesProgress.ts
-- subscriptions.tsx
+- useRouletteFlow.test.mts
+- useAuth
+- progress/useSeriesProgress.ts
 - tmdb/index.ts
 - titleRating.ts
 - react-native
@@ -38,99 +38,100 @@
 - useTitleDetailsController.ts
 - react-native
 - offlineStore.ts
-- DrawFiltersPhase.tsx
+- react
 - Prioridade média
-- useCatalog.ts
+- (tabs)/_layout.tsx
 - package.json
 - authService.ts
 - fetch-tmdb-artwork.mts
 - ThemeContext.tsx
 - secureStore.ts
-- react
+- useThemedStyles
 - AuthContext.tsx
 - scripts
 - tsconfig.json
 - metro.config.js
 - RenewalRemindersModule.kt
 - sync-catalog/index.ts
-- details.ts
-- @supabase/supabase-js
+- supabase.ts
+- useTitleDetailsController.test.mts
 - WatchedTitleCard.tsx
 - ref_node_assert
 - useExploreCatalog.ts
 - renewalReminders.ts
 - useHomeWelcomeTour.ts
-- hasCatalogBackend
+- cache.ts
 - catalogRepo.ts
 - catalog.ts
 - catalogSearch.ts
 - Subscription
-- mappers.ts
-- @tanstack/react-query
-- client.ts
+- quota.ts
+- expo-network
+- params.ts
 - passwordRecovery.test.mts
-- recoveryService.ts
-- auth.ts
-- HomeWelcomeTourOverlay.tsx
+- expo-blur
+- expo-constants@~57.0.25
+- react-native
 - DrawRoulettePhase.tsx
 - subscriptionForm.ts
-- ModalPortal.tsx
+- app/_layout.tsx
 - sheetDragGesture.ts
-- loadCatalogPayload
+- expo-haptics
 - tmdb.test.mts
 - subscription.ts
-- verifySessionJwt
+- expo-image-manipulator
 - progressIndexStore.test.mts
-- prepare-recovery-site.mjs
-- syncCatalog.test.mts
+- expo-notifications
+- expo-secure-store
 - android
-- themeContrast.test.mts
+- react-dom
+- react-native-web@~0.21.0
 - react-native-screens@~4.26.0
 
 ## God Nodes (most connected - your core abstractions)
-1. `useThemedStyles()` - 121 edges
-2. `useTheme()` - 106 edges
-3. `AppText()` - 105 edges
-4. `react-native` - 94 edges
-5. `react` - 76 edges
-6. `Theme` - 60 edges
-7. `useAuth()` - 55 edges
-8. `Prioridade média` - 49 edges
-9. `MediaTitle` - 40 edges
-10. `AppIcon()` - 39 edges
+1. `useThemedStyles()` - 130 edges
+2. `useTheme()` - 121 edges
+3. `AppText()` - 118 edges
+4. `react-native` - 106 edges
+5. `react` - 88 edges
+6. `Theme` - 64 edges
+7. `useAuth()` - 57 edges
+8. `MediaTitle` - 53 edges
+9. `AppIcon()` - 45 edges
+10. `@expo/vector-icons` - 42 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Catálogo e Busca` --references--> `searchCatalogTitles()`  [INFERRED]
   README.md → services/tmdb/search.ts
-- `Prioridade média` --references--> `RootLayoutShell()`  [INFERRED]
-  AUDIT.md → app/_layout.tsx
-- `Prioridade média` --references--> `AppIcon()`  [INFERRED]
-  AUDIT.md → components/atoms/AppIcon.tsx
-- `Prioridade média` --references--> `AppInput()`  [INFERRED]
-  AUDIT.md → components/atoms/AppInput.tsx
-- `Prioridade baixa` --references--> `NextWatchLogo()`  [INFERRED]
-  AUDIT.md → components/atoms/NextWatchLogo.tsx
+- `Encerramento das migrações legadas` --references--> `useReconcileLegacyRouletteWatched()`  [INFERRED]
+  docs/LEGACY_DEPRECATION.md → hooks/progress/useLegacyRouletteReconcile.ts
+- `Arquitetura do NextWatch` --references--> `useRouletteFlow()`  [INFERRED]
+  docs/ARCHITECTURE.md → hooks/useRouletteFlow.ts
+- `Arquitetura do NextWatch` --references--> `useTitleDetailsController()`  [INFERRED]
+  docs/ARCHITECTURE.md → hooks/useTitleDetailsController.ts
+- `Encerramento das migrações legadas` --references--> `clearLegacyStorage()`  [INFERRED]
+  docs/LEGACY_DEPRECATION.md → services/secureStore.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (72 total, 5 thin omitted)
+## Communities (72 total, 11 thin omitted)
 
-### Community 0 - "TitleDetailCard.tsx"
+### Community 0 - "useTheme"
 Cohesion: 0.10
-Nodes (36): AppIcon(), AppIconProps, ensureMaterialFontLoaded(), fontListeners, FontLoadStatus, isMaterialFontReady(), MATERIAL_FONT_FAMILY, notifyFontListeners() (+28 more)
+Nodes (45): AppIcon(), AppIconProps, ensureMaterialFontLoaded(), fontListeners, FontLoadStatus, isMaterialFontReady(), MATERIAL_FONT_FAMILY, notifyFontListeners() (+37 more)
 
 ### Community 1 - "useAuth"
-Cohesion: 0.12
-Nodes (39): createStyles(), LoginScreen(), SHOWCASE_SERVICES, createStyles(), RegisterScreen(), createStyles(), ResetPasswordScreen(), createStyles() (+31 more)
+Cohesion: 0.19
+Nodes (23): createStyles(), LoginScreen(), SHOWCASE_SERVICES, createStyles(), RegisterScreen(), createStyles(), ResetPasswordScreen(), AppButton() (+15 more)
 
-### Community 2 - "profileRepo.ts"
-Cohesion: 0.05
-Nodes (80): AVATAR_PRESET_IDS, AVATAR_PRESETS, AvatarPresetOption, AvatarPresetSources, getAvatarPresetById(), isAvatarPresetId(), isAvatarType(), PRESET_ID_SET (+72 more)
+### Community 2 - "useProfile.ts"
+Cohesion: 0.06
+Nodes (78): isAvatarPresetId(), isAvatarType(), prepareAvatarUpload(), PrepareAvatarUploadResult, SelectedAvatarAsset, useProfile(), UserProfile, ValidatedProfileMutation (+70 more)
 
 ### Community 3 - "useThemedStyles"
-Cohesion: 0.12
-Nodes (44): OnboardingLayout(), createStyles(), MyListScreen(), createStyles(), TitleDetailsScreen(), AppText(), BackButton(), BackButtonProps (+36 more)
+Cohesion: 0.08
+Nodes (52): createStyles(), TitleDetailsScreen(), AppText(), createStyles(), ExpandableBody(), ExpandableText(), SkeletonBox(), SkeletonBoxProps (+44 more)
 
 ### Community 4 - "expo"
 Cohesion: 0.06
@@ -138,111 +139,111 @@ Nodes (32): backgroundColor, backgroundImage, foregroundImage, monochromeImage, 
 
 ### Community 5 - "useSubscriptions.ts"
 Cohesion: 0.14
-Nodes (26): EMPTY_SUBSCRIPTIONS, persistSubscriptions(), SubscriptionChange, SubscriptionData, useSubscriptions(), @react-native-async-storage/async-storage, DbSubscriptionRow, deleteSubscription() (+18 more)
+Nodes (27): EMPTY_SUBSCRIPTIONS, prepareSubscriptionChange(), SubscriptionChange, SubscriptionData, useSubscriptions(), DbSubscriptionRow, deleteSubscription(), fetchSubscriptions() (+19 more)
 
 ### Community 6 - "dependencies"
-Cohesion: 0.07
-Nodes (28): dependencies, expo-build-properties@~57.0.24, @expo-google-fonts/fraunces@^0.4.1, @expo-google-fonts/plus-jakarta-sans@^0.4.2, expo-haptics@~57.0.3, expo-image@~57.0.5, expo-linear-gradient@~57.0.2, expo-linking@~57.0.14 (+20 more)
+Cohesion: 0.09
+Nodes (23): dependencies, @expo-google-fonts/fraunces@^0.4.1, @expo-google-fonts/plus-jakarta-sans@^0.4.2, expo-image@~57.0.5, expo-linear-gradient@~57.0.2, expo-linking@~57.0.14, expo-router@~57.0.32, expo-splash-screen@~57.0.12 (+15 more)
 
 ### Community 7 - "useDrawHistory.ts"
-Cohesion: 0.18
-Nodes (22): sanitizeHexColor(), sanitizeTmdbPath(), drawHistoryPendingStore, drawHistoryStorage, EMPTY_HISTORY, generateLocalEntryId(), isPendingInsert(), parseHistoryData() (+14 more)
+Cohesion: 0.17
+Nodes (24): sanitizeHexColor(), drawHistoryPendingStore, drawHistoryStorage, EMPTY_HISTORY, generateLocalEntryId(), isPendingInsert(), parseHistoryData(), PendingInsert (+16 more)
 
 ### Community 8 - "package.json"
-Cohesion: 0.15
-Nodes (13): { defineConfig }, expoConfig, devDependencies, eslint@^9.25.0, eslint-config-expo@~57.0.2, @expo/ngrok@^4.1.3, @types/react@~19.2.4, typescript@~6.0.3 (+5 more)
+Cohesion: 0.13
+Nodes (15): { defineConfig }, expoConfig, devDependencies, eslint@^9.25.0, eslint-config-expo@~57.0.2, @expo/ngrok@^4.1.3, jsdom@^29.1.1, @types/react@~19.2.4 (+7 more)
 
 ### Community 9 - "tmdb-proxy/index.ts"
-Cohesion: 0.08
-Nodes (19): ALLOWED_APPEND_TOKENS, consumeLocalQuota(), consumeSharedQuota(), corsHeaders, DETAIL_PARAMS, DISCOVER_PARAMS, inFlightRequests, l1Cache (+11 more)
+Cohesion: 0.21
+Nodes (13): corsHeaders, isJsonObject(), jsonResponse(), readJsonBody(), decodeJwtPayload(), extractBearerToken(), hasValidClaims(), verifySessionJwt() (+5 more)
 
 ### Community 10 - "useMyList.ts"
 Cohesion: 0.16
-Nodes (17): isMediaTitle(), applyMyListOp(), applyPendingOps(), EMPTY_TITLES, myListPendingStore, myListSequencer, myListStorage, parsePendingOp() (+9 more)
+Nodes (14): isMediaTitle(), applyMyListOp(), applyPendingOps(), EMPTY_TITLES, myListPendingStore, myListSequencer, myListStorage, parsePendingOp() (+6 more)
 
 ### Community 11 - "app/_layout.tsx"
-Cohesion: 0.12
-Nodes (29): APP_FONTS, RecoveryLinkGuard(), RootLayout(), RootLayoutShell(), styles, unstable_settings, ModalPortalProvider(), normalizeColorScheme() (+21 more)
+Cohesion: 0.15
+Nodes (29): RecoveryLinkGuard(), stripRecoveryParamsFromWebUrl(), usePasswordRecovery(), UsePasswordRecoveryResult, completePasswordRecovery(), discard(), exchangedCodes, formatRecoveryPasswordError() (+21 more)
 
-### Community 12 - "useRouletteFlow.ts"
-Cohesion: 0.16
-Nodes (23): getAllGenres(), getDrawGenres(), MIN_DRAW_RATING, useCatalog(), RouletteDeepLinkParams, SpinSession, useRouletteFlow(), fetchRouletteCandidateCount() (+15 more)
+### Community 12 - "useRouletteFlow.test.mts"
+Cohesion: 0.07
+Nodes (37): storage, act(), hookHarness(), memoryStorage(), registerHookMocks(), root, waitFor(), mediaFixture() (+29 more)
 
-### Community 13 - "useSeriesProgress.ts"
-Cohesion: 0.11
-Nodes (26): useProfileSummary(), UseProfileSummaryOptions, EMPTY_BY_TITLE, EMPTY_IDS, EMPTY_MAP, enqueueLegacyReconcileTask(), legacyReconciledCache, legacyReconciledStorage (+18 more)
+### Community 13 - "useAuth"
+Cohesion: 0.43
+Nodes (6): OnboardingLayout(), useAuth(), useWatchedProgressSummary(), useMyList(), useProfileSummary(), UseProfileSummaryOptions
 
-### Community 14 - "subscriptions.tsx"
-Cohesion: 0.13
-Nodes (29): createStyles(), SubscriptionsScreen(), AnimatedModalShell(), AnimatedModalShellProps, createStyles(), ModalSheetScrollView, ModalShellVariant, scrollWrapperStyles (+21 more)
+### Community 14 - "progress/useSeriesProgress.ts"
+Cohesion: 0.09
+Nodes (39): BASE_STORAGE_KEY, EMPTY_MAP, PENDING_SYNC_PREFIX, progressIndexStore, seriesProgressStorage, EMPTY_IDS, enqueueLegacyReconcileTask(), legacyReconciledCache (+31 more)
 
 ### Community 15 - "tmdb/index.ts"
-Cohesion: 0.13
-Nodes (32): COVER_COLORS, GENRE_NAMES, MAX_PAGES_PER_ENDPOINT, MAX_SEARCH_QUERY_LENGTH, PROGRESSIVE_BATCH_EMIT_INTERVAL, PROVIDER_ALIASES, REQUEST_CONCURRENCY, REQUEST_TIMEOUT_MS (+24 more)
+Cohesion: 0.06
+Nodes (116): CATALOG, TMDB_ARTWORK, TmdbArtwork, EMPTY_STRINGS, EMPTY_TITLES, CatalogStatus, useCatalogSearch(), useTitleById() (+108 more)
 
 ### Community 16 - "titleRating.ts"
-Cohesion: 0.10
-Nodes (35): readCachedPersonalRating(), usePersonalRating(), writeCachedPersonalRating(), progressMutationScope(), syncProgressBeforeRating(), EMPTY_SUMMARY_SINGLETON, useTitleRatingSummaries(), useTitleRatingSummary() (+27 more)
+Cohesion: 0.11
+Nodes (32): usePersonalRating(), EMPTY_SUMMARY_SINGLETON, useTitleRatingSummaries(), useTitleRatingSummary(), getPersonalRatingCacheVersion(), getPersonalRatingStorageKey(), pendingWrites, personalRatingStorage (+24 more)
 
 ### Community 17 - "react-native"
 Cohesion: 0.11
-Nodes (37): createStyles(), DrawHistoryScreen(), HistoryFilter, createStyles(), ExploreScreen(), VIEWABILITY_CONFIG, createStyles(), HomeScreen() (+29 more)
+Nodes (42): createStyles(), DrawHistoryScreen(), HistoryFilter, createStyles(), ExploreScreen(), VIEWABILITY_CONFIG, createStyles(), HomeScreen() (+34 more)
 
 ### Community 18 - "NextWatch"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (21): 1. Clonar o repositório e instalar dependências, 2. Configurar variáveis de ambiente, 3. Iniciar o servidor de desenvolvimento, Atribuição e Licença, Autenticação e Perfil, Build Android (EAS), Catálogo e Busca, Configuração e Instalação (+13 more)
 
 ### Community 19 - "useTitleDetailsController.ts"
 Cohesion: 0.15
-Nodes (28): createStyles(), WatchedTitleCard, getMetacriticScore(), useSeasonEpisodes(), useTitleById(), useTitleDetails(), useSeriesProgress(), useTitleDetailsController() (+20 more)
+Nodes (28): createStyles(), WatchedTitleCard, WatchedTitleCardProps, getMetacriticScore(), isSerialTitle(), progressMutationScope(), useSeriesProgress(), useWatchedProgressIds() (+20 more)
 
 ### Community 20 - "react-native"
-Cohesion: 0.13
-Nodes (21): AppTextProps, createStyles(), resolveFontFamily(), textStyle, CollapsibleSectionProps, styles, ExpandableBodyProps, ExpandableTextProps (+13 more)
+Cohesion: 0.14
+Nodes (18): AppTextProps, createStyles(), resolveFontFamily(), textStyle, CollapsibleSectionProps, styles, ExpandableBodyProps, ExpandableTextProps (+10 more)
 
 ### Community 21 - "offlineStore.ts"
-Cohesion: 0.06
-Nodes (59): progressIndexStore, asyncStorageAdapter, createPendingListStore(), createPendingOpsMapStore(), createVersionedStorage(), readStorageFlag(), Item, Op (+51 more)
+Cohesion: 0.07
+Nodes (56): asyncStorageAdapter, createPendingListStore(), createPendingOpsMapStore(), Item, Op, createOperationSequencer(), createPendingListStore(), flush() (+48 more)
 
-### Community 22 - "DrawFiltersPhase.tsx"
-Cohesion: 0.11
-Nodes (33): BottomFadeScrim(), BottomFadeScrimProps, createStyles(), FilterChip(), FilterChipProps, createStyles(), StreamingChip(), StreamingChipProps (+25 more)
+### Community 22 - "react"
+Cohesion: 0.06
+Nodes (58): createStyles(), FilterChip(), FilterChipProps, FocusTarget, ModalFocusRef, ModalPortalProps, PortalActions, PortalActionsContext (+50 more)
 
 ### Community 23 - "Prioridade média"
 Cohesion: 0.11
-Nodes (32): Prioridade média, DbMyListRow, deleteMyListTitle(), fetchMyList(), fetchMyListPage(), DbSeriesProgressRow, EMPTY_MAP, fetchAllWatchedProgress() (+24 more)
+Nodes (33): syncMyListOp(), DbMyListRow, deleteMyListTitle(), fetchMyList(), fetchMyListPage(), upsertMyListBatch(), upsertMyListTitle(), DbSeriesProgressRow (+25 more)
 
-### Community 24 - "useCatalog.ts"
-Cohesion: 0.18
-Nodes (16): isSerialTitle(), CatalogStatus, EMPTY_EPISODES, EMPTY_STRINGS, EMPTY_TITLES, hasStaleAnimeSeasonDuration(), needsDurationResolution(), useTitleDurationPrefetch() (+8 more)
+### Community 24 - "(tabs)/_layout.tsx"
+Cohesion: 0.16
+Nodes (15): createStyles(), TAB_ITEMS, TabBar(), TabBarProps, TabLayout(), BottomFadeScrim(), BottomFadeScrimProps, FALLBACK_TAB_BAR_REF (+7 more)
 
 ### Community 25 - "package.json"
-Cohesion: 0.08
-Nodes (24): allowScripts, unrs-resolver@1.12.2, expo-blur@~57.0.3, expo-constants@~57.0.25, expo-crypto@57.0.4, expo-font@~57.0.4, expo-image-manipulator@~57.0.22, expo-image-picker@~57.0.22 (+16 more)
+Cohesion: 0.12
+Nodes (16): allowScripts, unrs-resolver@1.12.2, expo-build-properties@~57.0.24, expo-crypto@57.0.4, expo-font@~57.0.4, expo-image-picker@~57.0.22, expo-status-bar@~57.0.1, main (+8 more)
 
 ### Community 26 - "authService.ts"
-Cohesion: 0.11
-Nodes (35): authAttemptTimestamps, AuthChangeEvent, changeUserPassword(), checkAuthRateLimit(), clearLocalAuthSessionOnly(), formatSupabaseError(), loginWithCredentials(), onAuthStateChange() (+27 more)
+Cohesion: 0.09
+Nodes (36): authAttemptTimestamps, AuthChangeEvent, changeUserPassword(), checkAuthRateLimit(), clearAuthSession(), clearLocalAuthSessionOnly(), formatSupabaseError(), loginWithCredentials() (+28 more)
 
 ### Community 27 - "fetch-tmdb-artwork.mts"
-Cohesion: 0.20
-Nodes (12): CATALOG, artwork, doubts, findBest(), isBearer, KEY, Match, normalize() (+4 more)
+Cohesion: 0.10
+Nodes (20): readWebOnlineStatus(), useNetworkStatus(), artwork, doubts, findBest(), isBearer, KEY, Match (+12 more)
 
 ### Community 28 - "ThemeContext.tsx"
-Cohesion: 0.10
-Nodes (32): AvatarSnapshot, createStyles(), OnboardingAvatarScreen(), createStyles(), OnboardingThemeScreen(), THEME_OPTION_CONFIGS, ThemeMiniPreviewColumn(), ThemeOptionConfig (+24 more)
+Cohesion: 0.11
+Nodes (27): createStyles(), OnboardingThemeScreen(), THEME_OPTION_CONFIGS, ThemeMiniPreviewColumn(), ThemeOptionConfig, ThemePreviewThumbnail(), AppButtonProps, BackButton() (+19 more)
 
 ### Community 29 - "secureStore.ts"
 Cohesion: 0.22
 Nodes (14): clearChunks(), clearLegacyStorage(), keyOperationQueue, readCount(), SecureStore, Slot, SupabaseSecureStorage, CHUNK_MAX_BYTES (+6 more)
 
-### Community 30 - "react"
-Cohesion: 0.10
-Nodes (29): createStyles(), TAB_ITEMS, TabBar(), TabBarProps, TabLayout(), computeRevealProgress(), HeaderAvatar(), HeaderAvatarProps (+21 more)
+### Community 30 - "useThemedStyles"
+Cohesion: 0.11
+Nodes (37): createStyles(), EditProfileScreen(), ProfileSnapshot, AvatarSnapshot, createStyles(), OnboardingAvatarScreen(), computeRevealProgress(), HeaderAvatar() (+29 more)
 
 ### Community 31 - "AuthContext.tsx"
 Cohesion: 0.17
-Nodes (25): AuthContext, AuthContextValue, AuthProvider(), mergeSessionUser(), readPersistedRecoveryLock(), writePersistedRecoveryLock(), clearAuthSession(), clearPendingHomeTourUserId() (+17 more)
+Nodes (25): AuthContext, AuthContextValue, AuthProvider(), mergeSessionUser(), readPersistedRecoveryLock(), writePersistedRecoveryLock(), RegistrationResult, clearPendingHomeTourUserId() (+17 more)
 
 ### Community 32 - "scripts"
 Cohesion: 0.20
@@ -261,148 +262,124 @@ Cohesion: 0.11
 Nodes (4): rearmRenewalAlarms(), RenewalClockReceiver, RenewalDateTrigger, RenewalRemindersModule
 
 ### Community 36 - "sync-catalog/index.ts"
-Cohesion: 0.08
-Nodes (21): authorizeRequest(), CANONICAL_PROVIDERS, CatalogBatchRow, constantTimeEqual(), COVER_COLORS, DateRange, GENRE_NAMES, mapResultToRow() (+13 more)
+Cohesion: 0.11
+Nodes (17): CANONICAL_PROVIDERS, constantTimeEqual(), resolveSecretKey(), authorizeRequest(), CatalogBatchRow, DateRange, mapResultToRow(), MediaEndpoint (+9 more)
 
-### Community 37 - "details.ts"
-Cohesion: 0.14
-Nodes (20): getDevCatalogMetrics(), recordCatalogFetchStart(), buildStaticFallbackCatalog(), fetchAllCatalogForProviders(), getCachedRichTitleDetails(), CatalogFetchResult, CatalogPage, TmdbCatalogBatchCallback (+12 more)
+### Community 37 - "supabase.ts"
+Cohesion: 0.16
+Nodes (14): Arquitetura do NextWatch, Dados, autenticação e sessões, Lembretes de renovação, Encerramento das migrações legadas, deleteLegacyAuthTokens(), getSupabaseClient(), legacyOperation, migrateLegacySession() (+6 more)
+
+### Community 38 - "useTitleDetailsController.test.mts"
+Cohesion: 0.12
+Nodes (14): catalogHooks, details, detailsCalls, detailsGate, episodes, episodesCalls, episodesGate, removed (+6 more)
 
 ### Community 39 - "WatchedTitleCard.tsx"
-Cohesion: 0.16
-Nodes (17): DrawResultPhaseProps, WatchedTitleCardProps, root, DrawHistoryEntry, VALID_ACTIONS, areDrawHistoryCardPropsEqual(), areDrawHistoryEntriesEqual(), areMediaTitleCardFieldsEqual() (+9 more)
+Cohesion: 0.23
+Nodes (12): root, DrawHistoryEntry, areDrawHistoryCardPropsEqual(), areDrawHistoryEntriesEqual(), areMediaTitleCardFieldsEqual(), areMediaTitleCardPropsEqual(), areRatingSummariesEqual(), areStringArraysEqual() (+4 more)
 
 ### Community 40 - "ref_node_assert"
-Cohesion: 0.12
-Nodes (8): modules, root, session, root, root, storage(), root, storageMap
+Cohesion: 0.09
+Nodes (14): modules, root, session, root, root, root, storageMap, RpcCall (+6 more)
 
 ### Community 41 - "useExploreCatalog.ts"
-Cohesion: 0.16
-Nodes (19): Auditoria técnica do NextWatch, Evidências e limites, Prioridade baixa, getTitleAverageRating(), useCatalogSearch(), ActiveFilterChip, EXPLORE_SORT_OPTIONS, RatingFilter (+11 more)
+Cohesion: 0.14
+Nodes (19): getTitleAverageRating(), ActiveFilterChip, EXPLORE_SORT_OPTIONS, RatingFilter, SortOption, useExploreCatalog(), CatalogPageResult, comparePopularityTieBreakers() (+11 more)
 
 ### Community 42 - "renewalReminders.ts"
-Cohesion: 0.14
-Nodes (18): initialStatus, NativeRenewalRemindersProvider(), RemindersContext, RemindersContextValue, ReminderStatus, RenewalRemindersProvider(), renewalAccountPrefix(), clearForeignReminders() (+10 more)
+Cohesion: 0.15
+Nodes (19): initialStatus, NativeRenewalRemindersProvider(), RemindersContext, RemindersContextValue, ReminderStatus, renewalAccountPrefix(), clearForeignReminders(), clearRemindersForSessionChange() (+11 more)
 
 ### Community 43 - "useHomeWelcomeTour.ts"
-Cohesion: 0.17
-Nodes (19): TourSectionLayout, useHomeWelcomeTour(), UseHomeWelcomeTourParams, DrawPhase, ClampedSpotlightRect, clampSpotlightRect(), computeIdealScrollOffset(), computeTooltipLayout() (+11 more)
+Cohesion: 0.20
+Nodes (16): TourSectionLayout, useHomeWelcomeTour(), UseHomeWelcomeTourParams, ClampedSpotlightRect, clampSpotlightRect(), computeIdealScrollOffset(), getHomeTourStep(), getNextHomeTourStage() (+8 more)
 
-### Community 44 - "hasCatalogBackend"
+### Community 44 - "cache.ts"
 Cohesion: 0.29
-Nodes (21): useTitlesByIds(), createAbortError(), hasCatalogBackend(), isAbortError(), raceWithAbort(), cacheTvTotalEpisodes(), fetchRichTitleDetails(), fetchTitleById() (+13 more)
+Nodes (13): buildCanonicalCacheKey(), getCatalogPayload(), getFromL1(), inFlightRequests, isL2CircuitOpen(), l1Cache, L1CacheEntry, loadCatalogPayload() (+5 more)
 
 ### Community 45 - "catalogRepo.ts"
-Cohesion: 0.23
-Nodes (19): attachAbortSignal(), CatalogPageQueryParams, CatalogPageResult, CatalogTitleRow, createAbortError(), emptyCatalogSummary(), fetchCatalogPage(), fetchCatalogSummary() (+11 more)
+Cohesion: 0.15
+Nodes (30): getAllGenres(), getDrawGenres(), useCatalog(), RouletteDeepLinkParams, useRouletteFlow(), attachAbortSignal(), CatalogPageQueryParams, CatalogSummary (+22 more)
 
 ### Community 46 - "catalog.ts"
-Cohesion: 0.13
-Nodes (16): EXCLUDED_DRAW_GENRES, floorToOneDecimal(), GENRE_ICONS, GENRES, KIND_ICONS, MEDIA_KINDS, MIN_DRAW_VOTE_COUNT, VALID_KIND_FILTERS (+8 more)
+Cohesion: 0.07
+Nodes (32): DrawFlowModalProps, styles, DrawResultPhase(), DrawResultPhaseProps, EXCLUDED_DRAW_GENRES, floorToOneDecimal(), GENRE_ICONS, GENRES (+24 more)
 
 ### Community 47 - "catalogSearch.ts"
-Cohesion: 0.24
-Nodes (15): getTitleServices(), buildTitleSearchIndex(), computeNameMatchScore(), EMPTY_WORD_SET, filterAndRankTitlesBySearch(), getSearchRelevanceScore(), getSearchRelevanceScoreForPreparedQuery(), getTitleSearchIndex() (+7 more)
+Cohesion: 0.21
+Nodes (16): getTitleServices(), normalizeSearchText(), buildTitleSearchIndex(), computeNameMatchScore(), EMPTY_WORD_SET, filterAndRankTitlesBySearch(), getSearchRelevanceScore(), getSearchRelevanceScoreForPreparedQuery() (+8 more)
 
 ### Community 48 - "Subscription"
 Cohesion: 0.22
 Nodes (14): matchesReminder(), PendingReminder, PlannedReminder, planRenewalReminders(), reconcileRenewalReminders(), ReconciliationInput, ReminderScheduler, RENEWAL_REMINDER_PREFIX (+6 more)
 
-### Community 49 - "mappers.ts"
-Cohesion: 0.17
-Nodes (14): TMDB_ARTWORK, TmdbArtwork, queryClient, extractBrCertification(), formatEpisodesCount(), formatSeasonsCount(), isAnimeMedia(), isAnimeTvDetails() (+6 more)
+### Community 49 - "quota.ts"
+Cohesion: 0.31
+Nodes (9): readPositiveIntEnv(), checkIngressQuota(), consumeLocalQuota(), consumeSharedQuota(), consumeUpstreamQuota(), LocalQuotaEntry, localRateLimits, logQuotaExceeded() (+1 more)
 
-### Community 50 - "@tanstack/react-query"
+### Community 51 - "params.ts"
 Cohesion: 0.22
-Nodes (12): readWebOnlineStatus(), useNetworkStatus(), expo-network@~57.0.3, @tanstack/react-query@^5.108.2, expo-network, @tanstack/react-query, AppStateLike, NativeNetworkModule (+4 more)
-
-### Community 51 - "client.ts"
-Cohesion: 0.23
-Nodes (11): Prioridade alta, getSupabaseAccessToken(), getSupabaseAnonKey(), getSupabaseUrl(), request(), sleepWithSignal(), CatalogBackendNotConfiguredError, CatalogRequestError (+3 more)
+Nodes (9): ALLOWED_APPEND_TOKENS, ALLOWED_ENDPOINT_REGEX, DETAIL_PARAMS, DISCOVER_PARAMS, getParamRules(), LANGUAGE_PARAMS, PAGE_PARAMS, parseParams() (+1 more)
 
 ### Community 52 - "passwordRecovery.test.mts"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (7): localStorage, manual, normal, recovery, root, sessionStorage, stubs
 
-### Community 53 - "recoveryService.ts"
-Cohesion: 0.24
-Nodes (13): completePasswordRecovery(), discard(), exchangedCodes, formatRecoveryPasswordError(), invalidatePasswordRecovery(), listeners, observeRecoveryPrincipal(), PrepareRecoveryResult (+5 more)
-
-### Community 54 - "auth.ts"
-Cohesion: 0.15
-Nodes (12): AuthSession, AuthStatus, AuthUser, isValidAuthUser(), LoginCredentials, MAX_EMAIL_LENGTH, MAX_NEW_PASSWORD_BYTES, MAX_PASSWORD_LENGTH (+4 more)
-
-### Community 55 - "HomeWelcomeTourOverlay.tsx"
-Cohesion: 0.27
-Nodes (10): useCenterEntranceStyle(), ConfettiParticle(), ConfettiSpec, createStyles(), GoldConfettiBurst(), createStyles(), HomeWelcomeTourOverlay(), HomeWelcomeTourOverlayProps (+2 more)
+### Community 55 - "react-native"
+Cohesion: 0.17
+Nodes (22): ConfettiParticle(), ConfettiSpec, createStyles(), GoldConfettiBurst(), ModalPortal(), useCenterEntranceStyle(), HomeWelcomeTourOverlay(), HomeWelcomeTourOverlayProps (+14 more)
 
 ### Community 56 - "DrawRoulettePhase.tsx"
-Cohesion: 0.29
-Nodes (10): getArtworkUri(), TitleArtworkProps, buildReelItems(), createStyles(), DrawRoulettePhase(), DrawRoulettePhaseProps, ReelPosterItem, ReelPosterItemProps (+2 more)
+Cohesion: 0.14
+Nodes (23): getArtworkUri(), TitleArtwork, TitleArtworkProps, createStyles(), DrawHistoryCard, DrawHistoryCardProps, getActionMeta(), buildReelItems() (+15 more)
 
 ### Community 57 - "subscriptionForm.ts"
-Cohesion: 0.27
-Nodes (10): ALLOWED_PROVIDER_NAMES, buildValidatedSubscription(), BuildValidatedSubscriptionInput, BuildValidatedSubscriptionResult, generateSubscriptionId(), MAX_SUBSCRIPTION_PRICE, parseMonthlyPriceInput(), RENEWAL_ALERT_DAY_OPTIONS (+2 more)
+Cohesion: 0.26
+Nodes (10): SUBSCRIPTION_PROVIDER_NAMES, ALLOWED_PROVIDER_NAMES, buildValidatedSubscription(), BuildValidatedSubscriptionInput, BuildValidatedSubscriptionResult, generateSubscriptionId(), MAX_SUBSCRIPTION_PRICE, parseMonthlyPriceInput() (+2 more)
 
-### Community 58 - "ModalPortal.tsx"
-Cohesion: 0.22
-Nodes (9): FocusTarget, getTabStops(), ModalFocusRef, ModalPortalHost(), ModalPortalProps, PortalActions, PortalActionsContext, PortalEntry (+1 more)
+### Community 58 - "app/_layout.tsx"
+Cohesion: 0.15
+Nodes (15): APP_FONTS, RootLayout(), RootLayoutShell(), styles, unstable_settings, getTabStops(), ModalPortalHost(), ModalPortalProvider() (+7 more)
 
 ### Community 59 - "sheetDragGesture.ts"
-Cohesion: 0.27
-Nodes (8): baseInput, resolveSheetPanActivation(), resolveSheetPanEndAction(), SHEET_DRAG_ACTIVATION_PX, SheetPanActivationDecision, SheetPanActivationInput, SheetPanEndAction, SheetPanEndInput
-
-### Community 60 - "loadCatalogPayload"
-Cohesion: 0.33
-Nodes (9): isL2CircuitOpen(), loadCatalogPayload(), logQuotaExceeded(), readFromL2(), readPositiveIntEnv(), runInBackground(), setInL1(), tripL2CircuitBreaker() (+1 more)
+Cohesion: 0.25
+Nodes (9): useModalSheetGesture(), baseInput, resolveSheetPanActivation(), resolveSheetPanEndAction(), SHEET_DRAG_ACTIVATION_PX, SheetPanActivationDecision, SheetPanActivationInput, SheetPanEndAction (+1 more)
 
 ### Community 61 - "tmdb.test.mts"
 Cohesion: 0.25
 Nodes (4): ProxyCall, root, signTestJwt(), toBase64Url()
 
 ### Community 62 - "subscription.ts"
-Cohesion: 0.32
-Nodes (6): PROVIDER_DEEP_LINKS, SUBSCRIPTION_PROVIDERS, ProviderDeepLinkConfig, SUBSCRIPTION_PROVIDER_NAMES, SubscriptionProvider, SubscriptionProviderName
-
-### Community 63 - "verifySessionJwt"
-Cohesion: 0.33
-Nodes (7): decodeJwtPayload(), extractBearerToken(), getParamRules(), hasValidClaims(), isJsonObject(), parseParams(), verifySessionJwt()
+Cohesion: 0.36
+Nodes (5): PROVIDER_DEEP_LINKS, SUBSCRIPTION_PROVIDERS, ProviderDeepLinkConfig, SubscriptionProvider, SubscriptionProviderName
 
 ### Community 64 - "progressIndexStore.test.mts"
-Cohesion: 0.29
-Nodes (3): IndexedStorageAdapter, root, SeriesProgressMap
-
-### Community 66 - "syncCatalog.test.mts"
-Cohesion: 0.33
-Nodes (4): RpcCall, rpcCalls, UpdateCall, updateCalls
+Cohesion: 0.20
+Nodes (5): IndexedStorageAdapter, root, SeriesProgressMap, FALLBACK_ICON_GLYPHS, getFallbackIconGlyph()
 
 ### Community 67 - "android"
 Cohesion: 0.50
 Nodes (4): buildFromSource, android, expo, autolinking
 
-### Community 68 - "themeContrast.test.mts"
-Cohesion: 0.83
-Nodes (3): contrastRatio(), relativeLuminance(), srgbChannelToLinear()
-
 ## Knowledge Gaps
 - **1 isolated node(s):** `expo/tsconfig.base`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 498 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 548 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react-native` connect `react-native` to `TitleDetailCard.tsx`, `useAuth`, `profileRepo.ts`, `useThemedStyles`, `dependencies`, `useMyList.ts`, `app/_layout.tsx`, `subscriptions.tsx`, `react-native`, `useTitleDetailsController.ts`, `DrawFiltersPhase.tsx`, `package.json`, `authService.ts`, `ThemeContext.tsx`, `secureStore.ts`, `react`, `AuthContext.tsx`, `WatchedTitleCard.tsx`, `useExploreCatalog.ts`, `renewalReminders.ts`, `useHomeWelcomeTour.ts`, `@tanstack/react-query`, `recoveryService.ts`, `HomeWelcomeTourOverlay.tsx`, `DrawRoulettePhase.tsx`, `ModalPortal.tsx`, `subscription.ts`?**
-  _High betweenness centrality (0.111) - this node is a cross-community bridge._
+- **Why does `react` connect `react` to `useTheme`, `useAuth`, `useProfile.ts`, `useThemedStyles`, `useSubscriptions.ts`, `dependencies`, `useDrawHistory.ts`, `useMyList.ts`, `app/_layout.tsx`, `useRouletteFlow.test.mts`, `useAuth`, `progress/useSeriesProgress.ts`, `tmdb/index.ts`, `titleRating.ts`, `react-native`, `useTitleDetailsController.ts`, `react-native`, `(tabs)/_layout.tsx`, `package.json`, `fetch-tmdb-artwork.mts`, `ThemeContext.tsx`, `useThemedStyles`, `AuthContext.tsx`, `useTitleDetailsController.test.mts`, `useExploreCatalog.ts`, `renewalReminders.ts`, `useHomeWelcomeTour.ts`, `catalogRepo.ts`, `catalog.ts`, `passwordRecovery.test.mts`, `react-native`, `DrawRoulettePhase.tsx`, `app/_layout.tsx`?**
+  _High betweenness centrality (0.115) - this node is a cross-community bridge._
 - **What connects `expo/tsconfig.base` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `TitleDetailCard.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.10188261351052048 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `TitleDetailCard.tsx`, `useAuth`, `profileRepo.ts`, `useThemedStyles`, `useSubscriptions.ts`, `dependencies`, `useDrawHistory.ts`, `useMyList.ts`, `app/_layout.tsx`, `useRouletteFlow.ts`, `useSeriesProgress.ts`, `subscriptions.tsx`, `titleRating.ts`, `react-native`, `useTitleDetailsController.ts`, `react-native`, `DrawFiltersPhase.tsx`, `useCatalog.ts`, `package.json`, `ThemeContext.tsx`, `AuthContext.tsx`, `WatchedTitleCard.tsx`, `useExploreCatalog.ts`, `renewalReminders.ts`, `useHomeWelcomeTour.ts`, `catalog.ts`, `@tanstack/react-query`, `passwordRecovery.test.mts`, `HomeWelcomeTourOverlay.tsx`, `DrawRoulettePhase.tsx`, `ModalPortal.tsx`?**
-  _High betweenness centrality (0.090) - this node is a cross-community bridge._
-- **Should `useAuth` be split into smaller, more focused modules?**
-  _Cohesion score 0.11755102040816326 - nodes in this community are weakly interconnected._
-- **Why does `MediaTitle` connect `fetch-tmdb-artwork.mts` to `TitleDetailCard.tsx`, `useThemedStyles`, `useDrawHistory.ts`, `useMyList.ts`, `useRouletteFlow.ts`, `useSeriesProgress.ts`, `tmdb/index.ts`, `react-native`, `useTitleDetailsController.ts`, `Prioridade média`, `useCatalog.ts`, `details.ts`, `WatchedTitleCard.tsx`, `ref_node_assert`, `useExploreCatalog.ts`, `catalogRepo.ts`, `catalog.ts`, `catalogSearch.ts`, `mappers.ts`, `DrawRoulettePhase.tsx`, `tmdb.test.mts`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
-- **Should `profileRepo.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05352968676951847 - nodes in this community are weakly interconnected._
+- **Should `useTheme` be split into smaller, more focused modules?**
+  _Cohesion score 0.10087719298245613 - nodes in this community are weakly interconnected._
+- **Why does `react-native` connect `react-native` to `useTheme`, `useAuth`, `useProfile.ts`, `useThemedStyles`, `dependencies`, `useMyList.ts`, `app/_layout.tsx`, `tmdb/index.ts`, `react-native`, `useTitleDetailsController.ts`, `react-native`, `react`, `(tabs)/_layout.tsx`, `package.json`, `fetch-tmdb-artwork.mts`, `ThemeContext.tsx`, `secureStore.ts`, `useThemedStyles`, `AuthContext.tsx`, `supabase.ts`, `useExploreCatalog.ts`, `renewalReminders.ts`, `useHomeWelcomeTour.ts`, `catalog.ts`, `DrawRoulettePhase.tsx`, `app/_layout.tsx`, `subscription.ts`?**
+  _High betweenness centrality (0.097) - this node is a cross-community bridge._
+- **Should `useProfile.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.05643896976483763 - nodes in this community are weakly interconnected._
+- **Why does `MediaTitle` connect `tmdb/index.ts` to `useTheme`, `useThemedStyles`, `useDrawHistory.ts`, `useMyList.ts`, `useRouletteFlow.test.mts`, `useAuth`, `react-native`, `useTitleDetailsController.ts`, `react`, `Prioridade média`, `fetch-tmdb-artwork.mts`, `useTitleDetailsController.test.mts`, `WatchedTitleCard.tsx`, `useExploreCatalog.ts`, `catalogRepo.ts`, `catalog.ts`, `catalogSearch.ts`, `DrawRoulettePhase.tsx`, `tmdb.test.mts`?**
+  _High betweenness centrality (0.037) - this node is a cross-community bridge._
+- **Should `useThemedStyles` be split into smaller, more focused modules?**
+  _Cohesion score 0.08090117767537122 - nodes in this community are weakly interconnected._

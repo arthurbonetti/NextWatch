@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { AppIcon, type MaterialIconName } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { ModalPortal } from '@/components/atoms/ModalPortal';

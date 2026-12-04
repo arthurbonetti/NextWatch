@@ -10,7 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { Theme, withAlpha } from '@/constants/theme';

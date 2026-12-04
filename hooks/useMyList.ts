@@ -120,7 +120,8 @@ export function useMyList() {
     queryKey,
     enabled: Boolean(userId),
     networkMode: 'always',
-    refetchOnReconnect: true,
+    // Operações pendentes precisam ser enviadas mesmo com cache recente.
+    refetchOnReconnect: hasToken ? 'always' : false,
     staleTime: 30_000,
     queryFn: async ({ signal }) => {
       if (!userId || !storageKey || !syncedKey || !pendingKey) return EMPTY_TITLES;

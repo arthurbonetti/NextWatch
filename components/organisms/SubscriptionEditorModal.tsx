@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
-import { AnimatedModalShell, ModalSheetScrollView } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell, ModalSheetScrollView } from '@/components/organisms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
 import { ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { SwitchToggle } from '@/components/atoms/SwitchToggle';

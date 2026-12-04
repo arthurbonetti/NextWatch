@@ -20,6 +20,7 @@
 - [Funcionalidades](#funcionalidades)
 - [Stack Tecnológica](#stack-tecnológica)
 - [Estrutura do Projeto](#estrutura-do-projeto)
+- [Arquitetura](docs/ARCHITECTURE.md)
 - [Configuração e Instalação](#configuração-e-instalação)
 - [Scripts Disponíveis](#scripts-disponíveis)
 - [Build Android (EAS)](#build-android-eas)
@@ -94,6 +95,8 @@ A arquitetura opera com sincronização autenticada via Supabase: o catálogo de
 ---
 
 ## Estrutura do Projeto
+
+Veja o [diagrama de arquitetura](docs/ARCHITECTURE.md) para os fluxos de dados, autenticação e lembretes.
 
 ```text
 NextWatch/
@@ -219,4 +222,4 @@ Ao término da build, o link para download do `.apk` será exibido no terminal.
 
 Na tela de login, “Esqueci minha senha” apresenta uma demonstração. Após a validação do e-mail, o aplicativo informa que a simulação terminou. Nenhum e-mail é enviado e a senha não é alterada. A alteração de senha para quem já está autenticado continua disponível no perfil.
 
-O projeto mantém código e testes para uma possível recuperação real, mas o fluxo de solicitação não está conectado à tela do MVP. Para ativá-lo futuramente, será necessário implementar novamente a entrada na interface, configurar um serviço de envio e o template do Supabase, além de testar o processo completo. Se forem usados links HTTPS que abram o app, também será necessário um domínio associado ao Android e ao iOS. Os itens AUD-002 e AUD-018 em `AUDIT.md` registram as verificações pendentes.
+O projeto mantém código e testes para uma possível recuperação real, mas o fluxo de solicitação não está conectado à tela do MVP. Para ativá-lo futuramente, será necessário implementar novamente a entrada na interface, configurar um serviço de envio e o template do Supabase, além de testar o processo completo. Se forem usados links HTTPS que abram o app, também será necessário um domínio associado ao Android e ao iOS.

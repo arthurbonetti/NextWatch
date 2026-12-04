@@ -89,7 +89,17 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   const drawEntryPromiseRef = useRef<Promise<string | null> | null>(null);
   const drawHandledRef = useRef(false);
   const handledDrawNonceRef = useRef<string | null>(null);
-  const isDrawingRef = useRef(false);
+  const drawRequestRef = useRef<AbortController | null>(null);
+  const cancelDrawRequest = useCallback(() => {
+    drawRequestRef.current?.abort();
+    drawRequestRef.current = null;
+    setIsDrawing(false);
+  }, []);
+
+  useEffect(() => () => {
+    drawRequestRef.current?.abort();
+    drawRequestRef.current = null;
+  }, []);
 
   const activeSubscriptions = useMemo(
     () => subscriptions.filter((subscription) => subscription.active),
@@ -238,7 +248,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   );
 
   const startDraw = useCallback(async () => {
-    if (isDrawingRef.current) return;
+    if (drawRequestRef.current) return;
 
     if (!backendConfigured) {
       const winner = pickRouletteWinner(localDrawCandidates, lastDrawnId);
@@ -259,7 +269,8 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
 
     if (enabledServices.length === 0) return;
 
-    isDrawingRef.current = true;
+    const request = new AbortController();
+    drawRequestRef.current = request;
     setIsDrawing(true);
     try {
       const result = await fetchRouletteDraw({
@@ -270,9 +281,9 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
         watchedIds: progressTitleIds,
         excludeId: lastDrawnId,
         limit: 20,
-      });
+      }, request.signal);
 
-      if (!result.winner) return;
+      if (request.signal.aborted || !result.winner) return;
 
       drawEntryPromiseRef.current = null;
       drawHandledRef.current = false;
@@ -287,8 +298,10 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     } catch {
       // Mantém na fase atual caso a consulta falhe
     } finally {
-      isDrawingRef.current = false;
-      setIsDrawing(false);
+      if (!request.signal.aborted) {
+        drawRequestRef.current = null;
+        setIsDrawing(false);
+      }
     }
   }, [
     backendConfigured,
@@ -318,20 +331,19 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     });
 
     const frame = requestAnimationFrame(() => {
+      cancelDrawRequest();
       applyPreset({ kind, genres });
       setIncompleteConfirmVisible(false);
       setPhase('filtros');
       setSpinSession(null);
       setDrawModalVisible(true);
-      if (shouldAutoSpin) {
-        setPendingAutoSpin(true);
-      }
+      setPendingAutoSpin(shouldAutoSpin);
     });
     return () => cancelAnimationFrame(frame);
-  }, [applyPreset, autoSpin, drawGenre, drawKind, drawNonce]);
+  }, [applyPreset, autoSpin, cancelDrawRequest, drawGenre, drawKind, drawNonce]);
 
   useEffect(() => {
-    if (!pendingAutoSpin || !drawModalVisible || drawCandidatesCount === 0 || isDrawingRef.current) {
+    if (!pendingAutoSpin || !drawModalVisible || drawCandidatesCount === 0 || drawRequestRef.current) {
       return;
     }
 
@@ -347,12 +359,13 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   }, []);
 
   const dismissFromSheet = useCallback(() => {
+    cancelDrawRequest();
     setIncompleteConfirmVisible(false);
     setPendingAutoSpin(false);
     setPhase('filtros');
     setSpinSession(null);
     setDrawModalVisible(false);
-  }, []);
+  }, [cancelDrawRequest]);
 
   const handleClose = useCallback(() => {
     if (phase === 'resultado' && spinSession?.winner && !drawHandledRef.current) {
@@ -365,7 +378,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   }, [dismissFromSheet, phase, recordDrawAction, spinSession]);
 
   const handleDrawPress = useCallback(() => {
-    if (drawCandidatesCount === 0 || isDrawingRef.current) return;
+    if (drawCandidatesCount === 0 || drawRequestRef.current) return;
     if (isFetchingCatalog) {
       setIncompleteConfirmVisible(true);
       return;

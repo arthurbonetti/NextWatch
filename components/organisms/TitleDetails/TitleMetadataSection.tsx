@@ -12,6 +12,8 @@ import {
   type TitleRatingSummary,
 } from '@/utils/titleRating';
 
+import { TitleCommunityRatingBadge, TitleMetacriticBadge } from './TitleRatingBadges';
+
 type TitleMetadataSectionProps = {
   title: MediaTitle;
   metacritic: number | null;
@@ -94,66 +96,15 @@ export function TitleMetadataSection({
           />
         </Pressable>
 
-        {metacritic !== null && (
-          <Pressable
-            onPress={onPressRating}
-            style={({ pressed }) => [
-              styles.metacriticBadge,
-              metacritic >= 61
-                ? styles.mcGreen
-                : metacritic >= 40
-                  ? styles.mcYellow
-                  : styles.mcRed,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`Metacritic ${metacritic} de 100`}>
-            <AppText peso="forte" tabular style={styles.metacriticScore}>
-              {metacritic}
-            </AppText>
-            <AppText tipo="legenda" peso="forte" style={styles.metacriticLabel}>
-              MC
-            </AppText>
-          </Pressable>
-        )}
 
-        <Pressable
+        <TitleMetacriticBadge score={metacritic} onPress={onPressRating} presentation="page" />
+        <TitleCommunityRatingBadge
+          hasRatings={hasCommunityRatings}
+          averageLabel={communityAverageLabel}
+          ratingCount={communityCount}
           onPress={onPressRating}
-          style={({ pressed }) => [
-            styles.communityBadge,
-            hasCommunityRatings ? styles.communityBadgeFilled : styles.communityBadgeEmpty,
-            pressed && styles.pressed,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={
-            hasCommunityRatings
-              ? `Média dos usuários: ${communityAverageLabel}, ${formatUserRatingCount(communityCount)}`
-              : 'Média dos usuários: N/A'
-          }>
-          <MaterialIcons
-            name={hasCommunityRatings ? 'people' : 'people-outline'}
-            size={15}
-            color={hasCommunityRatings ? colors.badgeAccentText : colors.textMuted}
-          />
-          <AppText
-            peso="forte"
-            tabular
-            style={[
-              styles.communityBadgeValue,
-              !hasCommunityRatings && styles.communityBadgeValueEmpty,
-            ]}>
-            {communityAverageLabel}
-          </AppText>
-          <AppText
-            tipo="legenda"
-            peso="semiforte"
-            style={[
-              styles.communityBadgeLabel,
-              !hasCommunityRatings && styles.communityBadgeLabelEmpty,
-            ]}>
-            Usuários
-          </AppText>
-        </Pressable>
+          presentation="page"
+        />
       </View>
 
       <View style={styles.communityCard}>
@@ -294,64 +245,6 @@ const createStyles = (theme: Theme) => ({
   },
   ratingInfoIcon: {
     marginLeft: 2,
-  },
-  metacriticBadge: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 4,
-    borderRadius: theme.radius.sm,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-  },
-  mcGreen: {
-    backgroundColor: theme.colors.mcGreen,
-  },
-  mcYellow: {
-    backgroundColor: theme.colors.mcYellow,
-  },
-  mcRed: {
-    backgroundColor: theme.colors.mcRed,
-  },
-  metacriticScore: {
-    color: theme.colors.textOnNavy,
-    fontSize: 14,
-  },
-  metacriticLabel: {
-    color: theme.colors.textOnNavy,
-    fontSize: 10,
-    opacity: 0.9,
-  },
-  communityBadge: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 5,
-    borderRadius: theme.radius.sm,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  communityBadgeFilled: {
-    backgroundColor: theme.colors.badgeAccentBg,
-    borderColor: theme.colors.badgeAccentBorder,
-  },
-  communityBadgeEmpty: {
-    backgroundColor: theme.colors.bgSurface,
-    borderColor: theme.colors.borderSubtle,
-  },
-  communityBadgeValue: {
-    color: theme.colors.badgeAccentText,
-    fontSize: 13.5,
-  },
-  communityBadgeValueEmpty: {
-    color: theme.colors.textSecondary,
-  },
-  communityBadgeLabel: {
-    color: theme.colors.badgeAccentText,
-    fontSize: 11,
-    opacity: 0.85,
-  },
-  communityBadgeLabelEmpty: {
-    color: theme.colors.textMuted,
   },
   communityCard: {
     flexDirection: 'row' as const,

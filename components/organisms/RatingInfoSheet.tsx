@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRef } from 'react';
 import { Platform, Text, View } from 'react-native';
 
-import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
 import { formatAverageRating, getMetacriticScore } from '@/constants/catalog';
 import type { MediaTitle } from '@/types/media';

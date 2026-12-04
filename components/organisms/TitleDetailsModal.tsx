@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { TitleDetailCard } from '@/components/organisms/TitleDetailCard';
 import type { MediaTitle } from '@/types/media';
 import type { Subscription } from '@/types/subscription';

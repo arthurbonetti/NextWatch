@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 
-import { AnimatedModalShell } from '@/components/atoms/AnimatedModalShell';
+import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { DrawFiltersPhase } from '@/components/organisms/DrawModal/DrawFiltersPhase';
 import { DrawResultPhase } from '@/components/organisms/DrawModal/DrawResultPhase';

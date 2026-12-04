@@ -1,11 +1,7 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { LinearGradient } from 'expo-linear-gradient';
-import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, {
+import { LayoutChangeEvent, Pressable, ScrollView, View } from 'react-native';
+import {
   Easing,
-  FadeIn,
   interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
@@ -16,30 +12,22 @@ import Animated, {
 
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
-import { BookmarkIcon } from '@/components/atoms/BookmarkIcon';
-import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
-import { GoldConfettiBurst } from '@/components/atoms/ConfettiBurst';
 import { ExpandableText } from '@/components/atoms/ExpandableText';
-import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
-import { TitleArtwork } from '@/components/atoms/TitleArtwork';
-import {
-  formatAverageRating,
-  getMetacriticScore,
-  getConfirmedTitleServices,
-} from '@/constants/catalog';
-import { Theme, THEME } from '@/constants/theme';
+import { GoldConfettiBurst } from '@/components/atoms/ConfettiBurst';
+import { getConfirmedTitleServices } from '@/constants/catalog';
+import { THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
 import type { Subscription } from '@/types/subscription';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
 import { openStreamingService } from '@/utils/linking';
 import { buildDrawReason } from '@/utils/roulette';
-import {
-  formatUserRatingCount,
-  formatUserRatingOutOfFive,
-  type TitleRatingSummary,
-} from '@/utils/titleRating';
-import { TMDB_CARD_POSTER_SIZE, TMDB_DETAIL_BACKDROP_SIZE } from '@/utils/tmdbImage';
+import type { TitleRatingSummary } from '@/utils/titleRating';
+
+import { createStyles } from './TitleDetailCard.styles';
+import { TitleCardActions, type TitleCardWatchOption } from './TitleDetails/TitleCardActions';
+import { TitleCardBackdrop, TitleCardHeading } from './TitleDetails/TitleCardHero';
+import { TitleCardRatings } from './TitleDetails/TitleCardRatings';
 
 type TitleDetailCardProps = {
   title: MediaTitle;
@@ -133,7 +121,7 @@ export function TitleDetailCard({
       ]
     : matchedSubscriptions;
 
-  const watchOptions: { provider: string; monthlyPrice: number | null }[] =
+  const watchOptions: TitleCardWatchOption[] =
     orderedUserSubscriptions.length > 0
       ? orderedUserSubscriptions.map((sub) => ({
           provider: sub.provider,
@@ -147,30 +135,14 @@ export function TitleDetailCard({
   const hasMultipleWatchOptions = watchOptions.length > 1;
   const primaryProvider = watchOptions[0]?.provider;
 
-  const metacritic = getMetacriticScore(title);
-  const averageRating = formatAverageRating(title);
-  const ratingSourceName = title.ratingSource ?? 'IMDb';
   const reasonText = buildDrawReason(title);
-  const hasCommunityRatings = Boolean(
-    userRatingSummary && userRatingSummary.count > 0 && userRatingSummary.average !== null,
-  );
-  const communityAverageLabel = formatUserRatingOutOfFive(userRatingSummary);
-  const communityCount = userRatingSummary?.count ?? 0;
-  const hasPersonalRating = typeof personalRating === 'number' && Number.isFinite(personalRating);
 
   const confettiProgress = useSharedValue(1);
   const posterScale = useSharedValue(reducedMotion ? 1 : 0.94);
   const ratingGlow = useSharedValue(0);
-  const saveProgress = useSharedValue(saved ? 1 : 0);
-  const diceRotation = useSharedValue(0);
-  const drawerChevronRotation = useSharedValue(0);
 
   const ratingBaseBorder = colors.heroBorder;
   const ratingGlowBorder = colors.accentPrimary;
-  const saveInactiveBg = colors.bgSurfaceAlt;
-  const saveActiveBg = isDark ? colors.savedActiveBg : colors.navy;
-  const saveInactiveBorder = colors.borderSubtle;
-  const saveActiveBorder = isDark ? colors.savedActiveBorder : colors.navy;
 
   useEffect(() => {
     if (reducedMotion) {
@@ -197,29 +169,6 @@ export function TitleDetailCard({
     }
   }, [confettiProgress, posterScale, ratingGlow, reducedMotion, showConfetti, title.id]);
 
-  useEffect(() => {
-    saveProgress.set(
-      reducedMotion
-        ? saved
-          ? 1
-          : 0
-        : withTiming(saved ? 1 : 0, { duration: 150 }),
-    );
-  }, [reducedMotion, saveProgress, saved]);
-
-  useEffect(() => {
-    drawerChevronRotation.set(
-      reducedMotion
-        ? streamingDrawerOpen
-          ? 90
-          : 0
-        : withTiming(streamingDrawerOpen ? 90 : 0, {
-            duration: 240,
-            easing: Easing.bezier(0.22, 1, 0.36, 1),
-          }),
-    );
-  }, [drawerChevronRotation, reducedMotion, streamingDrawerOpen]);
-
   const posterAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: posterScale.get() }],
   }));
@@ -231,27 +180,6 @@ export function TitleDetailCard({
       [ratingBaseBorder, ratingGlowBorder],
     ),
   }), [ratingBaseBorder, ratingGlowBorder]);
-
-  const saveAnimatedStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
-      saveProgress.get(),
-      [0, 1],
-      [saveInactiveBg, saveActiveBg],
-    ),
-    borderColor: interpolateColor(
-      saveProgress.get(),
-      [0, 1],
-      [saveInactiveBorder, saveActiveBorder],
-    ),
-  }), [saveInactiveBg, saveActiveBg, saveInactiveBorder, saveActiveBorder]);
-
-  const diceAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${diceRotation.get()}deg` }],
-  }));
-
-  const drawerChevronAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${drawerChevronRotation.get()}deg` }],
-  }));
 
   const handleDrawerOpenEnd = useCallback(() => {
     scrollViewRef.current?.scrollToEnd({ animated: !reducedMotion });
@@ -288,26 +216,6 @@ export function TitleDetailCard({
     onMarkWatched();
   };
 
-  const handleDrawAnotherPress = () => {
-    if (!onDrawAnother) return;
-    triggerSelectionHaptic();
-    if (!reducedMotion) {
-      diceRotation.set((prev) =>
-        withTiming(prev + 360, {
-          duration: 320,
-          easing: Easing.out(Easing.cubic),
-        }),
-      );
-    }
-    onDrawAnother();
-  };
-
-  const handleOpenTrailer = () => {
-    if (!trailerUrl) return;
-    triggerSelectionHaptic();
-    void Linking.openURL(trailerUrl).catch(() => {});
-  };
-
   const handleScrollLayout = (event: LayoutChangeEvent) => {
     setScrollLayoutHeight(event.nativeEvent.layout.height);
   };
@@ -340,57 +248,16 @@ export function TitleDetailCard({
         onLayout={handleScrollLayout}
         onContentSizeChange={handleContentSizeChange}
         showsVerticalScrollIndicator={false}>
-        <View style={[styles.backdropContainer, { backgroundColor: title.color }]}>
-          <TitleArtwork
-            id={title.id}
-            variant="backdrop"
-            size={TMDB_DETAIL_BACKDROP_SIZE}
-            posterPath={title.tmdbPosterPath}
-            backdropPath={title.tmdbBackdropPath}
-            fallback={
-              <View style={styles.backdropFallback}>
-                <AppIcon name={title.icon} size={48} color={colors.textOnNavy} />
-              </View>
-            }
-          />
-          <LinearGradient
-            colors={[colors.cardFadeTransparent, colors.cardFadeMid, colors.bgSurface]}
-            locations={[0.15, 0.72, 1]}
-            style={styles.backdropGradient}
-          />
-        </View>
+        <TitleCardBackdrop title={title} styles={styles} />
 
         <View style={styles.bodyPadding}>
-          <View style={styles.headerOverlapRow}>
-            <Animated.View
-              style={[
-                styles.posterOverlap,
-                { backgroundColor: title.color, borderColor: colors.bgSurface },
-                posterAnimatedStyle,
-              ]}>
-              <TitleArtwork
-                id={title.id}
-                variant="poster"
-                size={TMDB_CARD_POSTER_SIZE}
-                posterPath={title.tmdbPosterPath}
-                backdropPath={title.tmdbBackdropPath}
-                fallback={<AppIcon name={title.icon} size={30} color={colors.textOnNavy} />}
-              />
-            </Animated.View>
-
-            <View style={styles.headerCopy}>
-              <AppText tipo="legenda" peso="forte" style={[styles.eyebrow, { color: colors.accentLink }]}>
-                {eyebrow}
-              </AppText>
-              <AppText tipo="titulo" familia="editorial" peso="forte" style={styles.title} numberOfLines={3}>
-                {title.title}
-              </AppText>
-              <AppText tipo="legenda" tabular style={styles.meta}>
-                {title.year || 'Ano não informado'} · {title.kind}
-                {displayDuration ? ` · ${displayDuration}` : ''}
-              </AppText>
-            </View>
-          </View>
+          <TitleCardHeading
+            title={title}
+            styles={styles}
+            eyebrow={eyebrow}
+            displayDuration={displayDuration}
+            posterAnimatedStyle={posterAnimatedStyle}
+          />
 
           {showWhyReason && (
             <View
@@ -408,199 +275,22 @@ export function TitleDetailCard({
             </View>
           )}
 
-          <View style={styles.ratingRow}>
-            <Pressable
-              onPress={() => {
-                triggerSelectionHaptic();
-                setShowRatingInfo((prev) => !prev);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Nota do público ${title.imdbRating} de 10 no ${ratingSourceName}. Toque para entender.`}>
-              <Animated.View style={[styles.ratingBadge, ratingAnimatedStyle]}>
-                <MaterialIcons name="star" size={16} color={colors.accentPrimary} />
-                <AppText peso="forte" tabular style={styles.ratingValue}>
-                  {title.imdbRating}
-                </AppText>
-                <AppText peso="forte" style={styles.ratingSource}>
-                  {ratingSourceName}
-                </AppText>
-              </Animated.View>
-            </Pressable>
-
-            {metacritic !== null && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.metacriticBadge,
-                  metacritic >= 61 ? styles.mcGreen : metacritic >= 40 ? styles.mcYellow : styles.mcRed,
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  setShowRatingInfo((prev) => !prev);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Nota ${metacritic} de 100 no Metacritic`}>
-                <AppText peso="forte" tabular style={styles.metacriticScore}>
-                  {metacritic}
-                </AppText>
-                <AppText peso="forte" style={styles.metacriticLabel}>
-                  MC
-                </AppText>
-              </Pressable>
-            )}
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.communityBadge,
-                hasCommunityRatings ? styles.communityBadgeFilled : styles.communityBadgeEmpty,
-                pressed && styles.pressed,
-              ]}
-              onPress={() => {
-                triggerSelectionHaptic();
-                setShowRatingInfo((prev) => !prev);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={
-                hasCommunityRatings
-                  ? `Média dos usuários: ${communityAverageLabel}`
-                  : 'Média dos usuários: N/A'
-              }>
-              <MaterialIcons
-                name={hasCommunityRatings ? 'people' : 'people-outline'}
-                size={15}
-                color={hasCommunityRatings ? colors.badgeAccentText : colors.textMuted}
-              />
-              <AppText
-                peso="forte"
-                tabular
-                style={
-                  hasCommunityRatings
-                    ? styles.communityValueFilled
-                    : styles.communityValueEmpty
-                }>
-                {communityAverageLabel}
-              </AppText>
-            </Pressable>
-
-            {canRate && onPressRate && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.rateChipButton,
-                  hasPersonalRating && styles.rateChipButtonEdit,
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  onPressRate();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  hasPersonalRating ? `Alterar sua nota (${personalRating} de 5)` : 'Avaliar título'
-                }>
-                <MaterialIcons
-                  name={hasPersonalRating ? 'edit' : 'star'}
-                  size={15}
-                  color={hasPersonalRating ? colors.badgeAccentText : colors.textOnAccent}
-                />
-                <AppText
-                  tipo="legenda"
-                  peso="forte"
-                  style={hasPersonalRating ? styles.rateChipTextEdit : styles.rateChipText}>
-                  {hasPersonalRating ? `${personalRating}/5` : 'Avaliar'}
-                </AppText>
-              </Pressable>
-            )}
-
-            {trailerUrl && (
-              <Pressable
-                style={({ pressed }) => [styles.trailerButton, pressed && styles.pressed]}
-                onPress={handleOpenTrailer}
-                accessibilityRole="button"
-                accessibilityLabel="Ver trailer no YouTube">
-                <MaterialIcons name="play-circle-outline" size={17} color={colors.savedActiveText} />
-                <AppText tipo="legenda" peso="forte" style={styles.trailerButtonText}>
-                  Ver trailer
-                </AppText>
-              </Pressable>
-            )}
-
-            {orderedUserSubscriptions.length === 0 && (
-              <View style={styles.providerLogosRight}>
-                <ServiceLogoList
-                  services={uniqueTitleServices}
-                  size={30}
-                  maxVisible={2}
-                  overflowSize={28}
-                  overflowExpanded={showAllProviders}
-                  onPressOverflow={() => {
-                    triggerSelectionHaptic();
-                    setShowAllProviders((prev) => !prev);
-                  }}
-                />
-              </View>
-            )}
-          </View>
-
-          <CollapsibleSection
-            key={`rating-${title.id}`}
-            expanded={showRatingInfo}
-            slideOffset={-6}
-            openDuration={230}
-            closeDuration={180}
-            contentContainerStyle={styles.ratingTooltipSpacer}>
-            <View style={styles.ratingTooltip}>
-              <View style={styles.ratingTooltipHeader}>
-                <AppText tipo="legenda" peso="forte" style={styles.ratingTooltipTitle}>
-                  Fontes das avaliações
-                </AppText>
-                <Pressable
-                  onPress={() => {
-                    triggerSelectionHaptic();
-                    setShowRatingInfo(false);
-                  }}
-                  style={styles.tooltipCloseButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Fechar explicação das notas">
-                  <AppIcon name="close" size={16} color={colors.textSubtle} />
-                </Pressable>
-              </View>
-              <AppText tipo="legenda" style={styles.ratingTooltipText}>
-                {`• ${ratingSourceName}: nota do público de 0 a 10.`}
-              </AppText>
-              {metacritic !== null && (
-                <AppText tipo="legenda" style={styles.ratingTooltipText}>
-                  • MC (Metacritic): nota da crítica especializada de 0 a 100.
-                </AppText>
-              )}
-              <AppText tipo="legenda" style={styles.ratingTooltipText}>
-                {`• ★ ${averageRating}: média exibida nas listas e filtros.`}
-              </AppText>
-              <AppText tipo="legenda" style={styles.ratingTooltipText}>
-                {`• Usuários NextWatch: ${hasCommunityRatings ? `${communityAverageLabel} (${formatUserRatingCount(communityCount)})` : 'N/A (ainda sem avaliações)'}.`}
-              </AppText>
-            </View>
-          </CollapsibleSection>
-
-          <CollapsibleSection
-            key={`providers-${title.id}`}
-            expanded={
-              orderedUserSubscriptions.length === 0 && showAllProviders && uniqueTitleServices.length > 2
-            }
-            slideOffset={-6}
-            openDuration={220}
-            closeDuration={170}
-            contentContainerStyle={styles.allProvidersSpacer}>
-            <View style={styles.allProvidersRow}>
-              {uniqueTitleServices.map((serviceName) => (
-                <View key={serviceName} style={styles.providerPill}>
-                  <ServiceLogo name={serviceName} size={18} />
-                  <AppText tipo="legenda" peso="forte" style={styles.providerPillText}>
-                    {serviceName}
-                  </AppText>
-                </View>
-              ))}
-            </View>
-          </CollapsibleSection>
+          <TitleCardRatings
+            title={title}
+            styles={styles}
+            ratingAnimatedStyle={ratingAnimatedStyle}
+            trailerUrl={trailerUrl}
+            uniqueTitleServices={uniqueTitleServices}
+            showProviderLogos={orderedUserSubscriptions.length === 0}
+            showRatingInfo={showRatingInfo}
+            showAllProviders={showAllProviders}
+            setShowRatingInfo={setShowRatingInfo}
+            setShowAllProviders={setShowAllProviders}
+            userRatingSummary={userRatingSummary}
+            personalRating={personalRating}
+            canRate={canRate}
+            onPressRate={onPressRate}
+          />
 
           <AppText peso="medio" style={styles.genres}>
             {title.genres.join(' · ')}
@@ -628,597 +318,23 @@ export function TitleDetailCard({
             />
           </View>
 
-          <View style={styles.actionsBlock}>
-            <View>
-              <View style={styles.primaryActionsRow}>
-                <Pressable
-                  onPress={handleSavePress}
-                  accessibilityRole="button"
-                  accessibilityLabel={saved ? 'Remover da minha lista' : 'Salvar na minha lista'}
-                  accessibilityState={{ selected: saved }}>
-                  <Animated.View style={[styles.saveButton, saveAnimatedStyle]}>
-                    <BookmarkIcon
-                      saved={saved}
-                      itemKey={title.id}
-                      size={22}
-                      color={colors.savedActiveIcon}
-                      inactiveColor={isDark ? colors.textPrimary : colors.navy}
-                      badgeColor={colors.accentPrimary}
-                      badgeBorderColor={isDark ? colors.savedActiveBg : colors.navy}
-                    />
-                  </Animated.View>
-                </Pressable>
-
-                {primaryProvider && (
-                  <Pressable
-                    style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed]}
-                    onPress={handlePrimaryWatchPress}
-                    accessibilityRole="button"
-                    accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
-                    accessibilityLabel={
-                      hasMultipleWatchOptions
-                        ? orderedUserSubscriptions.length > 1
-                          ? 'Assistir em um dos seus streamings'
-                          : 'Escolher onde assistir'
-                        : `Assistir no ${primaryProvider}`
-                    }>
-                    {!hasMultipleWatchOptions && <ServiceLogo name={primaryProvider} size={22} />}
-                    <AppText
-                      peso="forte"
-                      numberOfLines={2}
-                      style={[
-                        styles.primaryCtaText,
-                        hasMultipleWatchOptions && styles.primaryCtaMultiText,
-                      ]}>
-                      {hasMultipleWatchOptions
-                        ? orderedUserSubscriptions.length > 1
-                          ? 'Assistir em um dos seus streamings'
-                          : 'Escolha onde assistir'
-                        : `Assistir no ${primaryProvider}`}
-                    </AppText>
-                    {hasMultipleWatchOptions ? (
-                      <Animated.View style={drawerChevronAnimatedStyle}>
-                        <MaterialIcons name="chevron-right" size={21} color={colors.textOnAccent} />
-                      </Animated.View>
-                    ) : (
-                      <MaterialIcons name="open-in-new" size={18} color={colors.textOnAccent} />
-                    )}
-                  </Pressable>
-                )}
-              </View>
-
-              <CollapsibleSection
-                key={`drawer-${title.id}`}
-                expanded={hasMultipleWatchOptions && streamingDrawerOpen}
-                slideOffset={-8}
-                openDuration={260}
-                closeDuration={200}
-                contentContainerStyle={styles.streamingDrawerSpacer}
-                onOpenEnd={handleDrawerOpenEnd}>
-                <View style={styles.streamingDrawer}>
-                  <AppText tipo="legenda" peso="forte" style={styles.streamingDrawerLabel}>
-                    Escolha qual app abrir:
-                  </AppText>
-                  <View style={styles.streamingDrawerList}>
-                    {watchOptions.map((option, index) => (
-                      <Animated.View
-                        key={option.provider}
-                        entering={
-                          reducedMotion
-                            ? undefined
-                            : FadeIn.delay(Math.min(index, 4) * 35).duration(180)
-                        }>
-                        <Pressable
-                          style={({ pressed }) => [styles.streamingOptionRow, pressed && styles.pressed]}
-                          onPress={() => handleOpenProvider(option.provider)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Abrir no ${option.provider}`}>
-                          <ServiceLogo name={option.provider} size={28} />
-                          <View style={styles.streamingOptionCopy}>
-                            <AppText tipo="legenda" peso="forte" style={styles.streamingOptionName}>
-                              Abrir no {option.provider}
-                            </AppText>
-                            {option.monthlyPrice !== null && (
-                              <AppText tipo="legenda" style={styles.streamingOptionMeta}>
-                                Incluído na sua assinatura
-                              </AppText>
-                            )}
-                          </View>
-                          <MaterialIcons name="open-in-new" size={18} color={colors.accentLink} />
-                        </Pressable>
-                      </Animated.View>
-                    ))}
-                  </View>
-                </View>
-              </CollapsibleSection>
-            </View>
-
-            {(onMarkWatched || onDrawAnother) && (
-              <View style={styles.secondaryActionsRow}>
-                {onMarkWatched && (
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.secondaryActionButton,
-                      markedWatched && styles.watchedConfirmedButton,
-                      pressed && !markedWatched && styles.pressed,
-                    ]}
-                    onPress={handleMarkWatchedPress}
-                    accessibilityRole="button"
-                    accessibilityState={{ checked: markedWatched }}>
-                    <MaterialIcons
-                      name={markedWatched ? 'check-circle' : 'visibility'}
-                      size={17}
-                      color={markedWatched ? colors.successText : colors.textPrimary}
-                    />
-                    <AppText
-                      tipo="legenda"
-                      peso="forte"
-                      numberOfLines={1}
-                      style={[styles.secondaryActionText, markedWatched && styles.watchedConfirmedText]}>
-                      {markedWatched ? 'Desmarcar assistido' : 'Marcar como assistido'}
-                    </AppText>
-                  </Pressable>
-                )}
-
-                {onDrawAnother && (
-                  <Pressable
-                    style={({ pressed }) => [styles.redrawButton, pressed && styles.pressed]}
-                    onPress={handleDrawAnotherPress}
-                    accessibilityRole="button"
-                    accessibilityLabel="Sortear outro título">
-                    <Animated.View style={diceAnimatedStyle}>
-                      <MaterialIcons name="casino" size={18} color={colors.savedActiveText} />
-                    </Animated.View>
-                    <AppText tipo="legenda" peso="forte" style={styles.redrawText}>
-                      Sortear outro
-                    </AppText>
-                  </Pressable>
-                )}
-              </View>
-            )}
-          </View>
+          <TitleCardActions
+            titleId={title.id}
+            styles={styles}
+            saved={saved}
+            watchOptions={watchOptions}
+            hasMultipleSubscribedOptions={orderedUserSubscriptions.length > 1}
+            streamingDrawerOpen={streamingDrawerOpen}
+            markedWatched={markedWatched}
+            onSavePress={handleSavePress}
+            onPrimaryWatchPress={handlePrimaryWatchPress}
+            onOpenProvider={handleOpenProvider}
+            onDrawerOpenEnd={handleDrawerOpenEnd}
+            onMarkWatched={onMarkWatched && handleMarkWatchedPress}
+            onDrawAnother={onDrawAnother}
+          />
         </View>
       </ScrollView>
     </View>
   );
 }
-
-const createStyles = (theme: Theme) => ({
-  card: {
-    width: '100%' as const,
-    maxHeight: '100%' as const,
-    borderRadius: theme.radius.card,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurface,
-    overflow: 'hidden' as const,
-  },
-  pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
-  },
-  backdropContainer: {
-    height: 156,
-    overflow: 'hidden' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  backdropFallback: {
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  backdropGradient: {
-    ...StyleSheet.absoluteFill,
-  },
-  closeButton: {
-    position: 'absolute' as const,
-    top: theme.spacing.md,
-    right: theme.spacing.md,
-    zIndex: 5,
-    width: theme.touchTarget.min,
-    height: theme.touchTarget.min,
-    borderRadius: theme.radius.full,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: theme.colors.closeOverlay,
-  },
-  scrollView: {
-    flexShrink: 1,
-  },
-  scrollContent: {
-    paddingBottom: theme.spacing.s20,
-  },
-  bodyPadding: {
-    paddingHorizontal: theme.spacing.s18,
-  },
-  headerOverlapRow: {
-    zIndex: 2,
-    flexDirection: 'row' as const,
-    alignItems: 'flex-end' as const,
-    gap: theme.spacing.xl,
-    marginTop: -(theme.spacing.s32 + theme.spacing.xxl),
-    marginBottom: theme.spacing.lg,
-  },
-  posterOverlap: {
-    width: 84,
-    height: 122,
-    borderRadius: theme.radius.md,
-    borderWidth: 2.5,
-    overflow: 'hidden' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  headerCopy: {
-    flex: 1,
-    paddingTop: theme.spacing.s32 + theme.spacing.s20,
-  },
-  eyebrow: {
-    letterSpacing: 1.3,
-    marginBottom: theme.spacing.xs,
-  },
-  title: {
-    color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.title,
-    lineHeight: theme.lineHeights.title,
-    letterSpacing: -0.4,
-    marginBottom: theme.spacing.xs,
-  },
-  meta: {
-    color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.bodySm,
-    lineHeight: theme.lineHeights.bodySm,
-  },
-  reasonPill: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    marginBottom: theme.spacing.lg,
-  },
-  reasonDot: {
-    width: theme.spacing.md,
-    height: theme.spacing.md,
-    borderRadius: theme.radius.full,
-  },
-  reasonText: {
-    flex: 1,
-    color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.bodySm,
-    lineHeight: theme.lineHeights.bodySm,
-  },
-  ratingRow: {
-    flexDirection: 'row' as const,
-    flexWrap: 'wrap' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-    marginBottom: theme.spacing.lg,
-  },
-  ratingBadge: {
-    minHeight: theme.touchTarget.min - theme.spacing.xs,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.base,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.heroBg,
-    borderWidth: 1.5,
-  },
-  ratingValue: {
-    color: theme.colors.textOnNavy,
-    fontSize: theme.fontSizes.body,
-    lineHeight: theme.lineHeights.bodySm,
-  },
-  ratingSource: {
-    color: theme.colors.accentPrimary,
-    fontSize: theme.fontSizes.xs,
-    lineHeight: theme.lineHeights.xs,
-    letterSpacing: 0.4,
-  },
-  metacriticBadge: {
-    minHeight: theme.touchTarget.min - theme.spacing.xs,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radius.md,
-  },
-  mcGreen: { backgroundColor: theme.colors.mcGreen },
-  mcYellow: { backgroundColor: theme.colors.mcYellow },
-  mcRed: { backgroundColor: theme.colors.mcRed },
-  metacriticScore: {
-    color: theme.colors.textOnNavy,
-    fontSize: theme.fontSizes.body,
-    lineHeight: theme.lineHeights.bodySm,
-  },
-  metacriticLabel: {
-    color: theme.colors.textOnNavy,
-    fontSize: theme.fontSizes.xs,
-    lineHeight: theme.lineHeights.xs,
-  },
-  communityBadge: {
-    minHeight: theme.touchTarget.min - theme.spacing.xs,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.base,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-  },
-  communityBadgeFilled: {
-    backgroundColor: theme.colors.badgeAccentBg,
-    borderColor: theme.colors.badgeAccentBorder,
-  },
-  communityBadgeEmpty: {
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    borderColor: theme.colors.borderSubtle,
-  },
-  communityValueFilled: {
-    color: theme.colors.badgeAccentText,
-    fontSize: theme.fontSizes.bodySm,
-  },
-  communityValueEmpty: {
-    color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.bodySm,
-  },
-  rateChipButton: {
-    minHeight: theme.touchTarget.min - theme.spacing.xs,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 5,
-    paddingHorizontal: theme.spacing.lg,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.accentPrimary,
-    borderWidth: 1,
-    borderColor: theme.colors.accentPrimary,
-  },
-  rateChipButtonEdit: {
-    backgroundColor: theme.colors.badgeAccentBg,
-    borderColor: theme.colors.badgeAccentBorder,
-  },
-  rateChipText: {
-    color: theme.colors.textOnAccent,
-    fontSize: theme.fontSizes.bodySm,
-  },
-  rateChipTextEdit: {
-    color: theme.colors.badgeAccentText,
-    fontSize: theme.fontSizes.bodySm,
-  },
-  trailerButton: {
-    minHeight: theme.touchTarget.min,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.lg,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.savedActiveBg,
-    borderWidth: 1,
-    borderColor: theme.colors.savedActiveBorder,
-  },
-  trailerButtonText: {
-    color: theme.colors.savedActiveText,
-    fontSize: theme.fontSizes.bodySm,
-  },
-  providerLogosRight: {
-    marginLeft: 'auto' as const,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-  },
-  ratingTooltipSpacer: {
-    paddingBottom: theme.spacing.lg,
-  },
-  ratingTooltip: {
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.base,
-    gap: theme.spacing.xs,
-  },
-  ratingTooltipHeader: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    marginBottom: theme.spacing.xxs,
-  },
-  ratingTooltipTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.caption,
-  },
-  tooltipCloseButton: {
-    minWidth: theme.touchTarget.min,
-    minHeight: theme.touchTarget.min,
-    alignItems: 'flex-end' as const,
-    justifyContent: 'center' as const,
-  },
-  ratingTooltipText: {
-    color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.caption,
-    lineHeight: theme.lineHeights.caption,
-  },
-  allProvidersSpacer: {
-    paddingBottom: theme.spacing.lg,
-  },
-  allProvidersRow: {
-    flexDirection: 'row' as const,
-    flexWrap: 'wrap' as const,
-    gap: theme.spacing.sm,
-  },
-  providerPill: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-  },
-  providerPillText: {
-    color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.sm,
-  },
-  genres: {
-    color: theme.colors.textWarm,
-    fontSize: theme.fontSizes.bodySm,
-    lineHeight: theme.lineHeights.bodySm,
-    marginBottom: theme.spacing.lg,
-  },
-  sectionTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.sub,
-    lineHeight: theme.lineHeights.sub,
-    marginBottom: theme.spacing.sm,
-  },
-  synopsis: {
-    color: theme.colors.textStrongBody,
-    fontSize: theme.fontSizes.body,
-    lineHeight: theme.lineHeights.sub,
-  },
-  expandButton: {
-    minHeight: theme.touchTarget.min,
-    alignSelf: 'flex-start' as const,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.xs,
-    marginTop: theme.spacing.xs,
-    marginBottom: theme.spacing.md,
-  },
-  expandButtonText: {
-    color: theme.colors.accentLink,
-    fontSize: theme.fontSizes.bodySm,
-  },
-  actionsBlock: {
-    gap: theme.spacing.base,
-    paddingTop: theme.spacing.xs,
-  },
-  primaryActionsRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.base,
-  },
-  saveButton: {
-    width: theme.touchTarget.button,
-    height: theme.touchTarget.button,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  primaryCta: {
-    flex: 1,
-    minHeight: theme.touchTarget.button,
-    borderRadius: theme.radius.lg,
-    backgroundColor: theme.colors.accentPrimary,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.sm,
-  },
-  primaryCtaText: {
-    color: theme.colors.textOnAccent,
-    fontSize: theme.fontSizes.body,
-    flexShrink: 1,
-  },
-  primaryCtaMultiText: {
-    fontSize: theme.fontSizes.bodyMd,
-    lineHeight: theme.lineHeights.bodySm,
-    textAlign: 'center' as const,
-  },
-  streamingDrawerSpacer: {
-    paddingTop: theme.spacing.base,
-  },
-  streamingDrawer: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    padding: theme.spacing.md,
-    gap: theme.spacing.md,
-  },
-  streamingDrawerLabel: {
-    color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.caption,
-    paddingHorizontal: theme.spacing.xs,
-  },
-  streamingDrawerList: {
-    gap: theme.spacing.sm,
-  },
-  streamingOptionRow: {
-    minHeight: theme.touchTarget.min + theme.spacing.xs,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.base,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurface,
-  },
-  streamingOptionCopy: {
-    flex: 1,
-  },
-  streamingOptionName: {
-    color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.bodyMd,
-    lineHeight: theme.lineHeights.bodySm,
-  },
-  streamingOptionMeta: {
-    color: theme.colors.textMuted,
-    fontSize: theme.fontSizes.caption,
-    lineHeight: theme.lineHeights.caption,
-  },
-  secondaryActionsRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.base,
-  },
-  secondaryActionButton: {
-    flex: 1,
-    minHeight: theme.touchTarget.min,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.lg,
-  },
-  watchedConfirmedButton: {
-    backgroundColor: theme.colors.bgSuccess,
-    borderColor: theme.colors.borderSuccess,
-  },
-  secondaryActionText: {
-    color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.bodySm,
-  },
-  watchedConfirmedText: {
-    color: theme.colors.successText,
-  },
-  redrawButton: {
-    minHeight: theme.touchTarget.min,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.savedActiveBorder,
-    backgroundColor: theme.colors.savedActiveBg,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.xl,
-  },
-  redrawText: {
-    color: theme.colors.savedActiveText,
-    fontSize: theme.fontSizes.bodySm,
-  },
-});

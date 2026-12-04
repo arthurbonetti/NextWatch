@@ -7,7 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { ModalSheetScrollView } from '@/components/atoms/AnimatedModalShell';
+import { ModalSheetScrollView } from '@/components/organisms/AnimatedModalShell';
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { BottomFadeScrim } from '@/components/atoms/BottomFadeScrim';
