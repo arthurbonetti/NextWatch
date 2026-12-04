@@ -519,12 +519,7 @@ A tabela registra os 51 achados originais, incluindo os concluídos. Na revisão
     **Design · Média**  
     **Local** — `components/organisms/SubscriptionEditorModal.tsx:217` (SubscriptionEditorModal) · `app/subscriptions.tsx:197` (SubscriptionsScreen) · `services/repositories/subscriptionsRepo.ts:92` (upsertSubscription)
 
-    O controle promete aviso antes da cobrança. O código persiste renewal_alert e alert_days e mostra um selo, mas não existe agendador ou envio versionado.
-
-    **Como corrigir e verificar**
-
-    1. Para o comportamento atual, rotular a opção como preferência registrada e explicar o que o usuário pode consultar. Se a entrega de alertas fizer parte do produto, integrar o agendamento antes de exibir a promessa.
-    2. Verificar se a interface corresponde ao comportamento em criação, pausa, alteração de dia e exclusão. Para entrega de notificações, cobrir recusa de permissão, fuso e meses mais curtos.
+    O painel exibe o estado dos lembretes locais e oferece ações para permitir notificações, abrir os Ajustes ou tentar agendar novamente. O agendamento no Android e no iOS acompanha as preferências salvas, calcula a data de meses curtos e remove os lembretes da conta no logout. A configuração e a validação estão descritas na seção Gestão de Assinaturas do README.
 
 38. [x] **AUD-038 · Detectar reconexão enquanto o app permanece aberto**
 

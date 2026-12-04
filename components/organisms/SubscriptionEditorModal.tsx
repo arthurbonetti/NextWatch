@@ -9,6 +9,7 @@ import { SwitchToggle } from '@/components/atoms/SwitchToggle';
 import { SUBSCRIPTION_PROVIDERS } from '@/constants/subscriptions';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { useRenewalReminders } from '@/contexts/RenewalRemindersContext';
 import type { Subscription, SubscriptionProvider } from '@/types/subscription';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
@@ -23,7 +24,7 @@ type SubscriptionEditorModalProps = {
   visible?: boolean;
   initialSubscription?: Subscription;
   onClose: () => void;
-  onSave: (subscription: Subscription) => void;
+  onSave: (subscription: Subscription) => Promise<void>;
 };
 
 export function SubscriptionEditorModal({
@@ -34,14 +35,16 @@ export function SubscriptionEditorModal({
 }: SubscriptionEditorModalProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { supported, permission } = useRenewalReminders();
 
   const [provider, setProvider] = useState(initialSubscription?.provider ?? SUBSCRIPTION_PROVIDERS[0].name);
   const [monthlyPrice, setMonthlyPrice] = useState(initialSubscription?.monthlyPrice.toFixed(2).replace('.', ',') ?? '');
   const [billingDay, setBillingDay] = useState(initialSubscription?.billingDay.toString() ?? '');
-  const [renewalAlert, setRenewalAlert] = useState(initialSubscription?.renewalAlert ?? true);
+  const [renewalAlert, setRenewalAlert] = useState(initialSubscription?.renewalAlert ?? false);
   const [alertDays, setAlertDays] = useState<1 | 3 | 7>(initialSubscription?.alertDays ?? 3);
   const [focusedField, setFocusedField] = useState<'price' | 'day' | null>(null);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [errorField, setErrorField] = useState<SubscriptionFormField | null>(null);
   const formIdPrefix = `nw-sub-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const priceLabelId = `${formIdPrefix}-price-label`;
@@ -80,7 +83,7 @@ export function SubscriptionEditorModal({
       setProvider(initialSubscription?.provider ?? SUBSCRIPTION_PROVIDERS[0].name);
       setMonthlyPrice(initialSubscription?.monthlyPrice.toFixed(2).replace('.', ',') ?? '');
       setBillingDay(initialSubscription?.billingDay.toString() ?? '');
-      setRenewalAlert(initialSubscription?.renewalAlert ?? true);
+      setRenewalAlert(initialSubscription?.renewalAlert ?? false);
       setAlertDays(initialSubscription?.alertDays ?? 3);
       setFocusedField(null);
       setError('');
@@ -97,7 +100,8 @@ export function SubscriptionEditorModal({
     return () => clearTimeout(timer);
   }, [initialSubscription, scrollToProvider, visible]);
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     const result = buildValidatedSubscription({
       id: initialSubscription?.id,
       provider,
@@ -120,7 +124,14 @@ export function SubscriptionEditorModal({
 
     setError('');
     setErrorField(null);
-    onSave(result.subscription);
+    setSaving(true);
+    try {
+      await onSave(result.subscription);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível salvar a assinatura.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -286,18 +297,24 @@ export function SubscriptionEditorModal({
               <MaterialIcons name="event-note" size={19} color={colors.accentLink} />
             </View>
             <View style={styles.alertCopy}>
-              <AppText tipo="legenda" peso="forte" style={styles.alertTitle}>Preferência de renovação</AppText>
-              <AppText tipo="legenda" style={styles.helper}>Escolha com quantos dias de antecedência você prefere acompanhar a cobrança. O prazo fica visível no painel.</AppText>
+              <AppText tipo="legenda" peso="forte" style={styles.alertTitle}>Lembrete de renovação</AppText>
+              <AppText tipo="legenda" style={styles.helper}>
+                {supported
+                  ? permission === 'granted'
+                    ? 'Receba uma notificação às 9h, antes da cobrança de uma assinatura ativa.'
+                    : 'Para receber o aviso às 9h, salve esta preferência e permita as notificações no painel Assinaturas.'
+                  : 'Salve a preferência para receber o lembrete no app instalado para Android ou iOS.'}
+              </AppText>
             </View>
             <SwitchToggle
               value={renewalAlert}
               onToggle={() => setRenewalAlert((prev) => !prev)}
-              accessibilityLabel="Registrar preferência de renovação"
+              accessibilityLabel="Ativar lembrete de renovação"
               style={styles.switchToggle}
             />
           </View>
           {renewalAlert && (
-            <View accessibilityRole="radiogroup" accessibilityLabel="Antecedência para acompanhar a renovação" style={styles.reminderOptions}>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Antecedência do lembrete de renovação" style={styles.reminderOptions}>
               {RENEWAL_ALERT_DAY_OPTIONS.map((days) => (
                 <Pressable
                   key={days}
@@ -333,9 +350,9 @@ export function SubscriptionEditorModal({
             {error}
           </AppText>
         ) : null}
-        <Pressable style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]} onPress={save} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]} onPress={() => { void save(); }} disabled={saving} accessibilityRole="button">
           <AppText peso="forte" style={styles.saveText}>
-            {initialSubscription ? 'Salvar alterações' : 'Adicionar assinatura'}
+            {saving ? 'Salvando…' : initialSubscription ? 'Salvar alterações' : 'Adicionar assinatura'}
           </AppText>
           <MaterialIcons name="check" size={19} color={colors.textOnAccent} />
         </Pressable>

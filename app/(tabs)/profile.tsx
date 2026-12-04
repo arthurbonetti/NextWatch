@@ -130,8 +130,10 @@ export default function ProfileTabScreen() {
       setLogoutError('');
       const { remoteRevocationPending } = await signOut();
       router.replace({ pathname: '/(auth)/login', params: remoteRevocationPending ? { logout: 'local' } : {} });
-    } catch {
-      setLogoutError('Não foi possível confirmar a saída deste aparelho. Tente sair novamente.');
+    } catch (error) {
+      setLogoutError(error instanceof Error
+        ? error.message
+        : 'Não foi possível confirmar a saída deste aparelho. Tente sair novamente.');
     }
   };
 

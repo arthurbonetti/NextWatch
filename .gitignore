@@ -19,6 +19,7 @@ expo-env.d.ts
 *.mobileprovision
 /ios
 /android
+/modules/*/android/build/
 
 # Metro & Bundler
 .metro-health-check*

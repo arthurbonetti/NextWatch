@@ -57,7 +57,17 @@ A arquitetura opera com sincronização autenticada via Supabase: o catálogo de
 ### Gestão de Assinaturas
 - Painel financeiro com total mensal ativo e projeção de custo anual em Reais (`BRL`).
 - Cadastro, edição, ativação/pausa e remoção de provedores (Netflix, Disney+, Max, Prime Video, Globoplay, Apple TV+, Crunchyroll, entre outros).
-- Configuração de dia de cobrança e alertas de renovação (`1`, `3` ou `7` dias de antecedência).
+- Lembretes locais de renovação para assinaturas ativas, às 9h no horário do aparelho, com 1, 3 ou 7 dias de antecedência. Nos meses mais curtos, a cobrança fica no último dia do mês.
+- Para autorizar o primeiro lembrete, ative a opção na assinatura, salve e toque em **Permitir notificações** no painel **Assinaturas**. Preferências cadastradas anteriormente aparecem no mesmo painel. Se a permissão estiver bloqueada, use **Abrir Ajustes**. A preferência também fica disponível na web, e os avisos são entregues no app instalado.
+- O app reconcilia os lembretes na abertura, ao voltar ao primeiro plano e quando as assinaturas mudam. O logout limpa os lembretes da conta neste aparelho. A fila é renovada para até seis cobranças por assinatura quando o app é usado. No iOS, os avisos mais próximos têm prioridade dentro do limite de 64 notificações pendentes.
+- No Android, use um build nativo do NextWatch. Quando o Android restringir alarmes exatos, o aviso poderá chegar depois das 9h. Para liberar o horário exato em versões compatíveis, use **Ajustes → Apps → Acesso especial → Alarmes e lembretes → NextWatch**. Os nomes dos menus variam por fabricante. [Expo Notifications no SDK 57](https://docs.expo.dev/versions/v57.0.0/sdk/notifications/) · [Alarmes no Android](https://developer.android.com/develop/background-work/services/alarms)
+
+#### Validação manual dos lembretes
+
+1. Instale um build nativo com `npm run android` ou, em um Mac com Xcode, `npm run ios -- --device`. Entre em uma conta de teste que já tenha uma assinatura ativa com lembrete ligado. Ao abrir o app, confirme que a permissão só é pedida quando você toca em **Permitir notificações** no painel **Assinaturas**.
+2. Recuse a permissão e confira a mensagem no painel. Use **Permitir notificações** novamente se a opção estiver disponível, ou **Abrir Ajustes** para habilitar as notificações do NextWatch. Volte ao app e confira o selo **Lembrete ativo**.
+3. Em um aparelho de teste, poucos minutos antes das 9h locais, salve uma assinatura ativa com cobrança no dia seguinte e antecedência de **1 dia**. Se precisar escolher uma data para o teste, use o dia 14 às 8h58 e cobrança no dia 15. Coloque o app em segundo plano e confira, às 9h, que chegou um único aviso com o serviço e a data do dia 15. Restaure os ajustes automáticos de data e hora depois do teste.
+4. Repita com a assinatura pausada, excluída, com o lembrete desligado ou após sair da conta. O aviso previsto para aquele ciclo deve desaparecer. Para verificar o fuso, agende com um fuso, coloque o app em segundo plano, mude para outro antes do horário e confira a entrega às 9h do novo fuso.
 
 ### Minha Lista e Histórico de Sorteios
 - Coleção persistente de títulos salvos para assistir depois (`Minha Lista`).

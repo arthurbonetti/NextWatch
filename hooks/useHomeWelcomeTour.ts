@@ -37,7 +37,7 @@ type UseHomeWelcomeTourParams = {
   drawPhase: DrawPhase;
   personalRatingOpen: boolean;
   openDrawModal: () => void;
-  saveSubscription: (subscription: Subscription) => void;
+  saveSubscription: (subscription: Subscription) => Promise<void>;
 };
 
 const MAX_MEASURE_ATTEMPTS = 3;
@@ -309,8 +309,8 @@ export function useHomeWelcomeTour({
   }, []);
 
   const handleSaveStreaming = useCallback(
-    (subscription: Subscription) => {
-      saveSubscription(subscription);
+    async (subscription: Subscription) => {
+      await saveSubscription(subscription);
       triggerSuccessHaptic();
       setSubscriptionModalOpen(false);
       setStage((current) => (current === 'streaming' ? 'first-draw' : current));

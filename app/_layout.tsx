@@ -18,6 +18,7 @@ import 'react-native-reanimated';
 
 import { ModalPortalProvider } from '@/components/atoms/ModalPortal';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { RenewalRemindersProvider } from '@/contexts/RenewalRemindersContext';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 import { queryClient } from '@/services/queryClient';
 import { patchWebScrollViewRejectionWarning } from '@/utils/patchWebScrollView';
@@ -143,24 +144,26 @@ function RootLayoutShell() {
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <RecoveryLinkGuard />
-            <ModalPortalProvider>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: colors.bgPrimary },
-                }}>
-                <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
-                <Stack.Screen name="(auth)/register" options={{ headerShown: false }} />
-                <Stack.Screen name="(auth)/reset-password" options={{ headerShown: false }} />
-                <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                <Stack.Screen name="subscriptions" options={{ headerShown: false }} />
-                <Stack.Screen name="my-list" options={{ headerShown: false }} />
-                <Stack.Screen name="draw-history" options={{ headerShown: false }} />
-                <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
-                <Stack.Screen name="title/[id]" options={{ headerShown: false }} />
-              </Stack>
-            </ModalPortalProvider>
+            <RenewalRemindersProvider>
+              <ModalPortalProvider>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: colors.bgPrimary },
+                  }}>
+                  <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
+                  <Stack.Screen name="(auth)/register" options={{ headerShown: false }} />
+                  <Stack.Screen name="(auth)/reset-password" options={{ headerShown: false }} />
+                  <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                  <Stack.Screen name="subscriptions" options={{ headerShown: false }} />
+                  <Stack.Screen name="my-list" options={{ headerShown: false }} />
+                  <Stack.Screen name="draw-history" options={{ headerShown: false }} />
+                  <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+                  <Stack.Screen name="title/[id]" options={{ headerShown: false }} />
+                </Stack>
+              </ModalPortalProvider>
+            </RenewalRemindersProvider>
           </AuthProvider>
         </QueryClientProvider>
         <StatusBar

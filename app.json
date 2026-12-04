@@ -20,6 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "allowBackup": false,
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
       "package": "com.arthurbonetti.NextWatch"
     },
     "web": {
@@ -42,6 +43,8 @@
       ],
       "expo-font",
       "expo-image",
+      "./plugins/withLocalNotificationEntitlements.js",
+      "expo-notifications",
       [
         "expo-secure-store",
         {

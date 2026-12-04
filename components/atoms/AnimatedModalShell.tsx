@@ -158,6 +158,11 @@ export const ModalSheetScrollView = forwardRef<ScrollView, ScrollViewProps>(
     ref,
   ) {
     const context = useContext(SheetScrollContext);
+    const panGesture = context?.panGesture;
+    const scrollOffsetY = context?.scrollOffsetY;
+    const scrollLayoutHeight = context?.scrollLayoutHeight;
+    const scrollContentHeight = context?.scrollContentHeight;
+    const touchStartedInScroll = context?.touchStartedInScroll;
     const webWrapRef = useRef<View>(null);
     const localScrollRef = useRef<ScrollView | null>(null);
 
@@ -209,45 +214,48 @@ export const ModalSheetScrollView = forwardRef<ScrollView, ScrollViewProps>(
     }, [context]);
 
     useEffect(() => {
-      if (!context) return;
+      if (!scrollOffsetY || !scrollLayoutHeight || !scrollContentHeight || !touchStartedInScroll) {
+        return;
+      }
       return () => {
-        context.scrollOffsetY.set(0);
-        context.scrollLayoutHeight.set(0);
-        context.scrollContentHeight.set(0);
-        context.touchStartedInScroll.set(false);
+        scrollOffsetY.set(0);
+        scrollLayoutHeight.set(0);
+        scrollContentHeight.set(0);
+        touchStartedInScroll.set(false);
       };
-    }, [context]);
+    }, [scrollContentHeight, scrollLayoutHeight, scrollOffsetY, touchStartedInScroll]);
 
     useEffect(() => {
-      if (Platform.OS !== 'web' || !context) return;
+      if (Platform.OS !== 'web' || !touchStartedInScroll) return;
       const node = webWrapRef.current as unknown as HTMLElement | null;
       if (!node?.addEventListener) return;
 
       syncWebTouchAction();
       const handlePointerDownCapture = () => {
-        context.touchStartedInScroll.set(true);
+        touchStartedInScroll.set(true);
       };
       node.addEventListener('pointerdown', handlePointerDownCapture, true);
       return () => {
         node.removeEventListener('pointerdown', handlePointerDownCapture, true);
       };
-    }, [context, syncWebTouchAction]);
+    }, [syncWebTouchAction, touchStartedInScroll]);
 
     const scrollTouchTracker = useMemo(() => {
       const manual = Gesture.Manual();
-      if (!context) return manual;
+      if (!panGesture || !touchStartedInScroll) return manual;
 
+      // Captura apenas a SharedValue fora do contexto para não copiar `panGesture` no Worklets.
       return manual
-        .simultaneousWithExternalGesture(context.panGesture)
+        .simultaneousWithExternalGesture(panGesture)
         .onTouchesDown(() => {
           'worklet';
-          context.touchStartedInScroll.set(true);
+          touchStartedInScroll.set(true);
         })
         .onFinalize(() => {
           'worklet';
-          context.touchStartedInScroll.set(false);
+          touchStartedInScroll.set(false);
         });
-    }, [context]);
+    }, [panGesture, touchStartedInScroll]);
 
     const handleScroll = useCallback(
       (event: NativeSyntheticEvent<NativeScrollEvent>) => {

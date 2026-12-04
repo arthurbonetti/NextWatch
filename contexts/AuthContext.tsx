@@ -28,6 +28,7 @@ import {
   type RecoverySessionHandle,
 } from '@/services/recoveryService';
 import { clearSignedAvatarUrlCache, initializeUserProfile } from '@/services/repositories/profileRepo';
+import { clearRenewalRemindersForLogout, setRenewalReminderAccount } from '@/services/renewalReminders';
 import { clearSubscriptionsLocalCache } from '@/services/subscriptionsLocalCache';
 import {
   type AuthStatus,
@@ -270,12 +271,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
     invalidatePasswordRecovery();
     if (signingOut.current || authActionInFlight.current) throw new Error('Aguarde a operação em andamento.');
     signingOut.current = true;
-    clearSubscriptionsLocalCache();
-    clearSignedAvatarUrlCache();
-    queryClient.clear();
     let result;
     try {
+      try {
+        await clearRenewalRemindersForLogout();
+      } catch {
+        throw new Error('Não foi possível cancelar os lembretes neste aparelho. Tente sair novamente.');
+      }
+      clearSubscriptionsLocalCache();
+      clearSignedAvatarUrlCache();
+      queryClient.clear();
       result = await clearAuthSession();
+    } catch (error) {
+      setRenewalReminderAccount(isPasswordRecovery ? null : user?.id ?? null);
+      throw error;
     } finally {
       signingOut.current = false;
     }
@@ -293,7 +302,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setErrorMessage(null);
     setStatus('idle');
     return result;
-  }, [setRecoveryLocked]);
+  }, [isPasswordRecovery, setRecoveryLocked, user?.id]);
 
   const updatePassword = useCallback(
     async (payload: UpdatePasswordPayload) => {

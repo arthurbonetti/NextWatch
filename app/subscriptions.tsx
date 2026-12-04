@@ -17,6 +17,7 @@ import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEdit
 import type { Subscription } from '@/types/subscription';
 import { darkColors, Theme, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { useRenewalReminders } from '@/contexts/RenewalRemindersContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { formatCurrency } from '@/utils/format';
@@ -24,10 +25,11 @@ import { formatCurrency } from '@/utils/format';
 export default function SubscriptionsScreen() {
   const { user, authReady, isPasswordRecovery } = useAuth();
   const { colors } = useTheme();
+  const reminders = useRenewalReminders();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const {
-    subscriptions, source, isLoading, isFetching, errorMessage, refreshSubscriptions,
+    subscriptions, source, isLoading, isFetching, errorMessage, changeNotice, refreshSubscriptions,
     saveSubscription, toggleSubscription, removeSubscription,
   } = useSubscriptions();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -86,10 +88,42 @@ export default function SubscriptionsScreen() {
     setEditorOpen(true);
   };
 
-  const handleSaveSubscription = (subscription: Subscription) => {
-    saveSubscription(subscription);
+  const handleSaveSubscription = async (subscription: Subscription) => {
+    await saveSubscription(subscription);
     setEditorOpen(false);
   };
+
+  const requestedReminders = activeSubscriptions.filter(({ renewalAlert }) => renewalAlert);
+  const hasUnscheduledReminders = requestedReminders.some(({ id }) => !reminders.scheduledIds.includes(id));
+  let reminderNotice: string | null = null;
+  let reminderAction: { label: string; run: () => void } | undefined;
+  if (reminders.error) {
+    reminderNotice = reminders.error;
+    reminderAction = { label: 'Tentar agendar novamente', run: reminders.refresh };
+  } else if (!reminders.supported) {
+    reminderNotice = 'Os lembretes de renovação estão disponíveis no app instalado para Android ou iOS.';
+  } else if (requestedReminders.length > 0) {
+    switch (reminders.permission) {
+      case 'granted':
+        reminderNotice = reminders.checking ? 'Atualizando os lembretes de renovação…'
+          : hasUnscheduledReminders ? 'Alguns lembretes aguardam espaço no limite de notificações do aparelho.'
+            : 'Lembretes de renovação ativos neste aparelho.';
+        break;
+      case 'request':
+      case 'denied':
+        reminderNotice = reminders.permission === 'denied'
+          ? 'Permissão não concedida. Permita as notificações para receber os lembretes deste aparelho.'
+          : 'Permita as notificações para ativar seus lembretes neste aparelho.';
+        reminderAction = { label: 'Permitir notificações', run: reminders.requestPermission };
+        break;
+      case 'settings':
+        reminderNotice = 'As notificações de renovação estão bloqueadas. Ative-as nos Ajustes do aparelho.';
+        reminderAction = { label: 'Abrir Ajustes', run: reminders.openSettings };
+        break;
+      default:
+        reminderNotice = 'Verificando lembretes de renovação…';
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -131,6 +165,23 @@ export default function SubscriptionsScreen() {
             {errorMessage && (
               <Pressable accessibilityRole="button" onPress={() => { void refreshSubscriptions(); }}>
                 <AppText tipo="legenda" peso="forte" style={styles.costLinkText}>Tentar novamente</AppText>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {changeNotice && (
+          <View style={styles.loadNotice} accessibilityLiveRegion="polite">
+            <AppText tipo="legenda" style={styles.loadNoticeText}>{changeNotice}</AppText>
+          </View>
+        )}
+
+        {reminderNotice && (
+          <View style={styles.loadNotice} accessibilityLiveRegion="polite">
+            <AppText tipo="legenda" style={styles.loadNoticeText}>{reminderNotice}</AppText>
+            {reminderAction && (
+              <Pressable accessibilityRole="button" onPress={reminderAction.run} style={styles.reminderAction}>
+                <AppText tipo="legenda" peso="forte" style={styles.costLinkText}>{reminderAction.label}</AppText>
               </Pressable>
             )}
           </View>
@@ -243,8 +294,10 @@ export default function SubscriptionsScreen() {
                     {subscription.renewalAlert && (
                       <View style={styles.reminderBadge}>
                         <MaterialIcons name="event-note" size={14} color={colors.savedActiveText} />
-                        <AppText tipo="legenda" peso="forte" tabular style={styles.reminderText} numberOfLines={1}>
-                          Prazo salvo · {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
+                        <AppText tipo="legenda" peso="forte" tabular style={styles.reminderText} >
+                          {subscription.active && reminders.scheduledIds.includes(subscription.id)
+                            ? 'Lembrete ativo'
+                            : 'Preferência salva'} · {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
                         </AppText>
                       </View>
                     )}
@@ -392,6 +445,7 @@ const createStyles = (theme: Theme) => ({
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 42 },
   loadNotice: { marginBottom: 12, gap: 4 },
   loadNoticeText: { color: theme.colors.textSecondary },
+  reminderAction: { minHeight: theme.touchTarget.min, justifyContent: 'center' as const, alignSelf: 'flex-start' as const },
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
   headerActionBtn: { minHeight: 40, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 5, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 13, backgroundColor: theme.colors.accentPrimary },
   headerActionText: { color: theme.colors.textOnAccent, fontSize: 13 },
