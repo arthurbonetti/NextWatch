@@ -32,7 +32,7 @@ import {
   loadTvSeasonEpisodes,
   resolveTmdbEndpointAndId,
   searchCatalogTitles,
-} from '@/services/tmdb';
+} from '@/services/tmdb/index';
 import type { EpisodeSummary, MediaTitle, RichTitleDetails, SeasonSummary } from '@/types/media';
 import { isEligibleForDraw } from '@/utils/roulette';
 

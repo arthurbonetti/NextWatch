@@ -19,7 +19,7 @@ import {
   upsertMyListTitle,
 } from '@/services/repositories/myListRepo';
 import { hasSupabaseConfig } from '@/services/supabase';
-import { getCachedTitleDuration } from '@/services/tmdb';
+import { getCachedTitleDuration } from '@/services/tmdb/index';
 import type { MutationOutcome, RefreshOptions } from '@/types/common';
 import type { MediaTitle } from '@/types/media';
 import { reconcilePaginatedItems } from '@/utils/paginatedCollection';

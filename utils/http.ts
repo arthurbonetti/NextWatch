@@ -24,23 +24,21 @@ export async function withRequestTimeout<T>(
   }
 
   const controller = new AbortController();
-  const onExternalAbort = () => controller.abort();
-  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
-
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
+  let rejectRequest: (error: Error) => void;
+  const interruption = new Promise<never>((_resolve, reject) => {
+    rejectRequest = reject;
+  });
+  const interrupt = (name: 'AbortError' | 'TimeoutError', message: string) => {
+    rejectRequest(Object.assign(new Error(message), { name }));
     controller.abort();
-  }, timeoutMs);
+  };
+  const onExternalAbort = () => interrupt('AbortError', 'Request aborted');
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+  const timer = setTimeout(() => interrupt('TimeoutError', 'Request timed out'), timeoutMs);
+
   try {
-    return await task(controller.signal);
-  } catch (error) {
-    if (timedOut && !externalSignal?.aborted) {
-      const timeoutError = new Error('Request timed out');
-      timeoutError.name = 'TimeoutError';
-      throw timeoutError;
-    }
-    throw error;
+    const run = async () => task(controller.signal);
+    return await Promise.race([interruption, run()]);
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener('abort', onExternalAbort);

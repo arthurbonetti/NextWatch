@@ -12,7 +12,7 @@ import { useCatalog, useCatalogSearch, useTitleDurationPrefetch } from '@/hooks/
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { queryKeys } from '@/services/queryKeys';
 import { type CatalogPageResult, fetchCatalogPage } from '@/services/repositories/catalogRepo';
-import { hasCatalogBackend } from '@/services/tmdb';
+import { hasCatalogBackend } from '@/services/tmdb/index';
 import type { MediaKind, MediaTitle } from '@/types/media';
 import {
   getSearchRelevanceScoreForPreparedQuery,

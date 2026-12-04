@@ -21,6 +21,9 @@ const expoNetworkStub = `data:text/javascript,${encodeURIComponent(`
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@/services/supabase') return nextResolve(supabaseStub, context);
+    if (specifier === 'expo/fetch') {
+      return nextResolve('data:text/javascript,export const fetch = (...args) => globalThis.fetch(...args)', context);
+    }
     if (specifier === 'expo-network') return nextResolve(expoNetworkStub, context);
     if (specifier === 'react-native') {
       return nextResolve('data:text/javascript,export const Platform = { OS: "web" }, AppState = {}', context);
@@ -41,17 +44,19 @@ registerHooks({
   },
 });
 
-const { searchCatalogTitles } = await import('../services/tmdb/search.ts');
 const {
+  CatalogBackendNotConfiguredError,
+  extractProvidersFromDetails,
   fetchAllCatalogForProviders,
   fetchTitleById,
   loadRichTitleDetails,
   loadTitleDuration,
-} = await import('../services/tmdb/details.ts');
-const { resolveTvDuration } = await import('../services/tmdb/mappers.ts');
-const { request } = await import('../services/tmdb/client.ts');
-const { extractProvidersFromDetails } = await import('../services/tmdb/providers.ts');
-const { withRequestTimeout } = await import('../utils/http.ts');
+  raceWithAbort,
+  request,
+  resolveTvDuration,
+  searchCatalogTitles,
+} = await import('../services/tmdb/index.ts');
+const { fetchWithTimeout, withRequestTimeout } = await import('../utils/http.ts');
 
 type ProxyCall = { endpoint: string; params: Record<string, string> };
 
@@ -349,6 +354,23 @@ test('request distinguishes timeouts from consumer aborts and respects long Retr
   }
 });
 
+test('HTTP deadlines and cancellation settle even if the task ignores its signal', { timeout: 1000 }, async (t) => {
+  const pending = Promise.withResolvers<Response>();
+  const fetch = t.mock.method(globalThis, 'fetch', (_url: string, _init?: RequestInit) => pending.promise);
+  await assert.rejects(fetchWithTimeout('https://proxy.test', {}, 1), { name: 'TimeoutError' });
+  assert.equal(fetch.mock.calls[0].arguments[1]?.signal?.aborted, true);
+
+  const controller = new AbortController();
+  const request = fetchWithTimeout('https://proxy.test', { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+  assert.equal(fetch.mock.calls[1].arguments[1]?.signal?.aborted, true);
+
+  const abandoned = raceWithAbort(pending.promise, controller.signal);
+  pending.reject(new Error('Late failure after cancellation'));
+  await assert.rejects(abandoned, { name: 'AbortError' });
+});
+
 test('request requires an authenticated session token and refreshes once on 401', async (t) => {
   const calls: { auth: string | null; forceRefresh?: boolean }[] = [];
   let currentToken: string | null = null;
@@ -370,9 +392,13 @@ test('request requires an authenticated session token and refreshes once on 401'
   currentToken = 'stale-jwt-token';
   calls.length = 0;
   let fetchCount = 0;
-  const authFetch = t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+  const authFetch = t.mock.method(globalThis, 'fetch', async (url, init: RequestInit) => {
     fetchCount += 1;
+    assert.equal(url, 'https://proxy.test/functions/v1/tmdb-proxy');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.credentials, 'omit');
     const headers = new Headers(init.headers);
+    assert.equal(headers.get('apikey'), 'test-key');
     if (fetchCount === 1) {
       assert.equal(headers.get('Authorization'), 'Bearer stale-jwt-token');
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
@@ -388,6 +414,81 @@ test('request requires an authenticated session token and refreshes once on 401'
     calls.map((c) => c.forceRefresh ?? false),
     [false, true],
   );
+});
+
+test('request skips further retries when the proxy or upstream rejects authentication', async (t) => {
+  const getToken = t.mock.fn(async (opts?: { forceRefresh?: boolean }) =>
+    opts?.forceRefresh ? refreshedToken : 'session-token',
+  );
+  Reflect.set(globalThis, '__nextwatchTestGetAccessToken', getToken);
+  t.after(() => Reflect.deleteProperty(globalThis, '__nextwatchTestGetAccessToken'));
+
+  let refreshedToken: string | null;
+  let cacheHeader: string | null = null;
+  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+    new Response(null, { status: 401, headers: cacheHeader ? { 'X-Cache': cacheHeader } : {} }),
+  );
+
+  for (const token of [null, 'session-token', 'new-token']) {
+    refreshedToken = token;
+    getToken.mock.resetCalls();
+    fetch.mock.resetCalls();
+    await assert.rejects(request('/search/movie', {}), { status: 401, fromUpstream: false });
+    assert.equal(getToken.mock.callCount(), 2);
+    assert.equal(fetch.mock.callCount(), token === 'new-token' ? 2 : 1);
+  }
+
+  cacheHeader = 'BYPASS';
+  getToken.mock.resetCalls();
+  fetch.mock.resetCalls();
+  await assert.rejects(request('/search/movie', {}), { status: 401, fromUpstream: true });
+  assert.equal(getToken.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('request aborts during Supabase token lookup and refresh', { timeout: 1000 }, async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
+  t.after(() => Reflect.deleteProperty(globalThis, '__nextwatchTestGetAccessToken'));
+
+  for (const duringRefresh of [false, true]) {
+    const controller = new AbortController();
+    const tokenStarted = Promise.withResolvers<void>();
+    const token = Promise.withResolvers<string>();
+    Reflect.set(globalThis, '__nextwatchTestGetAccessToken', (opts?: { forceRefresh?: boolean }) => {
+      if (duringRefresh && !opts?.forceRefresh) return 'stale-token';
+      tokenStarted.resolve();
+      return token.promise;
+    });
+
+    const pending = request('/search/movie', {}, { signal: controller.signal });
+    await tokenStarted.promise;
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    token.resolve('late-token');
+    assert.equal(fetch.mock.callCount(), duringRefresh ? 1 : 0);
+  }
+});
+
+test('request classifies missing proxy configuration and retries transient HTTP failures', async (t) => {
+  for (const [status, error] of [
+    [500, 'Server auth configuration missing'],
+    [503, 'Catalog upstream token not configured'],
+  ] as const) {
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ error }, { status }));
+    await assert.rejects(request('/search/movie', {}), CatalogBackendNotConfiguredError);
+    assert.equal(fetch.mock.callCount(), 1);
+    fetch.mock.restore();
+  }
+
+  let attempts = 0;
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    attempts += 1;
+    return attempts === 1
+      ? new Response('Service unavailable', { status: 503, headers: { 'Retry-After': '0' } })
+      : Response.json({ results: [] });
+  });
+  assert.deepEqual(await request('/search/movie', {}, { retries: 1 }), { results: [] });
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 function toBase64Url(bytes: Uint8Array): string {

@@ -1,3 +1,5 @@
+import { fetch } from 'expo/fetch';
+
 import {
   getSupabaseAccessToken,
   getSupabaseAnonKey,
@@ -46,6 +48,7 @@ export function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void>
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       reject(createAbortError());
     };
     const timer = setTimeout(() => {
@@ -58,14 +61,13 @@ export function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void>
 
 export function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
-  if (signal.aborted) {
-    return Promise.reject(createAbortError());
-  }
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => {
+      signal.removeEventListener('abort', onAbort);
       reject(createAbortError());
     };
-    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
     promise.then(
       (value) => {
         signal.removeEventListener('abort', onAbort);
@@ -79,16 +81,23 @@ export function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Pro
   });
 }
 
-export async function request<T>(
+type CatalogRequestOptions = {
+  retries?: number;
+  signal?: AbortSignal;
+  _refreshedAuth?: boolean;
+  _accessToken?: string;
+};
+
+export function request<T>(
   endpoint: string,
   params: Record<string, string>,
-  options: {
-    retries?: number;
-    signal?: AbortSignal;
-    _refreshedAuth?: boolean;
-    _accessToken?: string;
-  } = {},
-): Promise<T> {
+  options?: CatalogRequestOptions,
+): Promise<T>;
+export async function request(
+  endpoint: string,
+  params: Record<string, string>,
+  options: CatalogRequestOptions = {},
+): Promise<unknown> {
   const { retries = 3, signal, _refreshedAuth = false, _accessToken } = options;
   if (signal?.aborted) {
     throw createAbortError();
@@ -97,10 +106,17 @@ export async function request<T>(
   const baseUrl = getSupabaseUrl();
   const anonKey = getSupabaseAnonKey();
   if (!baseUrl || !anonKey) {
-    throw new CatalogBackendNotConfiguredError();
+    throw new CatalogBackendNotConfiguredError(
+      'Configure a URL e a chave pública do Supabase para habilitar o catálogo dinâmico.',
+    );
   }
 
-  const accessToken = _accessToken ?? (await getSupabaseAccessToken());
+  const loadAccessToken = (forceRefresh?: true) => withRequestTimeout(
+    () => getSupabaseAccessToken(forceRefresh ? { forceRefresh } : undefined),
+    signal,
+    REQUEST_TIMEOUT_MS,
+  );
+  const accessToken = _accessToken ?? (await loadAccessToken());
   if (signal?.aborted) {
     throw createAbortError();
   }
@@ -109,10 +125,12 @@ export async function request<T>(
   }
 
   const executeFetch = async (bearerToken: string) =>
-    withRequestTimeout(
+    withRequestTimeout<{ data: unknown } | { response: Response; fromUpstream: boolean }>(
       async (requestSignal) => {
         const response = await fetch(`${baseUrl}/functions/v1/tmdb-proxy`, {
           method: 'POST',
+          redirect: 'error',
+          credentials: 'omit',
           headers: {
             Accept: 'application/json',
             'Content-Type': 'application/json',
@@ -122,8 +140,30 @@ export async function request<T>(
           body: JSON.stringify({ endpoint, params }),
           signal: requestSignal,
         });
-        if (response.ok) return { data: (await response.json()) as T };
-        return { response };
+        if (response.ok) {
+          const data: unknown = await response.json();
+          return { data };
+        }
+
+        const { status } = response;
+        const fromUpstream = response.headers.get('X-Cache') === 'BYPASS';
+        if (!fromUpstream && (status === 500 || status === 503)) {
+          const payload: unknown = await response.json().catch((error: unknown) => {
+            if (error instanceof SyntaxError) return null;
+            throw error;
+          });
+          if (payload && typeof payload === 'object' && 'error' in payload) {
+            if (status === 503 && payload.error === 'Catalog upstream token not configured') {
+              throw new CatalogBackendNotConfiguredError();
+            }
+            if (status === 500 && payload.error === 'Server auth configuration missing') {
+              throw new CatalogBackendNotConfiguredError(
+                'A configuração de autenticação da função tmdb-proxy está incompleta.',
+              );
+            }
+          }
+        }
+        return { response, fromUpstream };
       },
       signal,
       REQUEST_TIMEOUT_MS,
@@ -131,18 +171,19 @@ export async function request<T>(
 
   const retryRequest = async (delayMs: number) => {
     await sleepWithSignal(delayMs, signal);
-    return request<T>(endpoint, params, { retries: retries - 1, signal, _refreshedAuth });
+    return request(endpoint, params, { retries: retries - 1, signal, _refreshedAuth });
   };
   const retryDelayMs = () => 500 * (4 - Math.min(retries, 3)) + Math.random() * 250;
 
-  let result: { data: T } | { response: Response };
+  const canRetry = Number.isFinite(retries) && retries > 0;
+  let result: Awaited<ReturnType<typeof executeFetch>>;
   try {
     result = await executeFetch(accessToken);
   } catch (error) {
     if (signal?.aborted || isAbortError(error)) {
       throw createAbortError();
     }
-    if (retries > 0 && !(error instanceof SyntaxError)) {
+    if (canRetry && !(error instanceof SyntaxError || error instanceof CatalogBackendNotConfiguredError)) {
       return retryRequest(retryDelayMs());
     }
     throw error;
@@ -153,15 +194,15 @@ export async function request<T>(
   }
 
   if ('data' in result) return result.data;
-  const { response } = result;
+  const { response, fromUpstream } = result;
 
-  if (response.status === 401 && !_refreshedAuth) {
-    const refreshedToken = await getSupabaseAccessToken({ forceRefresh: true });
+  if (response.status === 401 && !fromUpstream && !_refreshedAuth) {
+    const refreshedToken = await loadAccessToken(true);
     if (signal?.aborted) {
       throw createAbortError();
     }
-    if (refreshedToken) {
-      return request<T>(endpoint, params, {
+    if (refreshedToken && refreshedToken !== accessToken) {
+      return request(endpoint, params, {
         retries,
         signal,
         _refreshedAuth: true,
@@ -170,7 +211,7 @@ export async function request<T>(
     }
   }
 
-  if ((response.status === 429 || response.status >= 500) && retries > 0) {
+  if ((response.status === 429 || response.status >= 500) && canRetry) {
     const retryAfter = response.headers.get('Retry-After')?.trim();
     const serverDelayMs = retryAfter
       ? /^\d+$/.test(retryAfter)
@@ -181,5 +222,5 @@ export async function request<T>(
     if (delayMs <= REQUEST_TIMEOUT_MS) return retryRequest(delayMs);
   }
 
-  throw new CatalogRequestError(response.status, response.headers.get('X-Cache') === 'BYPASS');
+  throw new CatalogRequestError(response.status, fromUpstream);
 }

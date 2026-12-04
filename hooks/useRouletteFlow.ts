@@ -19,7 +19,7 @@ import {
   fetchRouletteCandidateCount,
   fetchRouletteDraw,
 } from '@/services/repositories/catalogRepo';
-import { hasCatalogBackend } from '@/services/tmdb';
+import { hasCatalogBackend } from '@/services/tmdb/index';
 import type { DrawAction } from '@/types/drawHistory';
 import type { MediaTitle } from '@/types/media';
 import {
