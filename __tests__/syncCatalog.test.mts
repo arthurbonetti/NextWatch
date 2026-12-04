@@ -130,6 +130,8 @@ test('sync-catalog supports daily recent mode without pruning and partitions 500
     }),
   );
   assert.equal(recentRes.status, 200);
+  assert.equal(recentRes.headers.get('Content-Type'), 'application/json');
+  assert.equal(recentRes.headers.get('Access-Control-Allow-Origin'), null);
   const recentJson = (await recentRes.json()) as Record<string, unknown>;
   assert.equal(recentJson.mode, 'recent');
   assert.equal(recentJson.status, 'ok');

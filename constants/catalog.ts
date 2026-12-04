@@ -7,6 +7,8 @@ import type {
   MediaTitle,
 } from '../types/media.ts';
 
+export { sanitizeTmdbPath } from '../supabase/functions/_shared/catalogMetadata.ts';
+
 export const MIN_DRAW_RATING = 6.0;
 export const MIN_DRAW_VOTE_COUNT = 25;
 export const EXCLUDED_DRAW_GENRES: ReadonlySet<string> = new Set(['Notícias', 'Talk show', 'News', 'Talk']);
@@ -68,12 +70,6 @@ export const VALID_MEDIA_KINDS: ReadonlySet<string> = new Set<MediaKind>(MEDIA_K
 export const VALID_KIND_FILTERS: ReadonlySet<string> = new Set<MediaKindFilter>(['Todos', ...MEDIA_KINDS]);
 const VALID_MEDIA_ICONS: ReadonlySet<string> = new Set<MediaIcon>(['movie', 'live-tv', 'theaters']);
 const SAFE_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
-const SAFE_TMDB_PATH_REGEX = /^\/[a-zA-Z0-9._-]{1,120}$/;
-
-export function sanitizeTmdbPath(path: unknown): string | null {
-  if (typeof path !== 'string') return null;
-  return SAFE_TMDB_PATH_REGEX.test(path) && !path.includes('..') ? path : null;
-}
 
 export function sanitizeHexColor(color: unknown): string | undefined {
   if (typeof color !== 'string') return undefined;

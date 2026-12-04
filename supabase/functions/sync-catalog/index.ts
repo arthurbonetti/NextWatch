@@ -1,4 +1,14 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import {
+  CANONICAL_PROVIDERS,
+  COVER_COLORS,
+  GENRE_NAMES,
+  normalizeSearchText,
+  PROVIDER_ALIASES,
+  sanitizeTmdbPath,
+} from '../_shared/catalogMetadata.ts';
+import { constantTimeEqual, resolveSecretKey } from '../_shared/env.ts';
+import { isJsonObject, jsonResponse } from '../_shared/http.ts';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const MAX_TMDB_DISCOVER_PAGES = 500;
@@ -9,63 +19,6 @@ const REQUEST_TIMEOUT_MS = 12_000;
 const WALL_BUDGET_MS = 110_000;
 const UPSERT_BATCH_SIZE = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SAFE_TMDB_PATH_REGEX = /^\/[a-zA-Z0-9._-]{1,120}$/;
-
-const PROVIDER_ALIASES: Record<string, string[]> = {
-  Netflix: ['netflix', 'netflix standard with ads', 'netflix basic with ads'],
-  'Disney+': ['disney plus', 'disney'],
-  Max: ['max', 'hbo max'],
-  'Prime Video': ['amazon prime video', 'prime video', 'amazon prime video with ads'],
-  'Apple TV+': ['apple tv plus', 'apple tv'],
-  Globoplay: ['globoplay'],
-  Crunchyroll: ['crunchyroll'],
-};
-
-const CANONICAL_PROVIDERS = Object.keys(PROVIDER_ALIASES);
-
-const GENRE_NAMES: Record<'movie' | 'tv', Record<number, string>> = {
-  movie: {
-    12: 'Aventura',
-    14: 'Fantasia',
-    16: 'Animação',
-    18: 'Drama',
-    27: 'Terror',
-    28: 'Ação',
-    35: 'Comédia',
-    36: 'História',
-    37: 'Faroeste',
-    53: 'Suspense',
-    80: 'Crime',
-    99: 'Documentário',
-    878: 'Ficção científica',
-    9648: 'Mistério',
-    10402: 'Música',
-    10749: 'Romance',
-    10751: 'Família',
-    10752: 'Guerra',
-    10770: 'Filme para TV',
-  },
-  tv: {
-    16: 'Animação',
-    18: 'Drama',
-    35: 'Comédia',
-    37: 'Faroeste',
-    80: 'Crime',
-    99: 'Documentário',
-    9648: 'Mistério',
-    10751: 'Família',
-    10759: 'Ação e aventura',
-    10762: 'Infantil',
-    10763: 'Notícias',
-    10764: 'Reality',
-    10765: 'Ficção científica e fantasia',
-    10766: 'Novela',
-    10767: 'Talk show',
-    10768: 'Guerra e política',
-  },
-};
-
-const COVER_COLORS = ['#596b7c', '#76515e', '#397a91', '#806341', '#59517f', '#48616d'];
 
 type MediaEndpoint = 'movie' | 'tv';
 type SyncMode = 'full' | 'recent';
@@ -130,43 +83,6 @@ type DateRange = {
   lte: string;
 };
 
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-function resolveSecretKey(): string {
-  const direct =
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim() ??
-    Deno.env.get('SUPABASE_SECRET_KEY')?.trim();
-  if (direct) return direct;
-
-  const rawJson = Deno.env.get('SUPABASE_SECRET_KEYS')?.trim();
-  if (rawJson) {
-    try {
-      const parsed: unknown = JSON.parse(rawJson);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const record = parsed as Record<string, unknown>;
-        if (typeof record.default === 'string' && record.default.trim()) {
-          return record.default.trim();
-        }
-        for (const value of Object.values(record)) {
-          if (typeof value === 'string' && value.trim()) {
-            return value.trim();
-          }
-        }
-      }
-    } catch {
-      // Ignora JSON inválido de SUPABASE_SECRET_KEYS
-    }
-  }
-  return '';
-}
-
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')?.trim() ?? '';
 const SECRET_KEY = resolveSecretKey();
 const TMDB_TOKEN = (Deno.env.get('TMDB_API_TOKEN') ?? Deno.env.get('TMDB_API_KEY') ?? '').trim();
@@ -180,27 +96,6 @@ const adminClient: SupabaseClient | null =
         },
       })
     : null;
-
-function jsonResponse(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-function sanitizeTmdbPath(path: unknown): string | null {
-  if (typeof path !== 'string') return null;
-  return SAFE_TMDB_PATH_REGEX.test(path) && !path.includes('..') ? path : null;
-}
 
 function mapResultToRow(
   item: TmdbMediaResult,
@@ -427,8 +322,8 @@ Deno.serve(async (req: Request) => {
     const rawText = await req.text();
     if (rawText.trim()) {
       const parsed: unknown = JSON.parse(rawText);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        body = parsed as Record<string, unknown>;
+      if (isJsonObject(parsed)) {
+        body = parsed;
       } else {
         return jsonResponse({ error: 'Invalid JSON body' }, 400);
       }

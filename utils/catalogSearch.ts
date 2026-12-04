@@ -1,5 +1,8 @@
 import { getTitleAverageRating, getTitleServices } from '../constants/catalog.ts';
+import { normalizeSearchText } from '../supabase/functions/_shared/catalogMetadata.ts';
 import type { MediaTitle } from '../types/media.ts';
+
+export { normalizeSearchText };
 
 export type PreparedSearchQuery = {
   normalized: string;
@@ -31,15 +34,6 @@ type NormalizedTitleSearchIndex = {
 
 const EMPTY_WORD_SET: ReadonlySet<string> = new Set<string>();
 const titleSearchIndexCache = new WeakMap<MediaTitle, NormalizedTitleSearchIndex>();
-
-export function normalizeSearchText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
 
 export function prepareSearchQuery(rawQuery: string): PreparedSearchQuery {
   const normalized = normalizeSearchText(rawQuery);

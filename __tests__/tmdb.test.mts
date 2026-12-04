@@ -624,6 +624,20 @@ test('proxy enforces authenticated JWT, coalesces cold cache, and applies user/g
   });
   await import('../supabase/functions/tmdb-proxy/index.ts');
 
+  const preflight = await handler(new Request('https://proxy.test', { method: 'OPTIONS' }));
+  assert.equal(preflight.status, 200);
+  assert.equal(await preflight.text(), 'ok');
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(preflight.headers.get('Access-Control-Allow-Methods'), 'POST, OPTIONS');
+  assert.equal(preflight.headers.get('Access-Control-Allow-Headers'), 'authorization, x-client-info, apikey, content-type');
+  assert.equal(preflight.headers.get('Access-Control-Expose-Headers'), 'X-Cache, Cache-Control, Retry-After');
+
+  const badMethod = await handler(new Request('https://proxy.test'));
+  assert.equal(badMethod.status, 405);
+  assert.equal(badMethod.headers.get('Content-Type'), 'application/json');
+  assert.equal(badMethod.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.deepEqual(await badMethod.json(), { error: 'Method not allowed' });
+
   const makeClaims = (overrides: Record<string, unknown> = {}) => {
     const nowSec = Math.floor(nowMs / 1000);
     return {
