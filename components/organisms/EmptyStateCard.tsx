@@ -55,7 +55,8 @@ export function EmptyStateCard({
         <Pressable
           style={({ pressed }) => [styles.actionButton, compact && styles.actionButtonCompact, pressed && styles.pressed]}
           onPress={onAction}
-          accessibilityRole="button">
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}>
           {actionIcon && <AppIcon name={actionIcon} size={18} color={colors.textOnAccent} />}
           <AppText peso="forte" tipo={compact ? 'legenda' : 'texto'} style={styles.actionText}>
             {actionLabel}

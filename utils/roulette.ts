@@ -126,15 +126,21 @@ export function resolveLockedFeaturedTitle<T extends RouletteTitle>(params: {
   activeServiceSet: ReadonlySet<string>;
   eligibleTitles: readonly T[];
   availableTitles: readonly T[];
+  previousFeaturedId?: string | null;
+  random?: () => number;
 }): T | null {
   const { lockedFeatured, activeServiceSet, eligibleTitles, availableTitles } = params;
-  const candidateFeatured = eligibleTitles[0] ?? availableTitles[0] ?? null;
   const lockedStillValid =
     lockedFeatured !== null &&
     activeServiceSet.size > 0 &&
     getRouletteTitleServices(lockedFeatured).some((service) => activeServiceSet.has(service));
 
-  return lockedStillValid ? lockedFeatured : candidateFeatured;
+  if (lockedStillValid) return lockedFeatured;
+  return pickRouletteWinner(
+    eligibleTitles.length ? eligibleTitles : availableTitles,
+    params.previousFeaturedId ?? null,
+    params.random,
+  );
 }
 
 export function parseRouletteDeepLinkPreset(params: {

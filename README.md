@@ -218,8 +218,10 @@ Ao término da build, o link para download do `.apk` será exibido no terminal.
 - Este produto utiliza a API do TMDB, mas não é endossado nem certificado pelo TMDB.
 - Projeto distribuído sob licença de uso privado e educacional.
 
-### Recuperação de senha no MVP
+### Recuperação de senha
 
-Na tela de login, “Esqueci minha senha” apresenta uma demonstração. Após a validação do e-mail, o aplicativo informa que a simulação terminou. Nenhum e-mail é enviado e a senha não é alterada. A alteração de senha para quem já está autenticado continua disponível no perfil.
+`EXPO_PUBLIC_PASSWORD_RECOVERY_ENABLED=false` mantém “Esqueci minha senha” em modo demonstração, com aviso antes da simulação. Para enviar códigos, configure o [SMTP do Supabase Auth](https://supabase.com/docs/guides/auth/auth-smtp), aplique o [template de recuperação](supabase/templates/recovery.html) ao projeto e use `EXPO_PUBLIC_PASSWORD_RECOVERY_ENABLED=true` no build. Em desenvolvimento local, o Supabase CLI usa esse template e entrega as mensagens no Mailpit.
 
-O projeto mantém código e testes para uma possível recuperação real, mas o fluxo de solicitação não está conectado à tela do MVP. Para ativá-lo futuramente, será necessário implementar novamente a entrada na interface, configurar um serviço de envio e o template do Supabase, além de testar o processo completo. Se forem usados links HTTPS que abram o app, também será necessário um domínio associado ao Android e ao iOS.
+A pessoa pode solicitar um código no login e usar “Já tenho um código” para verificar o e-mail e redefinir a senha. A alteração de senha de quem já está autenticado fica disponível no perfil.
+
+O link é opcional. Para oferecê-lo, configure também `EXPO_PUBLIC_RECOVERY_URL`, permita o callback HTTPS exato no Supabase Auth e publique as associações Android e iOS do domínio.

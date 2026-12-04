@@ -26,6 +26,7 @@ const episodesCalls: [string, number][] = [];
 const toggledEpisodes: [number, number][] = [];
 const toggledSeasons: [number, number, number[] | undefined][] = [];
 const removed: string[] = [];
+const openedServices: [string, string][] = [];
 const findTitle = () => undefined;
 let fallbackTitle: MediaTitle | undefined;
 
@@ -92,7 +93,10 @@ registerHookMocks({
   '@/utils/haptics': {
     triggerLightImpactHaptic: () => {}, triggerSelectionHaptic: () => {}, triggerSuccessHaptic: () => {},
   },
-  '@/utils/linking': { openStreamingService: () => {} },
+  '@/utils/linking': {
+    openStreamingService: (service: string, title: string) => { openedServices.push([service, title]); },
+    searchWhereToWatch: () => {},
+  },
 });
 const { useTitleDetails, useSeasonEpisodes } = await import('../hooks/catalog/useTitleDetails.ts');
 Object.assign(catalogHooks, { useTitleDetails, useSeasonEpisodes });
@@ -127,6 +131,12 @@ test('detalhes resolvem o título antes de carregar a temporada e coordenam prog
   });
 
   assert.equal(hook.current.canRate, false);
+  await act(() => hook.current.handlePrimaryWatchPress());
+  assert.deepEqual(openedServices, [['Netflix', series.title]]);
+  assert.deepEqual(removed, []);
+  assert.deepEqual(hook.current.seriesProgress.progressMap, {});
+  assert.equal(hook.current.personalRatingVisible, false);
+
   await act(() => hook.current.handleToggleEpisode(1, 1));
   assert.deepEqual(toggledEpisodes, [[1, 1]]);
   assert.equal(hook.current.canRate, true);

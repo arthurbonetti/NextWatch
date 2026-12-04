@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -26,8 +25,10 @@ import { triggerSelectionHaptic } from '@/utils/haptics';
 type DrawFiltersPhaseProps = {
   activeSubscriptions: Subscription[];
   availableGenres: string[];
-  hasAnyAvailableTitle: boolean;
-  eligibleCount: number;
+  eligibleCount: number | undefined;
+  drawCandidatesLoading: boolean;
+  drawMessage: string | null;
+  isDrawing: boolean;
   watchedCount: number;
   filters: DrawFiltersState;
   enabledServices: string[];
@@ -47,15 +48,14 @@ const KIND_OPTIONS: { value: DrawKindFilter; label: string }[] = [
   { value: 'Anime', label: 'Animes' },
 ];
 
-/**
- * Tela 1 do fluxo de sorteio: filtros com chips, seleção de streamings,
- * toggle de já assistidos e botão principal com contador dinâmico.
- */
+/** Painel opcional para ajustar as preferências do sorteio. */
 export function DrawFiltersPhase({
   activeSubscriptions,
   availableGenres,
-  hasAnyAvailableTitle,
   eligibleCount,
+  drawCandidatesLoading,
+  drawMessage,
+  isDrawing,
   watchedCount,
   filters,
   enabledServices,
@@ -73,22 +73,19 @@ export function DrawFiltersPhase({
   const ctaScale = useSharedValue(1);
 
   const hasEnabledService = enabledServices.length > 0;
-  const canDraw = hasEnabledService && eligibleCount > 0;
+  const canDraw = hasEnabledService && eligibleCount !== 0 && !drawCandidatesLoading && !isDrawing;
+  const ctaLabel = isDrawing ? 'Preparando sorteio…'
+    : drawCandidatesLoading ? 'Buscando candidatos…'
+      : 'Sortear agora';
   const hasCustomFilters =
     filters.kind !== 'Todos' ||
     filters.selectedGenres.length > 0 ||
-    filters.disabledServices.length > 0 ||
+    activeSubscriptions.some(({ provider }) => filters.disabledServices.includes(provider)) ||
     filters.hideWatched;
 
   const ctaAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: ctaScale.get() }],
   }));
-
-  const emptyMessage = !hasAnyAvailableTitle
-    ? 'Ative uma assinatura para sortear'
-    : !hasEnabledService
-      ? 'Ligue ao menos um streaming acima'
-      : 'Nenhum título com esses filtros';
 
   return (
     <View style={styles.container}>
@@ -98,7 +95,7 @@ export function DrawFiltersPhase({
             SORTEIO
           </AppText>
           <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
-            O que combina com você?
+            Ajustar filtros
           </AppText>
         </View>
         <View style={styles.headerActions}>
@@ -118,12 +115,6 @@ export function DrawFiltersPhase({
           )}
         </View>
       </View>
-
-      <AppText tipo="legenda" style={styles.description}>
-        {hasAnyAvailableTitle
-          ? 'Apenas obras com nota 6,0+ e boa relevância entram na roleta.'
-          : 'Você ainda não tem títulos nos serviços ativos. Adicione ou ative uma assinatura para sortear.'}
-      </AppText>
 
       <View style={styles.scrollWrap}>
         <ModalSheetScrollView
@@ -157,14 +148,6 @@ export function DrawFiltersPhase({
                   );
                 })}
               </View>
-              {!hasEnabledService && (
-                <View style={styles.warningBanner}>
-                  <MaterialIcons name="warning-amber" size={16} color={colors.accentLink} />
-                  <AppText tipo="legenda" peso="semiforte" style={styles.warningText}>
-                    Nenhum streaming selecionado. Toque em um serviço acima para incluir no sorteio.
-                  </AppText>
-                </View>
-              )}
             </View>
           )}
 
@@ -251,9 +234,9 @@ export function DrawFiltersPhase({
       </View>
 
       <View style={styles.footer}>
-        {eligibleCount === 0 && (
-          <AppText tipo="legenda" peso="semiforte" style={styles.emptyNotice}>
-            {emptyMessage}
+        {drawMessage && (
+          <AppText tipo="legenda" peso="semiforte" accessibilityLiveRegion="polite" style={styles.emptyNotice}>
+            {drawMessage}
           </AppText>
         )}
         <Pressable
@@ -270,12 +253,14 @@ export function DrawFiltersPhase({
           }}
           disabled={!canDraw}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !canDraw }}
+          accessibilityState={{ disabled: !canDraw, busy: isDrawing || drawCandidatesLoading }}
           accessibilityLabel={
-            canDraw ? `Sortear entre ${formatCount(eligibleCount)} títulos` : emptyMessage
+            canDraw && eligibleCount
+              ? `Sortear entre ${formatCount(eligibleCount)} ${eligibleCount === 1 ? 'título' : 'títulos'}`
+              : ctaLabel
           }>
           <Animated.View style={[styles.ctaButton, !canDraw && styles.ctaDisabled, ctaAnimatedStyle]}>
-            {canDraw ? (
+            {canDraw && eligibleCount ? (
               <View style={styles.ctaContent}>
                 <AppText peso="forte" style={styles.ctaText}>
                   Sortear entre{' '}
@@ -289,8 +274,8 @@ export function DrawFiltersPhase({
                 </View>
               </View>
             ) : (
-              <AppText peso="forte" style={styles.ctaTextDisabled}>
-                {emptyMessage}
+              <AppText peso="forte" style={canDraw ? styles.ctaText : styles.ctaTextDisabled}>
+                {ctaLabel}
               </AppText>
             )}
           </Animated.View>
@@ -312,6 +297,7 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'space-between' as const,
     alignItems: 'flex-start' as const,
     gap: theme.spacing.md,
+    marginBottom: theme.spacing.lg,
   },
   headerCopy: {
     flex: 1,
@@ -343,13 +329,6 @@ const createStyles = (theme: Theme) => ({
   resetButtonText: {
     color: theme.colors.accentLink,
     fontSize: theme.fontSizes.bodySm,
-  },
-  description: {
-    color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.bodySm,
-    lineHeight: theme.lineHeights.bodyMd,
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.lg,
   },
   scrollWrap: {
     position: 'relative' as const,
@@ -383,23 +362,6 @@ const createStyles = (theme: Theme) => ({
   sectionHint: {
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.caption,
-  },
-  warningBanner: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.base,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.bgWarning,
-    borderWidth: 1,
-    borderColor: theme.colors.borderWarning,
-  },
-  warningText: {
-    flex: 1,
-    color: theme.colors.accentLink,
-    fontSize: theme.fontSizes.caption,
-    lineHeight: theme.lineHeights.caption,
   },
   chipGrid: {
     flexDirection: 'row' as const,

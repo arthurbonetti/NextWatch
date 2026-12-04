@@ -16,9 +16,8 @@ type DrawResultPhaseProps = {
   enabledServices: string[];
   canDrawAnother: boolean;
   onClose: () => void;
-  onWatch: () => void;
   onToggleSave: () => void;
-  onMarkWatched: () => void;
+  onMarkWatched?: () => void;
   onPressRate?: () => void;
   onSaveChange?: (saved: boolean) => void;
   onDrawAnother: () => void;
@@ -41,7 +40,6 @@ export function DrawResultPhase({
   enabledServices,
   canDrawAnother,
   onClose,
-  onWatch,
   onToggleSave,
   onMarkWatched,
   onPressRate,
@@ -64,7 +62,6 @@ export function DrawResultPhase({
       showWhyReason
       showConfetti
       onClose={onClose}
-      onWatch={onWatch}
       onToggleSave={onToggleSave}
       onMarkWatched={onMarkWatched}
       onPressRate={onPressRate}

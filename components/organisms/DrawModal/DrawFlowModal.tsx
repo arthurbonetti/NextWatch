@@ -1,12 +1,16 @@
 import { useCallback, useState } from 'react';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 
+import { AppButton } from '@/components/atoms/AppButton';
+import { AppText } from '@/components/atoms/AppText';
+import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { DrawFiltersPhase } from '@/components/organisms/DrawModal/DrawFiltersPhase';
 import { DrawResultPhase } from '@/components/organisms/DrawModal/DrawResultPhase';
 import { DrawRoulettePhase } from '@/components/organisms/DrawModal/DrawRoulettePhase';
+import { useTheme } from '@/contexts/ThemeContext';
 import type { Subscription } from '@/types/subscription';
 import { DrawFiltersState, DrawKindFilter } from '@/hooks/usePersistedDrawFilters';
 import type { DrawPhase, SpinSession } from '@/hooks/useRouletteFlow';
@@ -21,8 +25,10 @@ type DrawFlowModalProps = {
   incompleteConfirmVisible: boolean;
   activeSubscriptions: Subscription[];
   availableGenres: string[];
-  hasAnyAvailableTitle: boolean;
-  eligibleCount: number;
+  eligibleCount: number | undefined;
+  drawCandidatesLoading: boolean;
+  drawMessage: string | null;
+  isDrawing: boolean;
   watchedCount: number;
   filters: DrawFiltersState;
   enabledServices: string[];
@@ -30,10 +36,10 @@ type DrawFlowModalProps = {
   winnerTrailerUrl: string | null;
   isWinnerSaved: boolean;
   isWinnerWatched: boolean;
+  canRateWinner: boolean;
   winnerUserRatingSummary?: TitleRatingSummary | null;
   winnerPersonalRating?: number | null;
   onClose: () => void;
-  onDismissFromSheet: () => void;
   onSelectKind: (kind: DrawKindFilter) => void;
   onToggleGenre: (genre: string) => void;
   onClearGenres: () => void;
@@ -45,17 +51,12 @@ type DrawFlowModalProps = {
   onCancelIncompleteDraw: () => void;
   onRouletteDone: () => void;
   onDrawAnother: () => void;
-  onWatchWinner: () => void;
-  onMarkWinnerWatched: () => void;
+  onMarkWinnerWatched?: () => void;
   onRateWinner?: () => void;
   onToggleWinnerSaved: () => void;
 };
 
-/**
- * Modal único e contínuo que apresenta as 3 fases do sorteio:
- * 'filtros' (bottom sheet com snap points) -> 'sorteando' (roleta) -> 'resultado',
- * compartilhando o container global AnimatedModalShell.
- */
+/** O mesmo modal acompanha os filtros, a preparação, o giro e o resultado. */
 export function DrawFlowModal({
   visible,
   phase,
@@ -63,8 +64,10 @@ export function DrawFlowModal({
   incompleteConfirmVisible,
   activeSubscriptions,
   availableGenres,
-  hasAnyAvailableTitle,
   eligibleCount,
+  drawCandidatesLoading,
+  drawMessage,
+  isDrawing,
   watchedCount,
   filters,
   enabledServices,
@@ -72,10 +75,10 @@ export function DrawFlowModal({
   winnerTrailerUrl,
   isWinnerSaved,
   isWinnerWatched,
+  canRateWinner,
   winnerUserRatingSummary,
   winnerPersonalRating = null,
   onClose,
-  onDismissFromSheet,
   onSelectKind,
   onToggleGenre,
   onClearGenres,
@@ -87,12 +90,12 @@ export function DrawFlowModal({
   onCancelIncompleteDraw,
   onRouletteDone,
   onDrawAnother,
-  onWatchWinner,
   onMarkWinnerWatched,
   onRateWinner,
   onToggleWinnerSaved,
 }: DrawFlowModalProps) {
   const reducedMotion = useReducedMotion();
+  const { colors } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const [expandedSheet, setExpandedSheet] = useState(false);
 
@@ -103,11 +106,6 @@ export function DrawFlowModal({
   const defaultSheetHeight = Math.min(Math.round(windowHeight * 0.78), 660);
   const expandedSheetHeight = Math.min(Math.round(windowHeight * 0.92), 780);
   const activeSheetMaxHeight = expandedSheet ? expandedSheetHeight : defaultSheetHeight;
-
-  const handleSheetDismiss = useCallback(() => {
-    setExpandedSheet(false);
-    onDismissFromSheet();
-  }, [onDismissFromSheet]);
 
   const handleClose = useCallback(() => {
     setExpandedSheet(false);
@@ -132,7 +130,6 @@ export function DrawFlowModal({
       visible={visible}
       variant={phase === 'filtros' ? 'sheet' : 'center'}
       onClose={handleClose}
-      onSheetDismiss={handleSheetDismiss}
       onRequestClose={handleRequestClose}
       maxWidth={phase === 'filtros' ? 640 : 440}
       maxHeight={phase === 'filtros' ? activeSheetMaxHeight : Math.round(windowHeight * 0.9)}
@@ -162,6 +159,14 @@ export function DrawFlowModal({
           onCancel={onCancelIncompleteDraw}
         />
       }>
+      {phase === 'preparando' && (
+        <View style={styles.preparing}>
+          <SpinningIcon name="autorenew" size={26} color={colors.accentLink} />
+          <AppText peso="forte" accessibilityLiveRegion="polite">Preparando sorteio…</AppText>
+          <AppButton titulo="Cancelar" onPress={handleClose} />
+        </View>
+      )}
+
       {phase === 'filtros' && (
         <Animated.View
           key="phase-filtros"
@@ -170,8 +175,10 @@ export function DrawFlowModal({
           <DrawFiltersPhase
             activeSubscriptions={activeSubscriptions}
             availableGenres={availableGenres}
-            hasAnyAvailableTitle={hasAnyAvailableTitle}
             eligibleCount={eligibleCount}
+            drawCandidatesLoading={drawCandidatesLoading}
+            drawMessage={drawMessage}
+            isDrawing={isDrawing}
             watchedCount={watchedCount}
             filters={filters}
             enabledServices={enabledServices}
@@ -214,12 +221,11 @@ export function DrawFlowModal({
             watched={isWinnerWatched}
             userRatingSummary={winnerUserRatingSummary}
             personalRating={winnerPersonalRating}
-            canRate={isWinnerWatched}
+            canRate={canRateWinner}
             activeSubscriptions={activeSubscriptions}
             enabledServices={enabledServices}
-            canDrawAnother={eligibleCount > 1}
+            canDrawAnother={spinSession.eligibleCount > 1}
             onClose={handleClose}
-            onWatch={onWatchWinner}
             onToggleSave={onToggleWinnerSaved}
             onMarkWatched={onMarkWinnerWatched}
             onPressRate={onRateWinner}
@@ -232,6 +238,7 @@ export function DrawFlowModal({
 }
 
 const styles = StyleSheet.create({
+  preparing: { alignItems: 'center', gap: 14 },
   phaseInner: {
     flexShrink: 1,
   },

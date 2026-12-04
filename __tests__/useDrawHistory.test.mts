@@ -47,7 +47,7 @@ test('histórico exibe o sorteio antes da resposta e reenvia PendingInsert com a
   const hook = await hookHarness(t).mount(useDrawHistory);
   await waitFor(() => assert.equal(hook.current.storageReady, true));
   let insert: ReturnType<typeof hook.current.recordDrawAction>;
-  await act(() => { insert = hook.current.recordDrawAction(title, 'ignorou'); });
+  await act(() => { insert = hook.current.recordDrawAction(title, 'sem ação'); });
   await waitFor(() => {
     assert.equal(insertCalls.length, 1);
     assert.equal(hook.current.history.length, 1);
@@ -55,7 +55,7 @@ test('histórico exibe o sorteio antes da resposta e reenvia PendingInsert com a
   const [entry] = hook.current.history;
   assert.match(entry.id, /^local-/);
   assert.equal(entry.tmdbId, title.id);
-  assert.equal(entry.acao, 'ignorou');
+  assert.equal(entry.acao, 'sem ação');
   await act(async () => {
     insertResult.resolve('retry');
     assert.equal(await insert, entry.id);

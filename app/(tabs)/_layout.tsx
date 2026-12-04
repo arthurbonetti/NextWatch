@@ -7,10 +7,9 @@ import { BottomFadeScrim } from '@/components/atoms/BottomFadeScrim';
 import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { HomeTourTargetsProvider, useHomeTourTargets } from '@/contexts/HomeTourTargetsContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useProfile } from '@/hooks/useProfile';
-import { TAB_BAR_GAP, TAB_BAR_ITEM_HEIGHT, TAB_BAR_VERTICAL_PADDING } from '@/hooks/useTabBarClearance';
+import { TAB_BAR_GAP, TAB_BAR_HEIGHT, TAB_BAR_ITEM_HEIGHT, TAB_BAR_VERTICAL_PADDING } from '@/hooks/useTabBarClearance';
 import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
 
 const TAB_ITEMS = [
@@ -34,7 +33,7 @@ const TAB_ITEMS = [
   },
   {
     name: 'my-list',
-    title: 'Minhas Listas',
+    title: 'Listas',
     outline: require('@/assets/icons/tabs/lists.svg'),
     solid: require('@/assets/icons/tabs/lists-solid.svg'),
   },
@@ -51,7 +50,6 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>
 function TabBar({ state, descriptors, navigation, insets }: TabBarProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { tabBarDockRef } = useHomeTourTargets();
   const { profile } = useProfile();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
@@ -76,13 +74,16 @@ function TabBar({ state, descriptors, navigation, insets }: TabBarProps) {
       style={[
         styles.bar,
         {
-          paddingLeft: insets.left + 14,
-          paddingRight: insets.right + 14,
+          paddingLeft: insets.left + 8,
+          paddingRight: insets.right + 8,
           paddingBottom: bottomOffset,
         },
       ]}>
-      <BottomFadeScrim color={colors.bgPrimary} height={bottomOffset + 80} style={styles.scrim} />
-      <View ref={tabBarDockRef} collapsable={false} style={styles.dock} accessibilityRole="tablist">
+      <BottomFadeScrim color={colors.bgPrimary} height={bottomOffset + TAB_BAR_HEIGHT + 24} style={styles.scrim} />
+      <View
+        style={styles.dock}
+        accessibilityRole="tablist"
+        accessibilityLabel="Navegação principal">
         {state.routes.map((route, index) => {
           const item = TAB_ITEMS.find(({ name }) => name === route.name);
           if (!item) return null;
@@ -165,22 +166,20 @@ export default function TabLayout() {
     return <Redirect href="/(auth)/login" />;
   }
   if (needsPostSignupOnboarding) {
-    return <Redirect href="/onboarding/avatar" />;
+    return <Redirect href="/onboarding" />;
   }
 
   return (
-    <HomeTourTargetsProvider>
-      <Tabs
-        tabBar={(props) => <TabBar {...props} />}
-        screenOptions={{
-          headerShown: false,
-          sceneStyle: { backgroundColor: colors.bgPrimary },
-        }}>
-        {TAB_ITEMS.map(({ name, title }) => (
-          <Tabs.Screen key={name} name={name} options={{ title }} />
-        ))}
-      </Tabs>
-    </HomeTourTargetsProvider>
+    <Tabs
+      tabBar={(props) => <TabBar {...props} />}
+      screenOptions={{
+        headerShown: false,
+        sceneStyle: { backgroundColor: colors.bgPrimary },
+      }}>
+      {TAB_ITEMS.map(({ name, title }) => (
+        <Tabs.Screen key={name} name={name} options={{ title }} />
+      ))}
+    </Tabs>
   );
 }
 

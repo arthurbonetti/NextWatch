@@ -45,6 +45,7 @@ export function SubscriptionEditorModal({
   const [focusedField, setFocusedField] = useState<'price' | 'day' | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [errorField, setErrorField] = useState<SubscriptionFormField | null>(null);
   const formIdPrefix = `nw-sub-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const priceLabelId = `${formIdPrefix}-price-label`;
@@ -59,6 +60,7 @@ export function SubscriptionEditorModal({
   const hasInitialScrolledRef = useRef(false);
   const prevVisibleRef = useRef(false);
   const prevInitialIdRef = useRef<string | undefined>(initialSubscription?.id);
+  const saveLabel = saving ? 'Salvando…' : initialSubscription ? 'Salvar alterações' : 'Adicionar assinatura';
 
   const scrollToProvider = useCallback((providerName: string, animated: boolean) => {
     const layout = providerLayoutsRef.current[providerName];
@@ -101,7 +103,7 @@ export function SubscriptionEditorModal({
   }, [initialSubscription, scrollToProvider, visible]);
 
   const save = async () => {
-    if (saving) return;
+    if (savingRef.current) return;
     const result = buildValidatedSubscription({
       id: initialSubscription?.id,
       provider,
@@ -124,21 +126,25 @@ export function SubscriptionEditorModal({
 
     setError('');
     setErrorField(null);
+    savingRef.current = true;
     setSaving(true);
     try {
       await onSave(result.subscription);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Não foi possível salvar a assinatura.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   return (
     <AnimatedModalShell
-      dialogLabel={initialSubscription ? 'Atualize os dados' : 'Adicionar serviço'}
+      dialogLabel={initialSubscription ? 'Atualize os dados' : 'Adicionar streaming'}
       visible={visible}
-      onClose={onClose}
+      onClose={() => { if (!savingRef.current) onClose(); }}
+      backdropDismissible={!saving}
+      enableSheetDrag={!saving}
       variant="sheet"
       expandableSheet
       keyboardAvoiding
@@ -154,7 +160,7 @@ export function SubscriptionEditorModal({
               {initialSubscription ? 'EDITAR PLANO' : 'NOVA ASSINATURA'}
             </AppText>
             <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
-              {initialSubscription ? 'Atualize os dados' : 'Adicionar serviço'}
+              {initialSubscription ? 'Atualize os dados' : 'Adicionar streaming'}
             </AppText>
           </View>
         </View>
@@ -199,6 +205,7 @@ export function SubscriptionEditorModal({
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="radio"
+                accessibilityLabel={item.name}
                 aria-checked={selected}>
                 <ServiceLogo name={item.name} size={24} />
                 <AppText tipo="legenda" peso="forte" style={[styles.providerName, selected && styles.providerNameSelected]}>
@@ -350,9 +357,14 @@ export function SubscriptionEditorModal({
             {error}
           </AppText>
         ) : null}
-        <Pressable style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]} onPress={() => { void save(); }} disabled={saving} accessibilityRole="button">
+        <Pressable
+          style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]}
+          onPress={() => { void save(); }}
+          disabled={saving}
+          accessibilityRole="button"
+          accessibilityLabel={saveLabel}>
           <AppText peso="forte" style={styles.saveText}>
-            {saving ? 'Salvando…' : initialSubscription ? 'Salvar alterações' : 'Adicionar assinatura'}
+            {saveLabel}
           </AppText>
           <MaterialIcons name="check" size={19} color={colors.textOnAccent} />
         </Pressable>

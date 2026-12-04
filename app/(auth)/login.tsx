@@ -15,6 +15,7 @@ import { AuthStatusBanners, StatusFeedbackBanner } from '@/components/organisms/
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { hasSupabaseConfig } from '@/services/supabase';
 import { isValidEmail, MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH } from '@/types/auth';
 import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
 
@@ -30,6 +31,7 @@ export default function LoginScreen() {
     isPasswordRecovery,
     needsPostSignupOnboarding,
     signIn,
+    sendPasswordReset,
     status,
     errorMessage,
     isConnected,
@@ -50,7 +52,14 @@ export default function LoginScreen() {
   const [recoveryVisible, setRecoveryVisible] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryEmailError, setRecoveryEmailError] = useState('');
-  const [recoverySuccess, setRecoverySuccess] = useState('');
+  const [recoveryFeedback, setRecoveryFeedback] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [recoverySending, setRecoverySending] = useState(false);
+  const recoverySendingRef = useRef(false);
+
+  const recoveryEnabled = process.env.EXPO_PUBLIC_PASSWORD_RECOVERY_ENABLED === 'true' && hasSupabaseConfig();
 
   const isLoading = status === 'loading';
   const showPasswordResetSuccess = passwordReset === '1' && !dismissedResetBanner;
@@ -66,7 +75,7 @@ export default function LoginScreen() {
     return <Redirect href="/(auth)/reset-password" />;
   }
   if (authReady && user) {
-    return <Redirect href={needsPostSignupOnboarding ? '/onboarding/avatar' : '/(tabs)'} />;
+    return <Redirect href={needsPostSignupOnboarding ? '/onboarding' : '/(tabs)'} />;
   }
 
   const handleLogin = async () => {
@@ -103,19 +112,42 @@ export default function LoginScreen() {
     Keyboard.dismiss();
     setRecoveryEmail(email.trim());
     setRecoveryEmailError('');
-    setRecoverySuccess('');
+    setRecoveryFeedback(null);
     setRecoveryVisible(true);
   };
 
-  const handleSendPasswordReset = () => {
-    setRecoverySuccess('');
-    if (!isValidEmail(recoveryEmail.trim())) {
+  const handleSendPasswordReset = async () => {
+    if (recoverySendingRef.current) return;
+    setRecoveryFeedback(null);
+    const normalizedEmail = recoveryEmail.trim();
+    if (!isValidEmail(normalizedEmail)) {
       setRecoveryEmailError('Informe um e-mail válido.');
       recoveryEmailInputRef.current?.focus();
       return;
     }
     setRecoveryEmailError('');
-    setRecoverySuccess('Demonstração concluída. Nenhum e-mail foi enviado e sua senha permanece a mesma.');
+    if (!recoveryEnabled) {
+      setRecoveryFeedback({ tone: 'success', message: 'Simulação concluída.' });
+      return;
+    }
+
+    recoverySendingRef.current = true;
+    setRecoverySending(true);
+    try {
+      await sendPasswordReset(normalizedEmail);
+      setRecoveryFeedback({
+        tone: 'success',
+        message: 'Se houver uma conta com esse e-mail, você receberá um código. Confira a caixa de entrada e o spam.',
+      });
+    } catch (error) {
+      setRecoveryFeedback({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Não foi possível solicitar o código. Tente novamente.',
+      });
+    } finally {
+      recoverySendingRef.current = false;
+      setRecoverySending(false);
+    }
   };
 
   return (
@@ -198,7 +230,7 @@ export default function LoginScreen() {
                   <Pressable
                     ref={forgotPasswordRef}
                     onPress={openRecoverySheet}
-                    disabled={isLoading}
+                    disabled={isLoading || recoverySending}
                     hitSlop={8}
                     style={({ pressed }) => [styles.forgotButton, pressed && styles.pressed]}
                     accessibilityRole="button"
@@ -271,7 +303,9 @@ export default function LoginScreen() {
           {RECOVERY_TITLE}
         </AppText>
         <AppText tipo="legenda" style={styles.sheetSubtitle}>
-          Esta é uma demonstração da recuperação de senha. Informe um e-mail para experimentar.
+          {recoveryEnabled
+            ? 'Informe o e-mail da sua conta para receber um código de recuperação.'
+            : 'Modo demonstração. A simulação usa o e-mail apenas para validar o formato.'}
         </AppText>
 
         <AppInput
@@ -282,39 +316,41 @@ export default function LoginScreen() {
           onChangeText={(value) => {
             setRecoveryEmail(value);
             setRecoveryEmailError('');
-                    setRecoverySuccess('');
+            setRecoveryFeedback(null);
           }}
           autoCapitalize="none"
           autoComplete="email"
           keyboardType="email-address"
           textContentType="emailAddress"
           returnKeyType="done"
-          onSubmitEditing={handleSendPasswordReset}
+          onSubmitEditing={() => { void handleSendPasswordReset(); }}
+          editable={!recoverySending}
           erro={recoveryEmailError}
         />
 
-        {recoverySuccess ? (
-          <View
-            style={[styles.feedbackBanner, styles.successBanner]}
-            accessibilityLiveRegion="polite">
-            <MaterialIcons
-              name="mark-email-read"
-              size={18}
-              color={colors.successText}
-              accessible={false}
-              importantForAccessibility="no"
-            />
-            <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
-              {recoverySuccess}
-            </AppText>
-          </View>
-        ) : null}
+        {recoveryFeedback && (
+          <StatusFeedbackBanner tone={recoveryFeedback.tone} message={recoveryFeedback.message} />
+        )}
 
         <AppButton
-          titulo="Simular recuperação"
-          onPress={handleSendPasswordReset}
+          titulo={recoveryEnabled
+            ? (recoverySending ? 'Solicitando código…' : 'Solicitar código')
+            : 'Simular recuperação'}
+          onPress={() => { void handleSendPasswordReset(); }}
+          disabled={recoverySending}
           estilo={styles.submitButton}
         />
+        {recoveryEnabled && (
+          <Pressable
+            onPress={() => {
+              setRecoveryVisible(false);
+              router.push('/(auth)/reset-password');
+            }}
+            style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+            accessibilityRole="button">
+            <AppText tipo="legenda" peso="forte" style={styles.link}>Já tenho um código</AppText>
+          </Pressable>
+        )}
       </AnimatedModalShell>
     </SafeAreaView>
   );

@@ -17,11 +17,8 @@ export default function OnboardingLayout() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.bgPrimary },
-        animation: 'slide_from_right',
-      }}>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="avatar" options={{ headerShown: false, gestureEnabled: false }} />
-      <Stack.Screen name="theme" options={{ headerShown: false, gestureEnabled: true }} />
-    </Stack>
+        gestureEnabled: false,
+      }}
+    />
   );
 }

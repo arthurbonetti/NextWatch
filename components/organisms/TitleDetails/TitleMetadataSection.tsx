@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/atoms/AppText';
-import { formatAverageRating, getGenreIcon } from '@/constants/catalog';
+import { formatAverageRating } from '@/constants/catalog';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
@@ -193,14 +193,14 @@ export function TitleMetadataSection({
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Sortear títulos do gênero ${genre}`}>
+              accessibilityLabel={`Abrir roleta de ${genre}`}>
               <MaterialIcons
-                name={getGenreIcon(genre)}
+                name="casino"
                 size={14}
                 color={colors.accentLink}
               />
               <AppText tipo="legenda" peso="forte" style={styles.genreChipText}>
-                {genre}
+                Abrir roleta de {genre}
               </AppText>
             </Pressable>
           ))}

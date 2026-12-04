@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { DrawAction } from '../types/drawHistory.ts';
 import type { MediaTitle } from '../types/media.ts';
 import { act, hookHarness, memoryStorage, registerHookMocks, waitFor } from './helpers/hookHarness.mts';
 import { mediaFixture } from './helpers/mediaFixture.mts';
@@ -18,11 +19,22 @@ const catalog = {
 const subscriptions = [{ active: true, provider: 'Netflix' }];
 const progressTitleIds = [watched.id];
 const storage = memoryStorage();
-type DrawResult = { winner: MediaTitle; candidates: MediaTitle[]; eligibleCount: number };
+type DrawResult = { winner: MediaTitle | null; candidates: MediaTitle[]; eligibleCount: number };
 type DrawRequest = { providers: string[]; kind: string; genres: string[]; hideWatched: boolean; watchedIds: string[]; excludeId: string | null; limit: number };
 
 let backend = false;
-const requests: { params: DrawRequest; signal?: AbortSignal; resolve: (result: DrawResult) => void }[] = [];
+let winnerSaved = false;
+let saveOutcome: Promise<string> | null = null;
+const recorded: [string, DrawAction][] = [];
+const updated: [string, DrawAction][] = [];
+const marked: boolean[] = [];
+const removedFromList: string[] = [];
+const requests: {
+  params: DrawRequest;
+  signal?: AbortSignal;
+  resolve: (result: DrawResult) => void;
+  reject: (error: Error) => void;
+}[] = [];
 registerHookMocks({
   'react-native-reanimated': { useReducedMotion: () => true },
   '@react-native-async-storage/async-storage': { default: storage },
@@ -30,20 +42,38 @@ registerHookMocks({
   '@/hooks/useCatalog': { useCatalog: () => catalog, useTitleQuickDetails: () => ({}) },
   '@/hooks/useSubscriptions': { useSubscriptions: () => ({ subscriptions, storageReady: true }) },
   '@/hooks/useDrawHistory': {
-    useDrawHistory: () => ({ history: [], storageReady: true, recordDrawAction: async () => 'entry' }),
+    useDrawHistory: () => ({
+      history: [], storageReady: true,
+      recordDrawAction: async (title: MediaTitle, action: DrawAction) => {
+        recorded.push([title.id, action]);
+        return 'entry-' + recorded.length;
+      },
+      updateDrawAction: async (id: string, action: DrawAction) => { updated.push([id, action]); },
+    }),
   },
-  '@/hooks/useMyList': { useMyList: () => ({ isSaved: () => false }) },
+  '@/hooks/useMyList': {
+    useMyList: () => ({
+      isSaved: () => winnerSaved,
+      removeFromMyList: (id: string) => { removedFromList.push(id); },
+      toggleSavedTitle: () => saveOutcome,
+    }),
+  },
   '@/hooks/useSeriesProgress': {
     useReconcileLegacyRouletteWatched: () => {},
     useWatchedProgressSummary: () => ({ progressTitleIds, progressReady: true }),
-    useSeriesProgress: () => ({ isTitleMarkedWatched: false, totalWatchedEpisodes: 0 }),
+    useSeriesProgress: () => ({
+      ready: true,
+      isTitleMarkedWatched: false,
+      totalWatchedEpisodes: 0,
+      setTitleWatched: (value: boolean) => { marked.push(value); },
+    }),
   },
   '@/services/tmdb/index': { hasCatalogBackend: () => backend },
   '@/services/repositories/catalogRepo': {
     fetchRouletteCandidateCount: async () => 30,
     fetchRouletteDraw: (params: DrawRequest, signal?: AbortSignal) => {
-      const { promise, resolve } = Promise.withResolvers<DrawResult>();
-      requests.push({ params, signal, resolve });
+      const { promise, resolve, reject } = Promise.withResolvers<DrawResult>();
+      requests.push({ params, signal, resolve, reject });
       return promise;
     },
   },
@@ -63,8 +93,14 @@ test('preset do deep link filtra candidatos e dispara um único giro por nonce',
   assert.equal(hook.current.filters.kind, 'Série');
   assert.deepEqual(hook.current.filters.selectedGenres, ['Drama']);
   assert.equal(hook.current.drawCandidatesCount, 1);
+  assert.deepEqual(recorded, []);
+  assert.deepEqual(marked, []);
 
-  await act(() => hook.current.dismissFromSheet());
+  await act(() => hook.current.handleClose());
+  assert.deepEqual(recorded, [[series.id, 'sem ação']]);
+  assert.deepEqual(marked, []);
+  assert.deepEqual(removedFromList, []);
+  assert.equal(hook.current.personalRatingWinner, null);
   params.drawGenre = 'Comédia';
   await hook.render();
   await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
@@ -116,7 +152,7 @@ test('fechar um giro pendente permite outro e ignora o resultado antigo', async 
     hook.current.openDrawModal();
     hook.current.handleDrawPress();
   });
-  await act(() => hook.current.dismissFromSheet());
+  await act(() => hook.current.handleClose());
   assert.equal(requests[0].signal?.aborted, true);
   assert.equal(hook.current.isDrawing, false);
 
@@ -131,4 +167,123 @@ test('fechar um giro pendente permite outro e ignora o resultado antigo', async 
   await act(() => requests[1].resolve({ winner: series, candidates: [series], eligibleCount: 1 }));
   assert.equal(hook.current.spinSession?.winner.id, series.id);
   assert.equal(hook.current.isDrawing, false);
+});
+
+
+test('Já assisti registra progresso e histórico, retira da fila e oferece avaliação', async (t) => {
+  backend = false;
+  winnerSaved = true;
+  t.after(() => { winnerSaved = false; });
+  recorded.length = 0;
+  updated.length = 0;
+  await storage.setItem('@nextwatch/draw-filters:alice', JSON.stringify({ hideWatched: true }));
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({
+    drawKind: 'Série', drawGenre: 'Drama', autoSpin: '1', drawNonce: 'mark-winner',
+  }));
+  await waitFor(() => assert.equal(hook.current.spinSession?.winner, series));
+
+  await act(() => hook.current.handleMarkWinnerWatched());
+  assert.deepEqual(marked, [true]);
+  assert.deepEqual(removedFromList, [series.id]);
+  assert.deepEqual(recorded, [[series.id, 'assistiu']]);
+  assert.equal(hook.current.personalRatingWinner, series);
+  assert.equal(hook.current.drawModalVisible, true);
+
+  await act(() => hook.current.handleClose());
+  assert.deepEqual(recorded, [[series.id, 'assistiu']]);
+  assert.deepEqual(updated, []);
+});
+
+test('salvar enquanto um resultado fecha atualiza o sorteio correto', async (t) => {
+  backend = true;
+  requests.length = 0;
+  recorded.length = 0;
+  updated.length = 0;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  const save = Promise.withResolvers<string>();
+  saveOutcome = save.promise;
+  t.after(() => { saveOutcome = null; });
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+
+  await act(() => hook.current.handleDrawPress());
+  await act(() => requests[0].resolve({ winner: movie, candidates: [movie], eligibleCount: 1 }));
+  await act(() => {
+    void hook.current.handleToggleWinnerSaved();
+    hook.current.handleClose();
+    hook.current.handleDrawPress();
+  });
+  await act(() => requests[1].resolve({ winner: series, candidates: [series], eligibleCount: 1 }));
+  await act(() => save.resolve('ok'));
+  await act(() => hook.current.handleClose());
+  assert.deepEqual(recorded, [[movie.id, 'sem ação'], [series.id, 'sem ação']]);
+  assert.deepEqual(updated, [['entry-1', 'salvou']]);
+});
+
+
+test('sorteio direto usa as preferências salvas e permite ajustar filtros sem candidatos', async (t) => {
+  backend = true;
+  requests.length = 0;
+  await storage.setItem('@nextwatch/draw-filters:alice', JSON.stringify({
+    kind: 'Série', selectedGenres: ['Drama'], hideWatched: true,
+  }));
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+  assert.deepEqual(hook.current.filterSummary, ['Série', 'Drama', 'Oculta assistidos']);
+
+  await act(() => {
+    hook.current.drawNow();
+    hook.current.drawNow();
+  });
+  assert.equal(hook.current.phase, 'preparando');
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].params, {
+    providers: ['Netflix'], kind: 'Série', genres: ['Drama'], hideWatched: true,
+    watchedIds: [watched.id], excludeId: null, limit: 20,
+  });
+
+  await act(() => requests[0].resolve({ winner: null, candidates: [], eligibleCount: 0 }));
+  assert.equal(hook.current.phase, 'filtros');
+  assert.match(hook.current.drawMessage ?? '', /Nenhum título corresponde aos filtros/);
+
+  await act(() => hook.current.setKind('Filme'));
+  await waitFor(() => assert.equal(hook.current.drawCandidatesLoading, false));
+  assert.equal(hook.current.drawMessage, null);
+  await act(() => hook.current.handleDrawPress());
+  assert.equal(requests[1].params.kind, 'Filme');
+  await act(() => requests[1].resolve({ winner: movie, candidates: [movie], eligibleCount: 1 }));
+  assert.equal(hook.current.phase, 'resultado');
+  assert.equal(hook.current.spinSession?.winner, movie);
+});
+
+test('streamings desmarcados e falha na consulta têm mensagens distintas', async (t) => {
+  backend = true;
+  requests.length = 0;
+  await storage.setItem('@nextwatch/draw-filters:alice', JSON.stringify({ disabledServices: ['Netflix'] }));
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+  await act(() => hook.current.drawNow());
+  assert.equal(requests.length, 0);
+  assert.equal(hook.current.phase, 'filtros');
+  assert.match(hook.current.drawMessage ?? '', /Inclua pelo menos um streaming/);
+
+  await act(() => hook.current.resetFilters());
+  await act(() => hook.current.handleDrawPress());
+  await act(() => requests[0].reject(new Error('Falha de rede')));
+  assert.match(hook.current.drawMessage ?? '', /Não foi possível realizar o sorteio/);
+  assert.equal(hook.current.isDrawing, false);
+  await act(() => hook.current.handleDrawPress());
+  assert.equal(requests.length, 2);
+});
+
+test('toques simultâneos no sorteio direto local publicam um único resultado', async (t) => {
+  backend = false;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+  await act(() => {
+    hook.current.drawNow();
+    hook.current.drawNow();
+  });
+  assert.equal(hook.current.phase, 'resultado');
+  assert.equal(hook.current.spinSession?.spinKey, 1);
 });

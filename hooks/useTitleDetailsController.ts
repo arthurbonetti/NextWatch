@@ -28,7 +28,7 @@ import {
   triggerSelectionHaptic,
   triggerSuccessHaptic,
 } from '@/utils/haptics';
-import { openStreamingService } from '@/utils/linking';
+import { openStreamingService, searchWhereToWatch } from '@/utils/linking';
 import {
   applyEpisodeToggle,
   applySeasonToggle,
@@ -147,7 +147,6 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     : '';
   // shortcut: reuses season 0 / ep 1 in user_series_progress for direct watched marks (movies & roulette)
   const titleMarkedWatched = Boolean(title && seriesProgress.isTitleMarkedWatched);
-  const movieWatched = Boolean(title && !isSerialTitle && titleMarkedWatched);
   const canRate = useMemo(
     () =>
       Boolean(
@@ -160,7 +159,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     [isSerialTitle, seriesProgress.progressMap, title],
   );
   const watchRequirementHint = isSerialTitle
-    ? 'Assista a pelo menos 1 episódio para avaliar.'
+    ? 'Marque a obra ou um episódio como assistido para avaliar.'
     : 'Marque o filme como assistido para avaliar.';
 
   const handleToggleExpandSeason = useCallback(
@@ -226,7 +225,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     [removeFromMyList, richSeasons, saved, seriesProgress, titleId],
   );
 
-  const handleToggleMovieWatched = useCallback(() => {
+  const handleToggleTitleWatched = useCallback(() => {
     if (!title) return;
     if (titleMarkedWatched) {
       triggerSelectionHaptic();
@@ -272,7 +271,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
   const handleOpenService = useCallback(
     (serviceName: string) => {
       if (!title) return;
-      triggerSuccessHaptic();
+      triggerSelectionHaptic();
       setStreamingDrawerOpen(false);
       void openStreamingService(serviceName, title.title);
     },
@@ -290,8 +289,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
       handleOpenService(primaryWatchService);
       return;
     }
-    const query = encodeURIComponent(`onde assistir ${title.title} ${title.year}`);
-    void Linking.openURL(`https://www.google.com/search?q=${query}`).catch(() => {});
+    void searchWhereToWatch(title.title, title.year);
   }, [handleOpenService, hasMultipleWatchOptions, primaryWatchService, title]);
 
   const handlePressGenre = useCallback(
@@ -386,7 +384,6 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     ratingInfoVisible,
     personalRatingVisible,
     streamingDrawerOpen,
-    movieWatched,
     titleMarkedWatched,
     allServices,
     watchOptions,
@@ -406,7 +403,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     handleRetryRichDetails,
     handleToggleEpisode,
     handleToggleSeason,
-    handleToggleMovieWatched,
+    handleToggleTitleWatched,
     handleToggleSaved,
     handleShare,
     handleWatchTrailer,

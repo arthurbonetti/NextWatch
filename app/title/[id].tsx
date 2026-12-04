@@ -166,15 +166,13 @@ export default function TitleDetailsScreen() {
             onPressService={controller.handleOpenService}
           />
 
-          {(!controller.isSerialTitle ||
-            (controller.titleMarkedWatched && controller.seriesProgress.totalWatchedEpisodes === 0)) && (
-            <MovieProgressSection
-              titleName={title.title}
-              watched={controller.isSerialTitle ? controller.titleMarkedWatched : controller.movieWatched}
-              isSerial={controller.isSerialTitle}
-              onToggleWatched={controller.handleToggleMovieWatched}
-            />
-          )}
+          <MovieProgressSection
+            titleName={title.title}
+            watched={controller.titleMarkedWatched}
+            isSerial={controller.isSerialTitle}
+            disabled={!controller.seriesProgress.ready}
+            onToggleWatched={controller.handleToggleTitleWatched}
+          />
 
           {controller.loadingRichDetails ? (
             <TitleDetailsSkeleton />

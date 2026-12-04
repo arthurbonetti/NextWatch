@@ -10,12 +10,14 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { AppButton } from '@/components/atoms/AppButton';
 import { AppIcon, type MaterialIconName } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { HeaderAvatar } from '@/components/atoms/HeaderAvatar';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { UserAvatar } from '@/components/atoms/UserAvatar';
+import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
@@ -40,7 +42,7 @@ export default function ProfileTabScreen() {
   const { colors, themeMode, resolvedMode, setThemeMode } = useTheme();
   const styles = useThemedStyles(createStyles);
   const paddingBottom = useTabBarClearance();
-  const { user, signOut, startHomeWelcomeTour } = useAuth();
+  const { user, signOut } = useAuth();
   const {
     profile,
     activeSubscriptionsCount,
@@ -57,6 +59,7 @@ export default function ProfileTabScreen() {
     refreshSummary,
   } = useProfileSummary({ previewHistoryLimit: PREVIEW_HISTORY_LIMIT });
 
+  const [guideOpen, setGuideOpen] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const [scrolled, setScrolled] = useState(false);
   const scrollY = useSharedValue(0);
@@ -223,9 +226,7 @@ export default function ProfileTabScreen() {
         <FadeInBlock delay={70}>
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            onPress={() => {
-              void startHomeWelcomeTour().then(() => router.navigate('/'));
-            }}
+            onPress={() => setGuideOpen(true)}
             accessibilityRole="button"
             accessibilityLabel="Abrir guia de primeiros passos">
             <MaterialIcons name="auto-awesome" size={22} color={colors.accentLink} />
@@ -333,7 +334,7 @@ export default function ProfileTabScreen() {
                 compact
                 icon="casino"
                 title="Nenhum sorteio registrado"
-                description="Gire a Roleta na tela inicial para registrar o que você assistiu, salvou ou pulou."
+                description="Gire a Roleta na tela inicial para ver seus sorteios aqui."
                 actionLabel="Ir para a Roleta"
                 onAction={() => router.push('/(tabs)')}
               />
@@ -403,11 +404,30 @@ export default function ProfileTabScreen() {
           </AppText>
         </FadeInBlock>
       </Animated.ScrollView>
+      <AnimatedModalShell
+        visible={guideOpen}
+        dialogLabel="Guia de primeiros passos"
+        variant="center"
+        onClose={() => setGuideOpen(false)}>
+        <View style={styles.guide}>
+          <AppText tipo="subtitulo" familia="editorial" peso="forte" accessibilityRole="header">
+            Guia de primeiros passos
+          </AppText>
+          <AppText style={styles.muted}>
+            O catálogo reúne títulos dos seus streamings ativos. Pause uma assinatura em Assinaturas para retirar aquele serviço do catálogo.
+          </AppText>
+          <AppText style={styles.muted}>
+            A roleta usa seus filtros salvos. Se quiser variar o próximo sorteio, ajuste o tipo de título, os gêneros ou os serviços.
+          </AppText>
+          <AppButton titulo="Fechar guia" onPress={() => setGuideOpen(false)} />
+        </View>
+      </AnimatedModalShell>
     </SafeAreaView>
   );
 }
 
 const createStyles = (theme: Theme) => ({
+  guide: { gap: theme.spacing.xl },
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },

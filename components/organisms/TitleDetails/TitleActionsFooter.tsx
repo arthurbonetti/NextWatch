@@ -24,7 +24,7 @@ type TitleActionsFooterProps = {
   onOpenService: (serviceName: string) => void;
 };
 
-/** Barra de ações fixa na base da tela de detalhes (Salvar na fila + Assistir + drawer de streamings). */
+/** Barra de ações fixa na base da tela de detalhes (Salvar na fila + abrir um streaming). */
 export function TitleActionsFooter({
   titleId,
   saved,
@@ -41,6 +41,9 @@ export function TitleActionsFooter({
   const styles = useThemedStyles(createStyles);
   const { reducedMotion, saveButtonAnimatedStyle, drawerChevronStyle } =
     useTitleWatchActionsMotion(saved, streamingDrawerOpen, 'page');
+  const openLabel = hasMultipleWatchOptions
+    ? 'Escolher streaming'
+    : primaryWatchService ? `Abrir ${primaryWatchService}` : 'Buscar onde assistir';
 
   return (
     <View
@@ -57,7 +60,7 @@ export function TitleActionsFooter({
         contentContainerStyle={styles.streamingDrawerSpacer}>
         <View style={styles.streamingDrawer}>
           <AppText tipo="legenda" peso="forte" style={styles.drawerTitle}>
-            Escolha onde abrir
+            Escolha um serviço
           </AppText>
           <View style={styles.drawerButtonsRow}>
             {watchOptions.map((serviceName, index) => (
@@ -72,10 +75,10 @@ export function TitleActionsFooter({
                   onPress={() => onOpenService(serviceName)}
                   style={({ pressed }) => [styles.drawerServiceChip, pressed && styles.pressed]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Assistir no ${serviceName}`}>
+                  accessibilityLabel={`Abrir ${serviceName}`}>
                   <ServiceLogo name={serviceName} size={22} />
                   <AppText tipo="legenda" peso="forte" style={styles.drawerServiceName}>
-                    {serviceName}
+                    Abrir {serviceName}
                   </AppText>
                   <MaterialIcons name="open-in-new" size={13} color={colors.textMuted} />
                 </Pressable>
@@ -115,24 +118,15 @@ export function TitleActionsFooter({
           onPress={onPrimaryWatchPress}
           style={({ pressed }) => [styles.watchPrimaryButton, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={
-            hasMultipleWatchOptions
-              ? 'Assistir em um dos seus streamings'
-              : primaryWatchService
-                ? `Assistir no ${primaryWatchService}`
-                : 'Buscar onde assistir'
-          }>
+          accessibilityLabel={openLabel}
+          accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}>
           {!hasMultipleWatchOptions && primaryWatchService ? (
             <ServiceLogo name={primaryWatchService} size={22} />
           ) : (
-            <MaterialIcons name="play-circle-filled" size={21} color={colors.textOnAccent} />
+            <MaterialIcons name={hasMultipleWatchOptions ? 'live-tv' : 'search'} size={21} color={colors.textOnAccent} />
           )}
-          <AppText tipo="texto" peso="forte" style={styles.watchPrimaryText} numberOfLines={1}>
-            {hasMultipleWatchOptions
-              ? 'Assistir em streaming'
-              : primaryWatchService
-                ? `Assistir no ${primaryWatchService}`
-                : 'Buscar onde assistir'}
+          <AppText tipo="texto" peso="forte" style={styles.watchPrimaryText} numberOfLines={2}>
+            {openLabel}
           </AppText>
           {hasMultipleWatchOptions ? (
             <Animated.View style={drawerChevronStyle}>

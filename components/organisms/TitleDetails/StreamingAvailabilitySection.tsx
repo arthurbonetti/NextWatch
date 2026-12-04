@@ -73,8 +73,8 @@ export function StreamingAvailabilitySection({
             tipo="texto"
             peso="forte"
             style={[styles.serviceName, !isSubscribed && styles.serviceNameMuted]}
-            numberOfLines={1}>
-            {serviceName}
+            numberOfLines={2}>
+            Abrir {serviceName}
           </AppText>
           <AppText
             tipo="legenda"

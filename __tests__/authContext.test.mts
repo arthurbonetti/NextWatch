@@ -16,16 +16,15 @@ registerHookMocks({
   '@/hooks/useNetworkStatus': { useNetworkStatus: () => ({ isConnected: true }) },
   '@/services/recoveryService': {
     getPasswordResetRedirectUrl: () => '',
+    withRecoveryTimeout: (promise: Promise<unknown>) => promise,
     completePasswordRecovery: async () => {},
     invalidatePasswordRecovery: () => {},
     observeRecoveryPrincipal: () => {},
   },
   '@/services/signupOnboarding': {
-    restoreSignupOnboarding: async () => ({ pending: false, pendingTour: false }),
-    finishHomeWelcomeTour: async () => {},
+    restoreSignupOnboarding: async () => false,
     finishSignupOnboarding: async () => {},
     prepareSignupOnboarding: async () => false,
-    rememberHomeWelcomeTour: async () => {},
     rememberPendingSignup: async () => {},
   },
   '@/services/supabase': {

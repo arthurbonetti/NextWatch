@@ -14,7 +14,7 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@/services/supabase') return nextResolve(supabaseStub, context);
     if (specifier === '@/services/recoveryService') {
-      return nextResolve('data:text/javascript,export const getPasswordResetRedirectUrl = () => undefined', context);
+      return nextResolve('data:text/javascript,export const getPasswordResetRedirectUrl = () => undefined; export const withRecoveryTimeout = (promise) => promise', context);
     }
     if (specifier === '@react-native-async-storage/async-storage') {
       return nextResolve('data:text/javascript,export default {}', context);

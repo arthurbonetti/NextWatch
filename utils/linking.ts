@@ -3,6 +3,19 @@ import { Platform } from 'react-native';
 
 import { PROVIDER_DEEP_LINKS } from '@/constants/subscriptions';
 
+async function openWebDestination(url: string): Promise<void> {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  await Linking.openURL(url).catch(() => {});
+}
+
+export function searchWhereToWatch(title: string, year: number): Promise<void> {
+  const query = encodeURIComponent(`onde assistir ${title} ${year}`);
+  return openWebDestination(`https://www.google.com/search?q=${query}`);
+}
+
 /**
  * Abre o aplicativo do streaming via deep link direto (sem bloqueio de canOpenURL no Android 11+),
  * com fallback automático para a página web / App Link.
@@ -16,7 +29,7 @@ export async function openStreamingService(providerName: string, titleQuery?: st
   )}`;
 
   if (!target) {
-    await Linking.openURL(fallbackSearchUrl).catch(() => {});
+    await openWebDestination(fallbackSearchUrl);
     return;
   }
 
@@ -32,5 +45,5 @@ export async function openStreamingService(providerName: string, titleQuery?: st
     }
   }
 
-  await Linking.openURL(target.buildWebUrl(encodedQuery)).catch(() => {});
+  await openWebDestination(target.buildWebUrl(encodedQuery));
 }

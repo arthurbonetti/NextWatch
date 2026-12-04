@@ -9,6 +9,7 @@ type MovieProgressSectionProps = {
   titleName: string;
   watched: boolean;
   isSerial?: boolean;
+  disabled: boolean;
   onToggleWatched: () => void;
 };
 
@@ -17,16 +18,15 @@ export function MovieProgressSection({
   titleName,
   watched,
   isSerial = false,
+  disabled,
   onToggleWatched,
 }: MovieProgressSectionProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
-  const hintText = watched
-    ? isSerial
-      ? 'Você marcou esta obra como assistida. Toque para desmarcar ou acompanhe episódios abaixo.'
-      : 'Você já assistiu a este filme. Toque para desmarcar.'
-    : 'Ainda não marcado como assistido.';
+  const hintText = isSerial
+    ? watched ? 'Obra marcada como assistida.' : 'Registre a obra inteira ou acompanhe os episódios abaixo.'
+    : watched ? 'Filme marcado como assistido.' : 'Ainda não marcado como assistido.';
 
   return (
     <View style={styles.movieProgressSection}>
@@ -34,9 +34,11 @@ export function MovieProgressSection({
         <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
           Progresso
         </AppText>
-        <AppText tipo="legenda" peso="forte" style={styles.movieProgressPercent}>
-          {watched ? '100%' : '0%'}
-        </AppText>
+        {!isSerial && (
+          <AppText tipo="legenda" peso="forte" style={styles.movieProgressPercent}>
+            {watched ? '100%' : '0%'}
+          </AppText>
+        )}
       </View>
 
       <View
@@ -44,17 +46,19 @@ export function MovieProgressSection({
           styles.movieProgressCard,
           watched && { borderColor: withAlpha(colors.successText, 0.42) },
         ]}>
-        <View style={styles.movieProgressTrack}>
-          <View
-            style={[
-              styles.movieProgressFill,
-              {
-                width: watched ? '100%' : '0%',
-                backgroundColor: watched ? colors.successText : colors.accentPrimary,
-              },
-            ]}
-          />
-        </View>
+        {!isSerial && (
+          <View style={styles.movieProgressTrack}>
+            <View
+              style={[
+                styles.movieProgressFill,
+                {
+                  width: watched ? '100%' : '0%',
+                  backgroundColor: watched ? colors.successText : colors.accentPrimary,
+                },
+              ]}
+            />
+          </View>
+        )}
 
         <View style={styles.movieProgressRow}>
           <AppText tipo="legenda" style={styles.movieProgressHint}>
@@ -62,13 +66,14 @@ export function MovieProgressSection({
           </AppText>
           <Pressable
             onPress={onToggleWatched}
+            disabled={disabled}
             style={({ pressed }) => [
               styles.movieMarkButton,
               watched ? styles.movieMarkButtonDone : styles.movieMarkButtonDefault,
-              pressed && styles.pressed,
+              (pressed || disabled) && styles.pressed,
             ]}
             accessibilityRole="button"
-            accessibilityState={{ checked: watched }}
+            accessibilityState={{ checked: watched, disabled }}
             accessibilityLabel={
               watched
                 ? `Desmarcar ${titleName} como assistido`
@@ -83,7 +88,7 @@ export function MovieProgressSection({
               tipo="legenda"
               peso="forte"
               style={[styles.movieMarkText, watched && styles.movieMarkTextDone]}>
-              {watched ? 'Desmarcar' : 'Marcar'}
+              {watched ? 'Desmarcar assistido' : 'Já assisti'}
             </AppText>
           </Pressable>
         </View>

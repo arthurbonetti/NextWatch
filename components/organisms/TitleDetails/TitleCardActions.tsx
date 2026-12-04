@@ -7,7 +7,7 @@ import { BookmarkIcon } from '@/components/atoms/BookmarkIcon';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
 import { ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { useTheme } from '@/contexts/ThemeContext';
-import { triggerSelectionHaptic } from '@/utils/haptics';
+import { triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
 
 import type { TitleDetailCardStyles } from '../TitleDetailCard.styles';
 import { useTitleWatchActionsMotion } from './useTitleWatchActionsMotion';
@@ -22,7 +22,6 @@ type TitleCardActionsProps = {
   styles: TitleDetailCardStyles;
   saved: boolean;
   watchOptions: TitleCardWatchOption[];
-  hasMultipleSubscribedOptions: boolean;
   streamingDrawerOpen: boolean;
   markedWatched: boolean;
   onSavePress: () => void;
@@ -38,7 +37,6 @@ export function TitleCardActions({
   styles,
   saved,
   watchOptions,
-  hasMultipleSubscribedOptions,
   streamingDrawerOpen,
   markedWatched,
   onSavePress,
@@ -53,6 +51,9 @@ export function TitleCardActions({
     useTitleWatchActionsMotion(saved, streamingDrawerOpen, 'card');
   const hasMultipleWatchOptions = watchOptions.length > 1;
   const primaryProvider = watchOptions[0]?.provider;
+  const openLabel = hasMultipleWatchOptions
+    ? 'Escolher streaming'
+    : primaryProvider ? `Abrir ${primaryProvider}` : 'Buscar onde assistir';
 
   const diceRotation = useSharedValue(0);
   const diceAnimatedStyle = useAnimatedStyle(() => ({
@@ -96,42 +97,30 @@ export function TitleCardActions({
             </Animated.View>
           </Pressable>
 
-          {primaryProvider && (
-            <Pressable
-              style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed]}
-              onPress={onPrimaryWatchPress}
-              accessibilityRole="button"
-              accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
-              accessibilityLabel={
-                hasMultipleWatchOptions
-                  ? hasMultipleSubscribedOptions
-                    ? 'Assistir em um dos seus streamings'
-                    : 'Escolher onde assistir'
-                  : `Assistir no ${primaryProvider}`
-              }>
-              {!hasMultipleWatchOptions && <ServiceLogo name={primaryProvider} size={22} />}
-              <AppText
-                peso="forte"
-                numberOfLines={2}
-                style={[
-                  styles.primaryCtaText,
-                  hasMultipleWatchOptions && styles.primaryCtaMultiText,
-                ]}>
-                {hasMultipleWatchOptions
-                  ? hasMultipleSubscribedOptions
-                    ? 'Assistir em um dos seus streamings'
-                    : 'Escolha onde assistir'
-                  : `Assistir no ${primaryProvider}`}
-              </AppText>
-              {hasMultipleWatchOptions ? (
-                <Animated.View style={drawerChevronStyle}>
-                  <MaterialIcons name="chevron-right" size={21} color={colors.textOnAccent} />
-                </Animated.View>
-              ) : (
-                <MaterialIcons name="open-in-new" size={18} color={colors.textOnAccent} />
-              )}
-            </Pressable>
-          )}
+          <Pressable
+            style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed]}
+            onPress={onPrimaryWatchPress}
+            accessibilityRole="button"
+            accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
+            accessibilityLabel={openLabel}>
+            {!hasMultipleWatchOptions && primaryProvider && <ServiceLogo name={primaryProvider} size={22} />}
+            <AppText
+              peso="forte"
+              numberOfLines={2}
+              style={[
+                styles.primaryCtaText,
+                hasMultipleWatchOptions && styles.primaryCtaMultiText,
+              ]}>
+              {openLabel}
+            </AppText>
+            {hasMultipleWatchOptions ? (
+              <Animated.View style={drawerChevronStyle}>
+                <MaterialIcons name="chevron-right" size={21} color={colors.textOnAccent} />
+              </Animated.View>
+            ) : (
+              <MaterialIcons name="open-in-new" size={18} color={colors.textOnAccent} />
+            )}
+          </Pressable>
         </View>
 
         <CollapsibleSection
@@ -144,7 +133,7 @@ export function TitleCardActions({
           onOpenEnd={onDrawerOpenEnd}>
           <View style={styles.streamingDrawer}>
             <AppText tipo="legenda" peso="forte" style={styles.streamingDrawerLabel}>
-              Escolha qual app abrir:
+              Escolha um serviço
             </AppText>
             <View style={styles.streamingDrawerList}>
               {watchOptions.map((option, index) => (
@@ -159,11 +148,11 @@ export function TitleCardActions({
                     style={({ pressed }) => [styles.streamingOptionRow, pressed && styles.pressed]}
                     onPress={() => onOpenProvider(option.provider)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Abrir no ${option.provider}`}>
+                    accessibilityLabel={`Abrir ${option.provider}`}>
                     <ServiceLogo name={option.provider} size={28} />
                     <View style={styles.streamingOptionCopy}>
                       <AppText tipo="legenda" peso="forte" style={styles.streamingOptionName}>
-                        Abrir no {option.provider}
+                        Abrir {option.provider}
                       </AppText>
                       {option.monthlyPrice !== null && (
                         <AppText tipo="legenda" style={styles.streamingOptionMeta}>
@@ -189,8 +178,13 @@ export function TitleCardActions({
                 markedWatched && styles.watchedConfirmedButton,
                 pressed && !markedWatched && styles.pressed,
               ]}
-              onPress={onMarkWatched}
+              onPress={() => {
+                if (markedWatched) triggerSelectionHaptic();
+                else triggerSuccessHaptic();
+                onMarkWatched();
+              }}
               accessibilityRole="button"
+              accessibilityLabel={markedWatched ? 'Desmarcar assistido' : 'Já assisti'}
               accessibilityState={{ checked: markedWatched }}>
               <MaterialIcons
                 name={markedWatched ? 'check-circle' : 'visibility'}
@@ -202,7 +196,7 @@ export function TitleCardActions({
                 peso="forte"
                 numberOfLines={1}
                 style={[styles.secondaryActionText, markedWatched && styles.watchedConfirmedText]}>
-                {markedWatched ? 'Desmarcar assistido' : 'Marcar como assistido'}
+                {markedWatched ? 'Desmarcar' : 'Já assisti'}
               </AppText>
             </Pressable>
           )}

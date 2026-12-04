@@ -179,3 +179,17 @@ test('parseRouletteDeepLinkPreset validates kind, genre, and autoSpin flag', () 
     { kind: 'Todos', genres: [], shouldAutoSpin: false },
   );
 });
+
+test('o destaque exclui o título da abertura anterior quando há alternativas', () => {
+  const previous = SAMPLE_TITLES[0]!;
+  const choices = {
+    lockedFeatured: null,
+    activeServiceSet: new Set(['Max', 'Netflix']),
+    eligibleTitles: SAMPLE_TITLES.slice(0, 2),
+    availableTitles: SAMPLE_TITLES,
+    previousFeaturedId: previous.id,
+    random: () => 0,
+  };
+  assert.equal(resolveLockedFeaturedTitle(choices)?.id, SAMPLE_TITLES[1]?.id);
+  assert.equal(resolveLockedFeaturedTitle({ ...choices, eligibleTitles: [previous] })?.id, previous.id);
+});

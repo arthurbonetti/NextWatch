@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(20);
+select plan(22);
 
 insert into auth.users (id) values
   ('00000000-0000-4000-8000-000000000001'),
@@ -41,6 +41,11 @@ select throws_ok($$insert into public.user_draw_history (user_id, tmdb_id, acao,
   'O mesmo evento só pode ser gravado uma vez por conta');
 select throws_ok($$insert into public.user_draw_history (user_id, tmdb_id, acao)
   values (auth.uid(), 'movie-2', 'inválida')$$, '23514', null, 'Uma ação inválida é rejeitada');
+
+select results_eq($$select acao from public.user_draw_history$$, $$values ('ignorou'::text)$$,
+  'A ação legada é preservada');
+select results_eq($$update public.user_draw_history set acao = 'sem ação' returning acao$$,
+  $$values ('sem ação'::text)$$, 'A ação neutra é aceita para o próprio histórico');
 
 -- Sem filtro no cliente, cada operação ainda deve alcançar exatamente a linha do dono.
 select results_eq($$update public.user_subscriptions set active = true returning user_id$$,

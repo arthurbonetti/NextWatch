@@ -54,6 +54,7 @@ export default function DrawHistoryScreen() {
       salvou: 0,
       'sorteou outro': 0,
       ignorou: 0,
+      'sem ação': 0,
     };
     for (const entry of history) {
       byAction[entry.acao] += 1;
@@ -62,7 +63,9 @@ export default function DrawHistoryScreen() {
   }, [history]);
 
   const filteredHistory = useMemo(
-    () => (filter === 'all' ? history : history.filter((entry) => entry.acao === filter)),
+    () => (filter === 'all' ? history : history.filter(
+      (entry) => entry.acao === filter || (filter === 'sem ação' && entry.acao === 'ignorou'),
+    )),
     [filter, history],
   );
 
@@ -107,7 +110,7 @@ export default function DrawHistoryScreen() {
           { id: 'assistiu', label: `Assistidos (${counts.assistiu})` },
           { id: 'salvou', label: `Salvos (${counts.salvou})` },
           { id: 'sorteou outro', label: `Sorteou outro (${counts['sorteou outro']})` },
-          { id: 'ignorou', label: `Ignorou (${counts.ignorou})` },
+          { id: 'sem ação', label: `Sem ação (${counts['sem ação'] + counts.ignorou})` },
         ] as const
       ).map((chip) => {
         const selected = filter === chip.id;
@@ -189,7 +192,7 @@ export default function DrawHistoryScreen() {
                 title={history.length === 0 ? 'Nenhum sorteio registrado' : 'Nada com esse filtro'}
                 description={
                   history.length === 0
-                    ? 'Gire a Roleta na tela inicial para registrar os títulos que você assistiu, salvou ou pulou.'
+                    ? 'Gire a Roleta na tela inicial para ver seus sorteios aqui.'
                     : 'Escolha outro filtro acima para ver os demais registros.'
                 }
                 actionLabel={history.length === 0 ? 'Ir para a Roleta' : undefined}

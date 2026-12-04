@@ -20,10 +20,8 @@ import {
 } from '@/services/recoveryService';
 import { runSessionSignOutHandlers, runSessionUserChangeHandlers } from '@/services/sessionLifecycle';
 import {
-  finishHomeWelcomeTour,
   finishSignupOnboarding,
   prepareSignupOnboarding,
-  rememberHomeWelcomeTour,
   rememberPendingSignup,
   restoreSignupOnboarding,
 } from '@/services/signupOnboarding';
@@ -71,7 +69,6 @@ type AuthContextValue = {
   authReady: boolean;
   isPasswordRecovery: boolean;
   needsPostSignupOnboarding: boolean;
-  needsHomeWelcomeTour: boolean;
   signIn: (email: string, password: string) => Promise<boolean>;
   signUp: (name: string, email: string, password: string) => Promise<RegistrationResult['status'] | 'error'>;
   signOut: () => Promise<{ remoteRevocationPending: boolean }>;
@@ -81,8 +78,6 @@ type AuthContextValue = {
   cancelPasswordRecovery: () => Promise<void>;
   completePasswordRecovery: (newPassword: string, handle: RecoverySessionHandle) => Promise<void>;
   completePostSignupOnboarding: () => Promise<void>;
-  completeHomeWelcomeTour: () => Promise<void>;
-  startHomeWelcomeTour: () => Promise<void>;
   clearAuthError: () => void;
 };
 
@@ -110,7 +105,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [authReady, setAuthReady] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => readPersistedRecoveryLock());
   const [needsPostSignupOnboarding, setNeedsPostSignupOnboarding] = useState(false);
-  const [needsHomeWelcomeTour, setNeedsHomeWelcomeTour] = useState(false);
   const signingOut = useRef(false);
   const authActionInFlight = useRef(false);
   const currentUserId = useRef<string | null>(null);
@@ -139,7 +133,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     currentUserId.current = null;
     observeRecoveryPrincipal(null);
     setNeedsPostSignupOnboarding(false);
-    setNeedsHomeWelcomeTour(false);
     setUser(null);
     setToken(null);
     setRecoveryLocked(false);
@@ -157,10 +150,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!session || session.user.id !== currentUserId.current) {
         if (session) await runSessionUserChangeHandlers(session.user.id);
         if (!isCurrent(revision)) return;
-        const { pending, pendingTour } = await restoreSignupOnboarding(session?.user ?? null);
+        const pending = await restoreSignupOnboarding(session?.user ?? null);
         if (!isCurrent(revision)) return;
         setNeedsPostSignupOnboarding(pending);
-        setNeedsHomeWelcomeTour(pendingTour);
       }
       if (session) {
         publishSession(session);
@@ -265,7 +257,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
         });
         if (pending === null || revision !== sessionRevision.current) return 'error';
         setNeedsPostSignupOnboarding(pending);
-        setNeedsHomeWelcomeTour(false);
         observeRecoveryPrincipal(session.user.id);
         setRecoveryLocked(false);
         publishSession(session);
@@ -356,26 +347,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const completePostSignupOnboarding = useCallback(async () => {
-    const currentUserId = user?.id ?? null;
-    if (currentUserId) {
-      await rememberHomeWelcomeTour(currentUserId);
-      setNeedsHomeWelcomeTour(true);
-    }
-    setNeedsPostSignupOnboarding(false);
+    const userId = currentUserId.current;
+    if (!userId) return;
     await finishSignupOnboarding();
-  }, [user?.id]);
-
-  const completeHomeWelcomeTour = useCallback(async () => {
-    setNeedsHomeWelcomeTour(false);
-    await finishHomeWelcomeTour();
+    if (currentUserId.current === userId) setNeedsPostSignupOnboarding(false);
   }, []);
-
-  const startHomeWelcomeTour = useCallback(async () => {
-    const currentUserId = user?.id ?? null;
-    if (!currentUserId) return;
-    await rememberHomeWelcomeTour(currentUserId);
-    setNeedsHomeWelcomeTour(true);
-  }, [user?.id]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -387,7 +363,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       authReady,
       isPasswordRecovery,
       needsPostSignupOnboarding,
-      needsHomeWelcomeTour,
       signIn,
       signUp,
       signOut,
@@ -397,8 +372,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       cancelPasswordRecovery,
       completePasswordRecovery,
       completePostSignupOnboarding,
-      completeHomeWelcomeTour,
-      startHomeWelcomeTour,
       clearAuthError,
     }),
     [
@@ -406,19 +379,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       beginPasswordRecoveryLock,
       cancelPasswordRecovery,
       clearAuthError,
-      completeHomeWelcomeTour,
       completePasswordRecovery,
       completePostSignupOnboarding,
       errorMessage,
       isConnected,
       isPasswordRecovery,
-      needsHomeWelcomeTour,
       needsPostSignupOnboarding,
       sendPasswordReset,
       signIn,
       signOut,
       signUp,
-      startHomeWelcomeTour,
       status,
       token,
       updatePassword,

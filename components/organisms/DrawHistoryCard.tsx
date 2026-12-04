@@ -17,11 +17,14 @@ import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 function getActionMeta(
   colors: ThemeColors,
 ): Record<DrawAction, { label: string; icon: MaterialIconName; bg: string; color: string }> {
+  // Versões anteriores também gravavam "ignorou" ao fechar o resultado.
+  const noAction = { label: 'Sem ação', icon: 'remove' as const, bg: colors.bgSurfaceAlt, color: colors.textSecondary };
   return {
     assistiu: { label: 'Assistiu', icon: 'check-circle', bg: colors.bgSuccess, color: colors.successText },
     salvou: { label: 'Salvou', icon: 'bookmark', bg: colors.savedActiveBg, color: colors.savedActiveText },
     'sorteou outro': { label: 'Sorteou outro', icon: 'casino', bg: colors.bgWarning, color: colors.accentLink },
-    ignorou: { label: 'Ignorou', icon: 'close', bg: colors.bgSurfaceAlt, color: colors.textSecondary },
+    ignorou: noAction,
+    'sem ação': noAction,
   };
 }
 

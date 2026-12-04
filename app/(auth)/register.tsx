@@ -62,7 +62,7 @@ export default function RegisterScreen() {
     return <Redirect href="/(auth)/reset-password" />;
   }
   if (user) {
-    return <Redirect href={needsPostSignupOnboarding ? '/onboarding/avatar' : '/(tabs)'} />;
+    return <Redirect href={needsPostSignupOnboarding ? '/onboarding' : '/(tabs)'} />;
   }
 
   const handleRegister = async () => {

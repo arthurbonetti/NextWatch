@@ -1,13 +1,14 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  LayoutChangeEvent,
+  AppState,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
   ScrollView,
+  StyleSheet,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +20,7 @@ import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { getArtworkUri, TitleArtwork } from '@/components/atoms/TitleArtwork';
 import { DrawFlowModal } from '@/components/organisms/DrawModal/DrawFlowModal';
-import { HomeWelcomeTourOverlay } from '@/components/organisms/HomeWelcomeTour/HomeWelcomeTourOverlay';
+import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { PersonalRatingModal } from '@/components/organisms/PersonalRatingModal';
 import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEditorModal';
 import { TitleDetailsModal } from '@/components/organisms/TitleDetailsModal';
@@ -29,23 +30,21 @@ import {
 } from '@/constants/catalog';
 import { Theme, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { useHomeTourTargets } from '@/contexts/HomeTourTargetsContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitleQuickDetails } from '@/hooks/useCatalog';
-import { type TourSectionLayout, useHomeWelcomeTour } from '@/hooks/useHomeWelcomeTour';
+import { useMyList } from '@/hooks/useMyList';
 import { usePersonalRating } from '@/hooks/usePersonalRating';
-import { useProfile } from '@/hooks/useProfile';
 import { useRouletteFlow } from '@/hooks/useRouletteFlow';
+import { useSeriesProgress } from '@/hooks/useSeriesProgress';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { useTitleRatingSummary } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
-import { formatCount, formatCurrency } from '@/utils/format';
+import { formatCurrency } from '@/utils/format';
+import { getLocalDayNumber, selectDailyTitles } from '@/utils/dailyTitles';
 import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
-import type { HomeTourTargetId } from '@/utils/welcomeTour';
 
 export default function HomeScreen() {
-  const { profile } = useProfile();
   const paddingBottom = useTabBarClearance();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -62,46 +61,24 @@ export default function HomeScreen() {
     activeServiceSet,
     availableTitles,
     availableCount,
-    eligibleCount,
     featuredSample,
     catalogStatus,
     isFetchingCatalog,
     catalogError,
     refreshCatalog,
-    storageReady,
     refreshProgressIds,
     isTitleSaved,
     toggleSavedTitle,
   } = roulette;
 
-  const { user, needsHomeWelcomeTour, completeHomeWelcomeTour } = useAuth();
-  const { saveSubscription } = useSubscriptions();
-  const { tabBarDockRef } = useHomeTourTargets();
+  const { user, token } = useAuth();
+  const { subscriptions, isLoading: subscriptionsLoading, saveSubscription } = useSubscriptions();
+  const { removeFromMyList } = useMyList();
   const [selectedTitle, setSelectedTitle] = useState<MediaTitle | null>(null);
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [detailsRatingTitle, setDetailsRatingTitle] = useState<MediaTitle | null>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [isScreenFocused, setIsScreenFocused] = useState(true);
-
-  const scrollViewRef = useRef<ScrollView | null>(null);
-  const statsRef = useRef<View | null>(null);
-  const heroRef = useRef<View | null>(null);
-  const servicesRef = useRef<View | null>(null);
-  const todayRef = useRef<View | null>(null);
-  const sectionLayoutsRef = useRef<Partial<Record<HomeTourTargetId, TourSectionLayout>>>({});
-  const scrollOffsetYRef = useRef(0);
-  const scrollViewportHeightRef = useRef(0);
-
-  const targetRefs = useMemo<Record<HomeTourTargetId, typeof statsRef>>(
-    () => ({
-      stats: statsRef,
-      today: todayRef,
-      'tab-bar': tabBarDockRef,
-      services: servicesRef,
-      hero: heroRef,
-    }),
-    [tabBarDockRef],
-  );
+  const [editorOpen, setEditorOpen] = useState(false);
 
   const activeWinnerId = roulette.spinSession?.winner.id ?? '';
   const winnerRatingSummary = useTitleRatingSummary(activeWinnerId);
@@ -117,53 +94,16 @@ export default function HomeScreen() {
     activeRatingTarget?.id ?? '',
   );
 
-  const welcomeTour = useHomeWelcomeTour({
-    isScreenFocused,
-    needsHomeWelcomeTour,
-    completeHomeWelcomeTour,
-    scrollViewRef,
-    targetRefs,
-    sectionLayoutsRef,
-    scrollOffsetYRef,
-    scrollViewportHeightRef,
-    activeSubscriptionsCount: activeSubscriptions.length,
-    availableTitlesCount: availableCount,
-    featuredSampleId: featuredSample?.id ?? null,
-    drawModalVisible: roulette.drawModalVisible,
-    drawPhase: roulette.phase,
-    personalRatingOpen: Boolean(activeRatingTarget),
-    openDrawModal: roulette.openDrawModal,
-    saveSubscription,
-  });
-
   useFocusEffect(
     useCallback(() => {
-      setIsScreenFocused(true);
       void refreshProgressIds({ minIntervalMs: 3000 });
-      return () => {
-        setIsScreenFocused(false);
-      };
     }, [refreshProgressIds]),
   );
 
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const offsetY = event.nativeEvent.contentOffset.y;
-    scrollOffsetYRef.current = offsetY;
-    const isScrolled = offsetY > 6;
+    const isScrolled = event.nativeEvent.contentOffset.y > 6;
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
-
-  const handleScrollViewLayout = useCallback((event: LayoutChangeEvent) => {
-    scrollViewportHeightRef.current = event.nativeEvent.layout.height;
-  }, []);
-
-  const handleSectionLayout = useCallback(
-    (targetId: HomeTourTargetId) => (event: LayoutChangeEvent) => {
-      const { y, height } = event.nativeEvent.layout;
-      sectionLayoutsRef.current[targetId] = { y, height };
-    },
-    [],
-  );
 
   const openDetails = (title: MediaTitle) => {
     setSelectedTitle(title);
@@ -173,11 +113,49 @@ export default function HomeScreen() {
   const { duration: selectedDuration, trailerUrl: selectedTrailerUrl } =
     useTitleQuickDetails(selectedTitle);
   const isSelectedSaved = selectedTitle ? isTitleSaved(selectedTitle.id) : false;
-  const isSelectedWatched = selectedTitle ? roulette.watchedTitleIds.has(selectedTitle.id) : false;
-  const isInitialCatalogLoading =
-    availableCount === 0 &&
-    (!storageReady ||
-      (activeSubscriptions.length > 0 && (catalogStatus === 'loading' || isFetchingCatalog)));
+  const selectedProgress = useSeriesProgress(user?.id ?? null, selectedTitle?.id ?? '', token);
+  const canRateSelected = Boolean(selectedTitle && (
+    selectedProgress.isTitleMarkedWatched || selectedProgress.totalWatchedEpisodes > 0 ||
+    roulette.watchedTitleIds.has(selectedTitle.id)
+  ));
+  const handleMarkSelectedWatched = () => {
+    if (!selectedTitle || !selectedProgress.ready) return;
+    const nextWatched = !selectedProgress.isTitleMarkedWatched;
+    selectedProgress.setTitleWatched(nextWatched);
+    if (nextWatched) {
+      if (isSelectedSaved) void removeFromMyList(selectedTitle.id);
+      setDetailsRatingTitle(selectedTitle);
+    }
+  };
+  const [today, setToday] = useState(() => getLocalDayNumber(new Date()));
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const updateDay = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(getLocalDayNumber(now));
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(updateDay, midnight.getTime() - now.getTime() + 100);
+    };
+    updateDay();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') updateDay();
+    });
+    return () => {
+      subscription.remove();
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const todayTitles = useMemo(() => selectDailyTitles(availableTitles, today), [availableTitles, today]);
+  const hasCatalog = activeSubscriptions.length > 0 && availableCount > 0;
+  const isInitialCatalogLoading = subscriptionsLoading ||
+    (activeSubscriptions.length > 0 && (catalogStatus === 'loading' || isFetchingCatalog));
+  const activeFilterSummary = roulette.filterSummary.join(' · ');
+  const featuredArtwork = featuredSample && getArtworkUri(featuredSample.id, 'backdrop', {
+    posterPath: featuredSample.tmdbPosterPath,
+    backdropPath: featuredSample.tmdbBackdropPath,
+  });
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -196,170 +174,161 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView
-        ref={scrollViewRef}
-        onLayout={handleScrollViewLayout}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[styles.container, { paddingBottom }]}
         showsVerticalScrollIndicator={false}>
 
-        <FadeInBlock delay={35} onLayout={handleSectionLayout('stats')}>
-          <View
-            ref={statsRef}
-            collapsable={false}
-            style={[styles.statsRow, isFetchingCatalog && availableTitles.length > 0 && styles.statsRowSyncing]}>
-            <Pressable
-              style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
-              onPress={() => router.navigate('/subscriptions')}
-              accessibilityRole="button">
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.statNumber}>{formatCount(activeSubscriptions.length)}</AppText>
-              <AppText tipo="legenda" peso="medio" style={styles.statLabel}>streamings ativos</AppText>
-            </Pressable>
-            <View style={styles.statDivider} />
-            <Pressable
-              style={({ pressed }) => [styles.statBlock, pressed && styles.pressed]}
-              onPress={() => router.navigate('/explore')}
-              accessibilityRole="button">
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.statNumber}>{formatCount(availableCount)}</AppText>
-              <AppText tipo="legenda" peso="medio" style={styles.statLabel}>no catálogo</AppText>
-            </Pressable>
-            <View style={styles.statDivider} />
-            <View style={styles.statBlock}>
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.statHighlight}>{formatCount(eligibleCount)}</AppText>
-              <AppText tipo="legenda" peso="medio" style={styles.statLabel}>nota 6,0+</AppText>
-            </View>
-          </View>
-          {catalogError && (
-            <View style={styles.syncNotice} accessibilityLiveRegion="polite">
-              <AppText tipo="legenda" style={[styles.syncNoticeText, styles.catalogError]}>{catalogError}</AppText>
-              <Pressable accessibilityRole="button" onPress={() => { void refreshCatalog(); }}>
-                <AppText tipo="legenda" peso="forte" style={styles.retryCatalog}>Tentar novamente</AppText>
-              </Pressable>
-            </View>
-          )}
-          {isFetchingCatalog && availableTitles.length > 0 && (
-            <View style={styles.syncNotice}>
-              <SpinningIcon name="autorenew" size={14} color={colors.accentLink} />
-              <AppText tipo="legenda" peso="medio" style={styles.syncNoticeText}>
-                Carregando mais títulos do catálogo…
-              </AppText>
-            </View>
-          )}
-        </FadeInBlock>
-
-        <FadeInBlock delay={70} onLayout={handleSectionLayout('hero')}>
-          <View ref={heroRef} collapsable={false} style={styles.hero}>
-            <View style={styles.heroGlow} />
-            <View style={styles.heroCopy}>
-              <View style={styles.pill}>
-                <MaterialIcons name="casino" size={14} color={colors.accentPrimary} />
-                <AppText tipo="legenda" peso="forte" style={styles.pillText}>ROLETA DE CURADORIA</AppText>
+        {!hasCatalog ? (
+          <View accessibilityLiveRegion="polite" style={styles.statusCard}>
+            {isInitialCatalogLoading ? (
+              <EmptyStateCard
+                icon="autorenew"
+                spinIcon
+                title={subscriptionsLoading ? 'Carregando assinaturas' : 'Carregando catálogo'}
+                description={subscriptionsLoading ? 'Buscando seus serviços.' : 'Buscando títulos nos seus streamings ativos.'}
+              />
+            ) : catalogError ? (
+              <EmptyStateCard
+                icon="cloud-off"
+                title={catalogError}
+                description="Atualize para tentar carregar os títulos dos seus streamings."
+                actionLabel="Tentar novamente"
+                actionIcon="refresh"
+                onAction={() => { void refreshCatalog(); }}
+              />
+            ) : activeSubscriptions.length === 0 ? (
+              <View style={[styles.hero, styles.setupHero]}>
+                <View style={styles.heroGlow} />
+                <ServiceLogoList services={['Netflix', 'Prime Video', 'Disney+', 'Max']} size={33} gap={8} maxVisible={4} />
+                <AppText tipo="titulo" familia="editorial" peso="forte" accessibilityRole="header" style={styles.heroTitle}>
+                  {subscriptions.length ? 'Seus streamings estão pausados' : 'Adicione seus streamings'}
+                </AppText>
+                <AppText style={styles.heroDescription}>
+                  {subscriptions.length
+                    ? 'Reative um serviço ou adicione outro para ver o que assistir.'
+                    : 'Reúna os catálogos dos serviços que você usa e descubra o que assistir.'}
+                </AppText>
+                <Pressable
+                  style={({ pressed }) => [styles.drawButton, pressed && styles.pressed]}
+                  onPress={() => setEditorOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Adicionar streaming">
+                  <MaterialIcons name="add" size={18} color={colors.textOnAccent} />
+                  <AppText peso="forte" style={styles.drawButtonText}>Adicionar streaming</AppText>
+                </Pressable>
               </View>
-              <AppText tipo="titulo" familia="editorial" peso="forte" style={styles.heroTitle}>Escolha o que assistir em segundos</AppText>
-              <AppText tipo="legenda" style={styles.heroDescription}>
-                {availableCount > 0
-                  ? `${formatCount(eligibleCount)} obras com nota 6,0+ prontas para sortear nos seus streamings.`
-                  : isInitialCatalogLoading
-                    ? 'Carregando o catálogo dos seus streamings ativos…'
-                    : catalogError
-                      ? 'Tente atualizar para carregar os títulos dos seus streamings.'
-                      : 'Ative seus serviços em Assinaturas para liberar o sorteio personalizado.'}
-              </AppText>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.drawButton,
-                  (!storageReady || availableCount === 0) && styles.drawButtonDisabled,
-                  pressed && styles.pressed,
-                ]}
-                onPress={roulette.openDrawModal}
-                disabled={!storageReady || availableCount === 0}
-                accessibilityRole="button">
-                <AppText peso="forte" style={styles.drawButtonText}>{isInitialCatalogLoading ? 'Carregando catálogo…' : 'Sortear título'}</AppText>
-                <MaterialIcons name="arrow-forward" size={18} color={colors.textOnAccent} />
-              </Pressable>
-            </View>
-            {featuredSample && (
-              <Pressable
-                style={({ pressed }) => [styles.heroShowcase, pressed && styles.pressed]}
-                onPress={() => openDetails(featuredSample)}
-                accessibilityRole="button"
-                accessibilityLabel={`Ver destaque ${featuredSample.title}`}>
-                <View style={[styles.heroPosterFrame, { backgroundColor: featuredSample.color }]}>
-                  <TitleArtwork
-                    id={featuredSample.id}
-                    variant="poster"
-                    size={TMDB_CARD_POSTER_SIZE}
-                    posterPath={featuredSample.tmdbPosterPath}
-                    backdropPath={featuredSample.tmdbBackdropPath}
-                    priority="high"
-                    transition={0}
-                  />
-                  <LinearGradient
-                    colors={['rgba(9, 15, 23, 0)', 'rgba(9, 15, 23, 0.34)', 'rgba(9, 15, 23, 0.78)']}
-                    locations={[0, 0.5, 1]}
-                    style={[styles.posterBottomGradient, { pointerEvents: 'none' }]}
-                  />
-                  <View style={styles.heroPosterBadge}>
-                    <MaterialIcons name="star" size={11} color={colors.accentPrimary} />
-                    <AppText tipo="legenda" peso="forte" tabular style={styles.heroPosterBadgeText}>
-                      {formatAverageRating(featuredSample)}
-                    </AppText>
-                  </View>
-                </View>
-              </Pressable>
+            ) : (
+              <EmptyStateCard
+                icon="movie"
+                title="Ainda não há títulos disponíveis"
+                description="O catálogo dos seus streamings ativos está vazio no momento."
+                actionLabel="Atualizar catálogo"
+                actionIcon="refresh"
+                onAction={() => { void refreshCatalog(); }}
+              />
             )}
           </View>
-        </FadeInBlock>
-
-        <FadeInBlock delay={105} onLayout={handleSectionLayout('services')}>
-          <View ref={servicesRef} collapsable={false} style={styles.servicesSectionWrap}>
-            <View style={styles.sectionHeader}>
-              <View>
-                <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Seus streamings</AppText>
-                <AppText tipo="legenda" style={styles.muted}>{activeSubscriptions.length} ativos no seu painel</AppText>
-              </View>
-              <Pressable
-                style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
-                onPress={() => router.navigate('/subscriptions')}
-                accessibilityRole="button">
-                <AppText tipo="legenda" peso="forte" style={styles.link}>Gerenciar</AppText>
-                <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
-              </Pressable>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.serviceList}>
-            {activeSubscriptions.map((subscription) => (
-              <Pressable
-                style={({ pressed }) => [styles.serviceCard, pressed && styles.pressed]}
-                key={subscription.id}
-                onPress={() => router.navigate('/subscriptions')}
-                accessibilityRole="button">
-                <ServiceLogo name={subscription.provider} size={39} />
-                <View style={styles.serviceCopy}>
-                  <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>{subscription.provider}</AppText>
-                  <AppText tipo="legenda" tabular style={styles.servicePrice}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
-                </View>
-              </Pressable>
-            ))}
-              {activeSubscriptions.length === 0 && (
+        ) : (
+          <>
+            {catalogError ? (
+              <View style={styles.syncNotice} accessibilityLiveRegion="polite">
+                <AppText tipo="legenda" style={[styles.muted, styles.statusText]}>{catalogError}</AppText>
                 <Pressable
-                  style={({ pressed }) => [styles.emptyServiceCard, pressed && styles.pressed]}
-                  onPress={() => router.navigate('/subscriptions')}
-                  accessibilityRole="button">
-                  <MaterialIcons name="add-circle-outline" size={20} color={colors.accentLink} />
-                  <AppText tipo="legenda" peso="forte" style={styles.link}>Ativar primeiro streaming</AppText>
+                  accessibilityRole="button"
+                  style={styles.sectionLinkBtn}
+                  onPress={() => { void refreshCatalog(); }}>
+                  <AppText tipo="legenda" peso="forte" style={styles.link}>Tentar novamente</AppText>
                 </Pressable>
-              )}
-            </ScrollView>
-          </View>
-        </FadeInBlock>
-
-        <FadeInBlock delay={140} onLayout={handleSectionLayout('today')}>
-          <View ref={todayRef} collapsable={false} style={styles.todaySectionWrap}>
-            <View style={styles.sectionHeader}>
-              <View>
-                <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Para assistir hoje</AppText>
-                <AppText tipo="legenda" style={styles.muted}>Curadoria disponível nas suas contas</AppText>
               </View>
+            ) : isFetchingCatalog && (
+              <View style={styles.syncNotice} accessibilityLiveRegion="polite">
+                <SpinningIcon name="autorenew" size={14} color={colors.accentLink} />
+                <AppText tipo="legenda" style={styles.muted}>Atualizando catálogo…</AppText>
+              </View>
+            )}
+            <FadeInBlock delay={35}>
+              <View style={styles.hero}>
+                <View style={styles.heroGlow} />
+                {featuredSample && featuredArtwork && (
+                  <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
+                    <TitleArtwork
+                      id={featuredSample.id}
+                      variant="backdrop"
+                      posterPath={featuredSample.tmdbPosterPath}
+                      backdropPath={featuredSample.tmdbBackdropPath}
+                      priority="high"
+                      transition={0}
+                    />
+                    <LinearGradient
+                      colors={[colors.heroBg, withAlpha(colors.heroBg, 0.78), withAlpha(colors.heroBg, 0.28)]}
+                      locations={[0, 0.57, 1]}
+                      start={{ x: 0, y: 1 }}
+                      end={{ x: 1, y: 0 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  </View>
+                )}
+                <View style={styles.heroCopy}>
+                  <AppText tipo="titulo" familia="editorial" peso="forte" accessibilityRole="header" style={styles.heroTitle}>
+                    O que vamos assistir?
+                  </AppText>
+                  {activeFilterSummary ? (
+                    <AppText tipo="legenda" style={styles.heroDescription}>Filtros ativos · {activeFilterSummary}</AppText>
+                  ) : null}
+                  <View style={[
+                    styles.drawButtonGroup,
+                    (!roulette.drawPreferencesReady || roulette.isDrawing) && styles.drawButtonDisabled,
+                  ]}>
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.drawButton,
+                        styles.drawButtonSegment,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={roulette.drawNow}
+                      disabled={!roulette.drawPreferencesReady || roulette.isDrawing}
+                      accessibilityRole="button"
+                      accessibilityLabel="Sortear agora"
+                      accessibilityState={{ busy: roulette.isDrawing }}>
+                      <MaterialIcons name="casino" size={18} color={colors.textOnAccent} />
+                      <AppText peso="forte" style={[styles.drawButtonText, styles.drawButtonSegmentText]}>Sortear agora</AppText>
+                    </Pressable>
+                    <Pressable
+                      style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}
+                      onPress={roulette.openDrawModal}
+                      disabled={!roulette.drawPreferencesReady || roulette.isDrawing}
+                      accessibilityRole="button"
+                      accessibilityLabel="Ajustar filtros">
+                      <MaterialIcons name="tune" size={19} color={colors.textOnAccent} />
+                    </Pressable>
+                  </View>
+                </View>
+                {featuredSample && (
+                  <Pressable
+                    style={({ pressed }) => [styles.heroShowcase, pressed && styles.pressed]}
+                    onPress={() => openDetails(featuredSample)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ver destaque ${featuredSample.title}`}>
+                    <View style={styles.featureIcon}>
+                      <MaterialIcons name={featuredSample.icon} size={18} color={colors.textOnNavy} />
+                    </View>
+                    <View style={styles.featureCopy}>
+                      <AppText tipo="legenda" style={styles.featureMeta}>Destaque do seu catálogo</AppText>
+                      <AppText peso="forte" style={styles.featureTitle} numberOfLines={1}>{featuredSample.title}</AppText>
+                    </View>
+                    <MaterialIcons name="chevron-right" size={20} color={colors.textOnNavy} />
+                  </Pressable>
+                )}
+              </View>
+            </FadeInBlock>
+          </>
+        )}
+
+        {hasCatalog && todayTitles.length > 0 && (
+          <FadeInBlock delay={70} style={styles.todaySectionWrap}>
+            <View style={styles.sectionHeader}>
+              <AppText tipo="subtitulo" peso="forte" accessibilityRole="header" style={styles.sectionTitle}>Para assistir hoje</AppText>
               <Pressable
                 style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
                 onPress={() => router.navigate('/explore')}
@@ -369,84 +338,100 @@ export default function HomeScreen() {
               </Pressable>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.titleList}>
-            {availableTitles.slice(0, 8).map((title, index) => {
-              const hasArtwork = getArtworkUri(title.id, 'poster', {
-                posterPath: title.tmdbPosterPath,
-                backdropPath: title.tmdbBackdropPath,
-              }) !== null;
-              const verifiedServices = getConfirmedTitleServices(title);
-              const titleActiveServices = verifiedServices.filter((service) =>
-                activeServiceSet.has(service),
-              );
-              const badgeServices = titleActiveServices.length > 0 ? titleActiveServices : verifiedServices;
-              return (
-                <Pressable
-                  style={({ pressed }) => [styles.titleCard, pressed && styles.pressed]}
-                  key={title.id}
-                  onPress={() => openDetails(title)}
-                  accessibilityRole="button">
-                  <View style={[styles.poster, { backgroundColor: title.color }]}>
-                    <TitleArtwork
-                      id={title.id}
-                      variant="poster"
-                      size={TMDB_CARD_POSTER_SIZE}
-                      posterPath={title.tmdbPosterPath}
-                      backdropPath={title.tmdbBackdropPath}
-                      priority={index < 2 ? 'high' : 'normal'}
-                      transition={index < 2 ? 0 : 200}
-                    />
-                    {!hasArtwork && <MaterialIcons name={title.icon} size={34} color={colors.textOnNavy} />}
-                    {hasArtwork && (
-                      <LinearGradient
-                        colors={['rgba(9, 15, 23, 0)', 'rgba(9, 15, 23, 0.34)', 'rgba(9, 15, 23, 0.78)']}
-                        locations={[0, 0.5, 1]}
-                        style={[styles.posterBottomGradient, { pointerEvents: 'none' }]}
+              {todayTitles.map((title, index) => {
+                const hasArtwork = getArtworkUri(title.id, 'poster', {
+                  posterPath: title.tmdbPosterPath,
+                  backdropPath: title.tmdbBackdropPath,
+                }) !== null;
+                const verifiedServices = getConfirmedTitleServices(title);
+                const titleActiveServices = verifiedServices.filter((service) =>
+                  activeServiceSet.has(service),
+                );
+                const badgeServices = titleActiveServices.length > 0 ? titleActiveServices : verifiedServices;
+                return (
+                  <Pressable
+                    style={({ pressed }) => [styles.titleCard, pressed && styles.pressed]}
+                    key={title.id}
+                    onPress={() => openDetails(title)}
+                    accessibilityRole="button">
+                    <View style={[styles.poster, { backgroundColor: title.color }]}>
+                      <TitleArtwork
+                        id={title.id}
+                        variant="poster"
+                        size={TMDB_CARD_POSTER_SIZE}
+                        posterPath={title.tmdbPosterPath}
+                        backdropPath={title.tmdbBackdropPath}
+                        priority={index < 2 ? 'high' : 'normal'}
+                        transition={index < 2 ? 0 : 200}
                       />
-                    )}
-                    {badgeServices.length > 0 && (
-                      <View style={styles.posterServicesCorner}>
-                        <ServiceLogoList
-                          services={badgeServices}
-                          size={20}
-                          maxVisible={2}
-                          overflowSize={20}
-                          gap={3}
-                          overflowGap={3}
+                      {!hasArtwork && <MaterialIcons name={title.icon} size={34} color={colors.textOnNavy} />}
+                      {hasArtwork && (
+                        <LinearGradient
+                          colors={['rgba(9, 15, 23, 0)', 'rgba(9, 15, 23, 0.34)', 'rgba(9, 15, 23, 0.78)']}
+                          locations={[0, 0.5, 1]}
+                          style={[styles.posterBottomGradient, { pointerEvents: 'none' }]}
                         />
+                      )}
+                      {badgeServices.length > 0 && (
+                        <View style={styles.posterServicesCorner}>
+                          <ServiceLogoList
+                            services={badgeServices}
+                            size={20}
+                            maxVisible={2}
+                            overflowSize={20}
+                            gap={3}
+                            overflowGap={3}
+                          />
+                        </View>
+                      )}
+                      <View style={[styles.posterRating, hasArtwork && styles.posterRatingCorner]}>
+                        <MaterialIcons name="star" size={12} color={colors.accentPrimary} />
+                        <AppText tipo="legenda" peso="forte" tabular style={styles.posterRatingText}>{formatAverageRating(title)}</AppText>
                       </View>
-                    )}
-                    <View style={[styles.posterRating, hasArtwork && styles.posterRatingCorner]}>
-                      <MaterialIcons name="star" size={12} color={colors.accentPrimary} />
-                      <AppText tipo="legenda" peso="forte" tabular style={styles.posterRatingText}>{formatAverageRating(title)}</AppText>
+                      {!hasArtwork && <AppText tipo="legenda" peso="forte" style={styles.posterLabel}>{title.title.toUpperCase()}</AppText>}
                     </View>
-                    {!hasArtwork && <AppText tipo="legenda" peso="forte" style={styles.posterLabel}>{title.title.toUpperCase()}</AppText>}
-                  </View>
-                  <AppText peso="forte" style={styles.titleName} numberOfLines={1}>{title.title}</AppText>
-                  <AppText tipo="legenda" tabular style={styles.muted}>{title.kind} · {title.year}</AppText>
-                </Pressable>
-              );
-            })}
-            {availableTitles.length === 0 && (
-              isInitialCatalogLoading ? (
-                <View style={styles.emptyTitlesCard}>
-                  <SpinningIcon name="autorenew" size={22} color={colors.accentLink} />
-                  <AppText tipo="legenda" peso="forte" style={styles.link}>
-                    Carregando títulos dos seus streamings…
-                  </AppText>
+                    <AppText peso="forte" style={styles.titleName} numberOfLines={1}>{title.title}</AppText>
+                    <AppText tipo="legenda" tabular style={styles.muted}>{title.kind} · {title.year}</AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </FadeInBlock>
+        )}
+
+        {activeSubscriptions.length > 0 && (
+          <FadeInBlock delay={105}>
+            <View style={styles.servicesSectionWrap}>
+              <View style={styles.sectionHeader}>
+                <View>
+                  <AppText tipo="subtitulo" peso="forte" accessibilityRole="header" style={styles.sectionTitle}>Seus streamings</AppText>
                 </View>
-              ) : (
                 <Pressable
-                  style={({ pressed }) => [styles.emptyTitlesCard, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
                   onPress={() => router.navigate('/subscriptions')}
                   accessibilityRole="button">
-                  <MaterialIcons name="subscriptions" size={22} color={colors.accentLink} />
-                  <AppText tipo="legenda" peso="forte" style={styles.link}>Adicione uma assinatura para ver os títulos</AppText>
+                  <AppText tipo="legenda" peso="forte" style={styles.link}>Gerenciar</AppText>
+                  <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
                 </Pressable>
-              )
-            )}
-          </ScrollView>
-          </View>
-        </FadeInBlock>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.serviceList}>
+                {activeSubscriptions.map((subscription) => (
+                  <Pressable
+                    style={({ pressed }) => [styles.serviceCard, pressed && styles.pressed]}
+                    key={subscription.id}
+                    onPress={() => router.navigate('/subscriptions')}
+                    accessibilityRole="button">
+                    <ServiceLogo name={subscription.provider} size={39} />
+                    <View style={styles.serviceCopy}>
+                      <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>{subscription.provider}</AppText>
+                      <AppText tipo="legenda" tabular style={styles.servicePrice}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          </FadeInBlock>
+        )}
       </ScrollView>
 
       <DrawFlowModal
@@ -456,8 +441,10 @@ export default function HomeScreen() {
         incompleteConfirmVisible={roulette.incompleteConfirmVisible}
         activeSubscriptions={roulette.activeSubscriptions}
         availableGenres={roulette.availableGenres}
-        hasAnyAvailableTitle={roulette.availableCount > 0}
         eligibleCount={roulette.drawCandidatesCount}
+        drawCandidatesLoading={roulette.drawCandidatesLoading}
+        drawMessage={roulette.drawMessage}
+        isDrawing={roulette.isDrawing}
         watchedCount={roulette.watchedCount}
         filters={roulette.filters}
         enabledServices={roulette.enabledServices}
@@ -465,10 +452,10 @@ export default function HomeScreen() {
         winnerTrailerUrl={roulette.winnerTrailerUrl}
         isWinnerSaved={roulette.isWinnerSaved}
         isWinnerWatched={roulette.isWinnerWatched}
+        canRateWinner={roulette.canRateWinner}
         winnerUserRatingSummary={winnerRatingSummary.summary}
         winnerPersonalRating={winnerPersonalRating.rating}
         onClose={roulette.handleClose}
-        onDismissFromSheet={roulette.dismissFromSheet}
         onSelectKind={roulette.setKind}
         onToggleGenre={roulette.toggleGenre}
         onClearGenres={roulette.clearGenres}
@@ -480,8 +467,7 @@ export default function HomeScreen() {
         onCancelIncompleteDraw={roulette.cancelIncompleteDraw}
         onRouletteDone={roulette.handleRouletteDone}
         onDrawAnother={roulette.handleDrawAnother}
-        onWatchWinner={roulette.handleWatchWinner}
-        onMarkWinnerWatched={roulette.handleMarkWinnerWatched}
+        onMarkWinnerWatched={roulette.winnerProgressReady ? roulette.handleMarkWinnerWatched : undefined}
         onRateWinner={roulette.openWinnerRating}
         onToggleWinnerSaved={roulette.handleToggleWinnerSaved}
       />
@@ -493,18 +479,18 @@ export default function HomeScreen() {
         duration={selectedDuration}
         trailerUrl={selectedTrailerUrl}
         saved={isSelectedSaved}
-        watched={isSelectedWatched}
+        watched={selectedProgress.isTitleMarkedWatched}
         userRatingSummary={selectedRatingSummary.summary}
         personalRating={selectedPersonalRating.rating}
-        canRate={isSelectedWatched}
+        canRate={canRateSelected}
         eyebrow="PARA ASSISTIR HOJE"
         onClose={() => setDetailsVisible(false)}
-        onWatch={() => setDetailsVisible(false)}
+        onMarkWatched={selectedProgress.ready ? handleMarkSelectedWatched : undefined}
         onToggleSave={() => {
           if (selectedTitle) toggleSavedTitle(selectedTitle);
         }}
         onPressRate={() => {
-          if (selectedTitle && isSelectedWatched) {
+          if (selectedTitle && canRateSelected) {
             setDetailsRatingTitle(selectedTitle);
           }
         }}
@@ -516,8 +502,7 @@ export default function HomeScreen() {
         initialRating={activeModalPersonalRating.rating}
         communitySummary={activeRatingModalSummary.summary}
         canRate={
-          Boolean(roulette.personalRatingWinner) ||
-          Boolean(detailsRatingTitle && roulette.watchedTitleIds.has(detailsRatingTitle.id))
+          roulette.personalRatingWinner ? roulette.canRateWinner : canRateSelected
         }
         onSave={activeModalPersonalRating.saveRating}
         onClose={() => {
@@ -530,29 +515,12 @@ export default function HomeScreen() {
       />
 
       <SubscriptionEditorModal
-        visible={welcomeTour.subscriptionModalOpen}
-        onClose={welcomeTour.closeAddStreaming}
-        onSave={welcomeTour.handleSaveStreaming}
-      />
-
-      <HomeWelcomeTourOverlay
-        visible={welcomeTour.overlayVisible}
-        stage={welcomeTour.stage}
-        activeStep={welcomeTour.activeStep}
-        targetRect={welcomeTour.targetRect}
-        overlayContainerRef={welcomeTour.overlayContainerRef}
-        userName={profile?.name ?? user?.name}
-        activeSubscriptionsCount={activeSubscriptions.length}
-        availableTitlesCount={availableTitles.length}
-        isCatalogLoading={isInitialCatalogLoading}
-        onStartTour={welcomeTour.startTour}
-        onNext={welcomeTour.goNext}
-        onPrev={welcomeTour.goPrev}
-        onSkipStep={welcomeTour.skipStep}
-        onSkipAll={welcomeTour.skipAll}
-        onFinishCompleted={welcomeTour.finishCompleted}
-        onOpenAddStreaming={welcomeTour.openAddStreaming}
-        onOpenFirstDraw={welcomeTour.openFirstDraw}
+        visible={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        onSave={async (subscription) => {
+          await saveSubscription(subscription);
+          setEditorOpen(false);
+        }}
       />
     </SafeAreaView>
   );
@@ -581,32 +549,28 @@ const createStyles = (theme: Theme) => ({
   topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, paddingHorizontal: 20, paddingVertical: 10 },
   brandTitle: { color: theme.colors.textPrimary, fontSize: 17, lineHeight: 22, letterSpacing: 2.1 },
   pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
-  statsRow: { flexDirection: 'row' as const, alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.borderSubtle, paddingVertical: 15, paddingHorizontal: 10, marginBottom: 22 },
-  statsRowSyncing: { marginBottom: 10 },
-  syncNotice: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 6, marginBottom: 18 },
-  catalogError: { flexShrink: 1 },
-  retryCatalog: { color: theme.colors.accentLink },
-  syncNoticeText: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
-  statBlock: { flex: 1, alignItems: 'center' as const, paddingHorizontal: 6 },
-  statNumber: { color: theme.colors.textPrimary, fontSize: 21, lineHeight: 25, letterSpacing: -0.3, marginBottom: 4 },
-  statHighlight: { color: theme.colors.accentLink, fontSize: 21, lineHeight: 25, letterSpacing: -0.3, marginBottom: 4 },
-  statLabel: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17, textAlign: 'center' as const },
-  statDivider: { width: 1, height: 34, backgroundColor: theme.colors.borderSubtle },
+  statusCard: { marginBottom: 22 },
+  statusText: { flexShrink: 1 },
+  syncNotice: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 6, marginBottom: 10 },
   muted: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 18 },
-  hero: { minHeight: 206, overflow: 'hidden' as const, borderRadius: 22, backgroundColor: theme.colors.heroBg, borderWidth: 1, borderColor: theme.colors.heroBorder, flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: 28 },
-  heroGlow: { position: 'absolute' as const, width: 210, height: 210, borderRadius: 105, right: -44, top: -36, backgroundColor: theme.colors.heroGlow },
-  heroCopy: { flex: 1, paddingVertical: 18, paddingLeft: 18, paddingRight: 10, zIndex: 1 },
-  pill: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, marginBottom: 10 },
-  pillText: { color: theme.colors.accentPrimary, letterSpacing: 1.3 },
-  heroTitle: { color: theme.colors.textOnNavy, fontSize: 19, lineHeight: 25, letterSpacing: -0.3, marginBottom: 7 },
-  heroDescription: { color: theme.colors.textOnNavyMuted, maxWidth: 240, fontSize: 13, lineHeight: 19, marginBottom: 16 },
+  hero: { overflow: 'hidden' as const, borderRadius: 24, backgroundColor: theme.colors.heroBg, borderWidth: 1, borderColor: theme.colors.heroBorder, marginBottom: 26 },
+  heroGlow: { position: 'absolute' as const, width: 340, height: 340, borderRadius: 170, right: -70, top: -148, backgroundColor: theme.colors.heroGlow },
+  heroCopy: { paddingHorizontal: theme.spacing.s22, paddingTop: 30, paddingBottom: 15 },
+  setupHero: { padding: 24, gap: 10, marginBottom: 0 },
+  heroTitle: { color: theme.colors.textOnNavy, fontSize: 32, lineHeight: 36, letterSpacing: -0.65, marginTop: 4, marginBottom: 12, maxWidth: 320 },
+  heroDescription: { color: theme.colors.textOnNavyMuted, maxWidth: 290, fontSize: 13, lineHeight: 19, marginBottom: 12 },
   drawButton: { alignSelf: 'flex-start' as const, minHeight: 44, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, borderRadius: 12, backgroundColor: theme.colors.accentPrimary, paddingHorizontal: 16, paddingVertical: 11 },
+  drawButtonGroup: { alignSelf: 'flex-start' as const, flexDirection: 'row' as const, borderRadius: 12, backgroundColor: theme.colors.accentPrimary },
+  drawButtonSegment: { minHeight: 56, paddingHorizontal: 22, flexShrink: 1, alignSelf: 'stretch' as const, backgroundColor: 'transparent' },
+  filterButton: { minWidth: 56, minHeight: 56, borderLeftWidth: 1, borderLeftColor: withAlpha(theme.colors.textOnAccent, 0.24), alignItems: 'center' as const, justifyContent: 'center' as const },
+  drawButtonSegmentText: { fontSize: 16 },
   drawButtonDisabled: { opacity: 0.55 },
   drawButtonText: { color: theme.colors.textOnAccent, fontSize: 14 },
-  heroShowcase: { paddingRight: 16, paddingVertical: 18, zIndex: 1 },
-  heroPosterFrame: { width: 90, height: 134, borderRadius: 14, borderWidth: 1.5, borderColor: theme.colors.cardBorderOverlay, overflow: 'hidden' as const, justifyContent: 'flex-end' as const, padding: 7 },
-  heroPosterBadge: { alignSelf: 'flex-start' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 3, backgroundColor: withAlpha(theme.colors.heroBg, 0.86), borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3 },
-  heroPosterBadgeText: { color: theme.colors.textOnNavy, fontSize: 10 },
+  heroShowcase: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, marginHorizontal: theme.spacing.s22, marginBottom: 15, padding: 11, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.cardBorderOverlay, backgroundColor: withAlpha(theme.colors.heroBg, 0.94) },
+  featureIcon: { width: 38, height: 38, alignItems: 'center' as const, justifyContent: 'center' as const, borderRadius: 11, backgroundColor: theme.colors.heroGlow },
+  featureCopy: { flex: 1 },
+  featureTitle: { color: theme.colors.textOnNavy },
+  featureMeta: { color: theme.colors.textOnNavyMuted },
   posterBottomGradient: { position: 'absolute' as const, left: 0, right: 0, bottom: 0, height: '44%' as const },
   sectionHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, marginBottom: 13 },
   sectionTitle: { color: theme.colors.textPrimary, fontSize: 19, lineHeight: 24 },
@@ -616,14 +580,12 @@ const createStyles = (theme: Theme) => ({
   todaySectionWrap: { marginBottom: 22 },
   serviceList: { gap: 10, paddingBottom: 6 },
   serviceCard: { width: 178, height: 70, padding: 11, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 },
-  emptyServiceCard: { minWidth: 200, height: 70, paddingHorizontal: 16, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderStyle: 'dashed' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 9 },
   serviceCopy: { flex: 1 },
   serviceName: { color: theme.colors.textPrimary, fontSize: 14, lineHeight: 19, marginBottom: 1 },
   servicePrice: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
   titleList: { gap: 13, paddingBottom: 6 },
-  emptyTitlesCard: { minHeight: 118, width: 260, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 9, padding: 14, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle },
-  titleCard: { width: 136 },
-  poster: { height: 176, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.borderSubtle, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 10, padding: 11, marginBottom: 9, overflow: 'hidden' as const },
+  titleCard: { width: 144 },
+  poster: { height: 194, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.borderSubtle, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 10, padding: 11, marginBottom: 9, overflow: 'hidden' as const },
   posterRating: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, backgroundColor: withAlpha(theme.colors.heroBg, 0.86), borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', borderRadius: 9, paddingHorizontal: 6, paddingVertical: 3 },
   posterRatingCorner: { position: 'absolute' as const, bottom: 8, left: 8 },
   posterServicesCorner: { position: 'absolute' as const, top: 8, right: 8, backgroundColor: withAlpha(theme.colors.heroBg, 0.78), borderRadius: 9, padding: 3 },

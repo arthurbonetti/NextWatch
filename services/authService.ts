@@ -5,7 +5,7 @@ import type {
   SupabaseClient,
 } from '@supabase/supabase-js';
 
-import { getPasswordResetRedirectUrl } from '@/services/recoveryService';
+import { getPasswordResetRedirectUrl, withRecoveryTimeout } from '@/services/recoveryService';
 import { registerSessionSignOutHandler, runSessionSignOutHandlers } from '@/services/sessionLifecycle';
 import {
   confirmLocalSignOut,
@@ -294,14 +294,25 @@ export async function requestPasswordReset(email: string): Promise<void> {
   }
   checkAuthRateLimit();
   requirePkceCrypto();
-  const auth = createRecoveryAuthClient();
+  const controller = new AbortController();
+  const auth = createRecoveryAuthClient(controller.signal);
   if (!auth) throw new Error('Serviço de autenticação não configurado corretamente.');
   try {
-    const { error } = await auth.resetPasswordForEmail(normalizedEmail, {
+    const { error } = await withRecoveryTimeout(auth.resetPasswordForEmail(normalizedEmail, {
       redirectTo: getPasswordResetRedirectUrl(),
-    });
-    if (error) throw new Error(formatSupabaseError(error.message));
+    }));
+    if (!error || error.code === 'user_not_found') return;
+    if (error.status === 429) {
+      throw new Error('Muitas solicitações. Aguarde alguns instantes e tente novamente.');
+    }
+    throw new Error('Não foi possível solicitar o código. Tente novamente.');
+  } catch (error) {
+    if (error instanceof Error && error.message === 'RECOVERY_TIMEOUT') {
+      throw new Error('Tempo esgotado ao solicitar o código. Verifique sua conexão e tente novamente.');
+    }
+    throw error;
   } finally {
+    controller.abort();
     await auth.dispose();
   }
 }

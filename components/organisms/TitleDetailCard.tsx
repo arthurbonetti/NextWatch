@@ -19,8 +19,8 @@ import { THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
 import type { Subscription } from '@/types/subscription';
-import { triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
-import { openStreamingService } from '@/utils/linking';
+import { triggerSelectionHaptic } from '@/utils/haptics';
+import { openStreamingService, searchWhereToWatch } from '@/utils/linking';
 import { buildDrawReason } from '@/utils/roulette';
 import type { TitleRatingSummary } from '@/utils/titleRating';
 
@@ -40,7 +40,6 @@ type TitleDetailCardProps = {
   showWhyReason?: boolean;
   showConfetti?: boolean;
   onClose: () => void;
-  onWatch: () => void;
   onToggleSave: () => void;
   watched?: boolean;
   userRatingSummary?: TitleRatingSummary | null;
@@ -69,7 +68,6 @@ export function TitleDetailCard({
   showWhyReason = false,
   showConfetti = false,
   onClose,
-  onWatch,
   onToggleSave,
   watched = false,
   userRatingSummary,
@@ -85,27 +83,20 @@ export function TitleDetailCard({
   const reducedMotion = useReducedMotion();
 
   const [prevTitleId, setPrevTitleId] = useState(title.id);
-  const [prevWatchedProp, setPrevWatchedProp] = useState(watched);
   const [expanded, setExpanded] = useState(false);
   const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showAllProviders, setShowAllProviders] = useState(false);
   const [streamingDrawerOpen, setStreamingDrawerOpen] = useState(false);
-  const [markedWatched, setMarkedWatched] = useState(watched);
   const [scrollLayoutHeight, setScrollLayoutHeight] = useState(0);
   const [scrollContentHeight, setScrollContentHeight] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
 
   if (prevTitleId !== title.id) {
     setPrevTitleId(title.id);
-    setPrevWatchedProp(watched);
     setExpanded(false);
     setShowRatingInfo(false);
     setShowAllProviders(false);
     setStreamingDrawerOpen(false);
-    setMarkedWatched(watched);
-  } else if (prevWatchedProp !== watched) {
-    setPrevWatchedProp(watched);
-    setMarkedWatched(watched);
   }
 
   const displayDuration = duration || title.duration;
@@ -193,9 +184,8 @@ export function TitleDetailCard({
   };
 
   const handleOpenProvider = (providerName: string) => {
-    triggerSuccessHaptic();
+    triggerSelectionHaptic();
     void openStreamingService(providerName, title.title);
-    onWatch();
   };
 
   const handlePrimaryWatchPress = () => {
@@ -205,15 +195,11 @@ export function TitleDetailCard({
       setStreamingDrawerOpen(nextOpen);
       return;
     }
-    if (primaryProvider) handleOpenProvider(primaryProvider);
-  };
-
-  const handleMarkWatchedPress = () => {
-    if (!onMarkWatched) return;
-    const nextWatched = !markedWatched;
-    triggerSuccessHaptic();
-    setMarkedWatched(nextWatched);
-    onMarkWatched();
+    if (primaryProvider) {
+      handleOpenProvider(primaryProvider);
+    } else {
+      void searchWhereToWatch(title.title, title.year);
+    }
   };
 
   const handleScrollLayout = (event: LayoutChangeEvent) => {
@@ -323,14 +309,13 @@ export function TitleDetailCard({
             styles={styles}
             saved={saved}
             watchOptions={watchOptions}
-            hasMultipleSubscribedOptions={orderedUserSubscriptions.length > 1}
             streamingDrawerOpen={streamingDrawerOpen}
-            markedWatched={markedWatched}
+            markedWatched={watched}
             onSavePress={handleSavePress}
             onPrimaryWatchPress={handlePrimaryWatchPress}
             onOpenProvider={handleOpenProvider}
             onDrawerOpenEnd={handleDrawerOpenEnd}
-            onMarkWatched={onMarkWatched && handleMarkWatchedPress}
+            onMarkWatched={onMarkWatched}
             onDrawAnother={onDrawAnother}
           />
         </View>

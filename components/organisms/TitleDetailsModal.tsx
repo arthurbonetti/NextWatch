@@ -19,7 +19,7 @@ type TitleDetailsModalProps = {
   canRate?: boolean;
   eyebrow?: string;
   onClose: () => void;
-  onWatch?: () => void;
+  onMarkWatched?: () => void;
   onToggleSave: () => void;
   onPressRate?: () => void;
   onSaveChange?: (saved: boolean) => void;
@@ -43,7 +43,7 @@ export function TitleDetailsModal({
   canRate = false,
   eyebrow = 'PARA ASSISTIR HOJE',
   onClose,
-  onWatch,
+  onMarkWatched,
   onToggleSave,
   onPressRate,
   onSaveChange,
@@ -84,7 +84,7 @@ export function TitleDetailsModal({
         eyebrow={eyebrow}
         activeSubscriptions={filteredSubscriptions}
         onClose={onClose}
-        onWatch={onWatch ?? onClose}
+        onMarkWatched={onMarkWatched}
         onToggleSave={onToggleSave}
         onPressRate={onPressRate}
         onSaveChange={onSaveChange}

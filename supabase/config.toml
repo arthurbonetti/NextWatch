@@ -16,7 +16,7 @@ max_frequency = "1m"
 otp_length = 8
 otp_expiry = 3600
 
-# Preparação para recuperação real futura. A tela do MVP não solicita e-mails.
+# Template de recuperação por código e, quando configurado, por link HTTPS.
 [auth.email.template.recovery]
 subject = "Recuperação de senha do NextWatch"
 content_path = "./supabase/templates/recovery.html"

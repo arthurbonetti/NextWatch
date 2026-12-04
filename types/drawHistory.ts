@@ -1,6 +1,6 @@
 import type { MediaKind } from '@/types/media';
 
-export type DrawAction = 'assistiu' | 'salvou' | 'sorteou outro' | 'ignorou';
+export type DrawAction = 'assistiu' | 'salvou' | 'sorteou outro' | 'ignorou' | 'sem ação';
 
 export type DrawHistoryEntry = {
   id: string;
@@ -13,7 +13,7 @@ export type DrawHistoryEntry = {
   color?: string;
 };
 
-const VALID_ACTIONS = new Set<DrawAction>(['assistiu', 'salvou', 'sorteou outro', 'ignorou']);
+const VALID_ACTIONS = new Set<DrawAction>(['assistiu', 'salvou', 'sorteou outro', 'ignorou', 'sem ação']);
 
 export function isDrawAction(value: unknown): value is DrawAction {
   return typeof value === 'string' && VALID_ACTIONS.has(value as DrawAction);
