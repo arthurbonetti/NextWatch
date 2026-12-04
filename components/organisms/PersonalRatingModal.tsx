@@ -21,6 +21,7 @@ import {
   formatUserRatingCount,
   formatUserRatingOutOfFive,
   getStarQualityLabel,
+  hasCommunityRating,
   type TitleRatingSummary,
 } from '@/utils/titleRating';
 
@@ -135,6 +136,7 @@ export function PersonalRatingModal({
   };
 
   const hasSelected = selectedRating !== null;
+  const hasCommunityRatings = hasCommunityRating(communitySummary);
   const communityFormatted = formatUserRatingOutOfFive(communitySummary);
   const communityCount = communitySummary?.count ?? 0;
 
@@ -165,9 +167,6 @@ export function PersonalRatingModal({
           <MaterialIcons name="star" size={26} color={colors.textOnAccent} />
         </View>
 
-        <AppText tipo="legenda" peso="forte" style={styles.eyebrow}>
-          SUA AVALIAÇÃO
-        </AppText>
         <AppText
           ref={titleRef}
           headingLevel={2}
@@ -182,12 +181,11 @@ export function PersonalRatingModal({
           {titleName}
         </AppText>
 
-        {communitySummary !== undefined && (
+        {hasCommunityRatings && (
           <View style={styles.communityPill}>
             <MaterialIcons name="people" size={14} color={colors.accentLink} />
             <AppText tipo="legenda" peso="semiforte" tabular style={styles.communityText}>
-              Média dos usuários: {communityFormatted}
-              {communityCount > 0 ? ` (${formatUserRatingCount(communityCount)})` : ''}
+              Comunidade NextWatch: {communityFormatted} ({formatUserRatingCount(communityCount)})
             </AppText>
           </View>
         )}
@@ -362,9 +360,9 @@ const createStyles = (theme: Theme) => ({
     position: 'absolute' as const,
     top: theme.spacing.md,
     right: theme.spacing.md,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: theme.colors.bgSurfaceAlt,
@@ -381,14 +379,8 @@ const createStyles = (theme: Theme) => ({
     borderWidth: 3,
     borderColor: withAlpha(theme.colors.accentPrimary, 0.28),
   },
-  eyebrow: {
-    marginTop: theme.spacing.md,
-    color: theme.colors.accentLink,
-    fontSize: 11,
-    letterSpacing: 1.4,
-  },
   title: {
-    marginTop: 4,
+    marginTop: theme.spacing.md,
     color: theme.colors.textPrimary,
     fontSize: 21,
     lineHeight: 26,
@@ -535,12 +527,13 @@ const createStyles = (theme: Theme) => ({
     lineHeight: 18,
   },
   removeButton: {
-    marginTop: theme.spacing.md,
+    minHeight: theme.touchTarget.min,
+    marginTop: theme.spacing.sm,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 5,
     paddingHorizontal: 12,
-    paddingVertical: 6,
   },
   removeText: {
     color: theme.colors.dangerText,

@@ -149,7 +149,6 @@ export function DrawFlowModal({
           inline
           tone="warning"
           icon="hourglass-top"
-          eyebrow="CATÁLOGO EM CARREGAMENTO"
           title="Títulos ainda carregando"
           message="Nem todos os títulos foram carregados ainda. Deseja sortear apenas com os disponíveis?"
           confirmLabel="Sortear mesmo assim"

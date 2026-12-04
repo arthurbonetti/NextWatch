@@ -8,6 +8,7 @@ import {
   formatUserRatingCount,
   formatUserRatingOutOfFive,
   getStarQualityLabel,
+  hasCommunityRating,
   normalizeUserStarRating,
 } from '../utils/titleRating.ts';
 
@@ -82,4 +83,10 @@ test('rating formatting helpers return N/A when no ratings exist and format comm
   assert.equal(formatUserRatingCount(12), '12 avaliações');
   assert.equal(getStarQualityLabel(5), 'Obra-prima');
   assert.equal(getStarQualityLabel(null), 'Toque nas estrelas para avaliar');
+
+  assert.equal(hasCommunityRating(null), false);
+  assert.equal(hasCommunityRating(createEmptyRatingSummary('m1')), false);
+  assert.equal(hasCommunityRating({ average: 0, count: 0 }), false);
+  assert.equal(hasCommunityRating({ average: 0, count: 1 }), true);
+  assert.equal(hasCommunityRating({ average: 4.5, count: 2 }), true);
 });

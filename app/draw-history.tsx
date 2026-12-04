@@ -1,3 +1,4 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -14,12 +15,13 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
-import { DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
+import { DRAW_ACTION_LABELS, DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { useThemedStyles } from '@/contexts/ThemeContext';
+import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { useCatalog, useTitlesByIds } from '@/hooks/useCatalog';
 import { DrawAction, DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import { formatCount } from '@/utils/format';
@@ -28,9 +30,11 @@ import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 type HistoryFilter = 'all' | DrawAction;
 
 export default function DrawHistoryScreen() {
+  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const { user, authReady, isPasswordRecovery } = useAuth();
+  const { user, token, authReady, isPasswordRecovery } = useAuth();
+  const { findTitle } = useCatalog();
   const { findSavedTitle } = useMyList();
   const { history, storageReady, clearDrawHistory, refreshDrawHistory } = useDrawHistory();
   const [filter, setFilter] = useState<HistoryFilter>('all');
@@ -69,6 +73,33 @@ export default function DrawHistoryScreen() {
     [filter, history],
   );
 
+  const resolveKnownHistoryTitle = useCallback(
+    (tmdbId: string) => findTitle(tmdbId) ?? findSavedTitle(tmdbId),
+    [findSavedTitle, findTitle],
+  );
+
+  const unresolvedHistoryIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          history
+            .filter((entry) => !entry.title && !resolveKnownHistoryTitle(entry.tmdbId))
+            .map((entry) => entry.tmdbId),
+        ),
+      ),
+    [history, resolveKnownHistoryTitle],
+  );
+
+  const { resolveTitle: resolveBatchHistoryTitle } = useTitlesByIds(unresolvedHistoryIds, {
+    enabled: Boolean(user && token && unresolvedHistoryIds.length > 0),
+    resolveKnown: resolveKnownHistoryTitle,
+  });
+
+  const resolveHistoryTitle = useCallback(
+    (tmdbId: string) => resolveKnownHistoryTitle(tmdbId) ?? resolveBatchHistoryTitle(tmdbId),
+    [resolveBatchHistoryTitle, resolveKnownHistoryTitle],
+  );
+
   const openTitleById = useCallback((tmdbId: string) => {
     router.push({ pathname: '/title/[id]', params: { id: tmdbId } });
   }, []);
@@ -80,12 +111,12 @@ export default function DrawHistoryScreen() {
       <FadeInBlock delay={Math.min(index + 1, 7) * 30}>
         <DrawHistoryCard
           entry={item}
-          resolvedTitle={findSavedTitle(item.tmdbId)}
+          resolvedTitle={resolveHistoryTitle(item.tmdbId)}
           onPress={openTitleById}
         />
       </FadeInBlock>
     ),
-    [findSavedTitle, openTitleById],
+    [openTitleById, resolveHistoryTitle],
   );
 
   const renderItemSeparator = useCallback(
@@ -107,10 +138,10 @@ export default function DrawHistoryScreen() {
       {(
         [
           { id: 'all', label: `Todos (${history.length})` },
-          { id: 'assistiu', label: `Assistidos (${counts.assistiu})` },
-          { id: 'salvou', label: `Salvos (${counts.salvou})` },
-          { id: 'sorteou outro', label: `Sorteou outro (${counts['sorteou outro']})` },
-          { id: 'sem ação', label: `Sem ação (${counts['sem ação'] + counts.ignorou})` },
+          { id: 'assistiu', label: `${DRAW_ACTION_LABELS.assistiu} (${counts.assistiu})` },
+          { id: 'salvou', label: `${DRAW_ACTION_LABELS.salvou} (${counts.salvou})` },
+          { id: 'sorteou outro', label: `${DRAW_ACTION_LABELS['sorteou outro']} (${counts['sorteou outro']})` },
+          { id: 'sem ação', label: `${DRAW_ACTION_LABELS['sem ação']} (${counts['sem ação'] + counts.ignorou})` },
         ] as const
       ).map((chip) => {
         const selected = filter === chip.id;
@@ -138,22 +169,10 @@ export default function DrawHistoryScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
-        eyebrow="HISTÓRICO"
-        title="Sorteios"
+        title="Histórico de sorteios"
         showBack
         fallbackHref="/(tabs)/profile"
         scrolled={scrolled}
-        rightSlot={
-          history.length > 0 ? (
-            <Pressable
-              style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
-              onPress={() => setClearConfirmOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Limpar histórico de sorteios">
-              <AppText tipo="legenda" peso="forte" style={styles.clearButtonText}>Limpar</AppText>
-            </Pressable>
-          ) : undefined
-        }
         bottomSlot={filterRowNode}
       />
 
@@ -180,12 +199,23 @@ export default function DrawHistoryScreen() {
                 <AppText tipo="legenda" tabular style={styles.summaryText}>
                   {formatCount(history.length)} {history.length === 1 ? 'sorteio registrado' : 'sorteios registrados'}
                 </AppText>
+                <Pressable
+                  style={({ pressed }) => [styles.deleteHistoryButton, pressed && styles.pressed]}
+                  onPress={() => setClearConfirmOpen(true)}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Apagar histórico de sorteios">
+                  <MaterialIcons name="delete-outline" size={16} color={colors.dangerText} />
+                  <AppText tipo="legenda" peso="forte" style={styles.deleteHistoryText}>
+                    Apagar histórico
+                  </AppText>
+                </Pressable>
               </View>
             </FadeInBlock>
           ) : null
         }
         ListEmptyComponent={
-          storageReady ? (
+          storageReady || history.length > 0 ? (
             <FadeInBlock delay={40}>
               <EmptyStateCard
                 icon="casino"
@@ -193,25 +223,31 @@ export default function DrawHistoryScreen() {
                 description={
                   history.length === 0
                     ? 'Gire a Roleta na tela inicial para ver seus sorteios aqui.'
-                    : 'Escolha outro filtro acima para ver os demais registros.'
+                    : 'Escolha outro filtro acima ou veja todos os sorteios.'
                 }
-                actionLabel={history.length === 0 ? 'Ir para a Roleta' : undefined}
+                actionLabel={history.length === 0 ? 'Ir para a Roleta' : 'Ver todos'}
                 actionIcon={history.length === 0 ? 'casino' : undefined}
-                onAction={history.length === 0 ? () => router.replace('/(tabs)') : undefined}
+                onAction={history.length === 0 ? () => router.replace('/(tabs)') : () => setFilter('all')}
               />
             </FadeInBlock>
-          ) : null
+          ) : (
+            <EmptyStateCard
+              icon="autorenew"
+              spinIcon
+              title="Carregando histórico…"
+              description="Buscando seus sorteios registrados."
+            />
+          )
         }
       />
 
       <ConfirmDialog
         visible={clearConfirmOpen}
         icon="delete-outline"
-        eyebrow="HISTÓRICO DE SORTEIOS"
-        title="Limpar histórico?"
-        message="Todos os registros de sorteios serão removidos da sua conta."
-        confirmLabel="Sim, limpar histórico"
-        cancelAccessibilityLabel="Cancelar limpeza"
+        title="Apagar histórico?"
+        message="Todos os registros de sorteios serão removidos da sua conta. Esta ação não pode ser desfeita."
+        confirmLabel="Apagar histórico"
+        cancelAccessibilityLabel="Cancelar exclusão"
         onConfirm={() => {
           setClearConfirmOpen(false);
           void clearDrawHistory();
@@ -226,12 +262,30 @@ const createStyles = (theme: Theme) => ({
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-  clearButton: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurface },
-  clearButtonText: { color: theme.colors.accentLink, fontSize: 13 },
-  summaryRow: { marginBottom: 10 },
+  summaryRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    flexWrap: 'wrap' as const,
+    gap: 10,
+    marginBottom: 12,
+  },
   summaryText: { color: theme.colors.textSecondary, fontSize: 13 },
+  deleteHistoryButton: {
+    minHeight: 40,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: theme.colors.dangerBorder,
+    backgroundColor: theme.colors.dangerIconBg,
+  },
+  deleteHistoryText: { color: theme.colors.dangerText, fontSize: 12.5 },
   filterRow: { flexDirection: 'row' as const, gap: 7, paddingBottom: 2 },
-  filterChip: { borderWidth: 1, borderColor: theme.colors.chipBorder, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: theme.colors.chipBg },
+  filterChip: { minHeight: 40, justifyContent: 'center' as const, borderWidth: 1, borderColor: theme.colors.chipBorder, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: theme.colors.chipBg },
   filterChipActive: { borderColor: theme.colors.chipSelectedBorder, backgroundColor: theme.colors.chipSelectedBg },
   filterChipText: { color: theme.colors.chipText, fontSize: 12.5 },
   filterChipTextActive: { color: theme.colors.chipSelectedText, fontSize: 12.5 },

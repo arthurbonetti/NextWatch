@@ -78,50 +78,30 @@ export function TitleCardActions({
   return (
     <View style={styles.actionsBlock}>
       <View>
-        <View style={styles.primaryActionsRow}>
-          <Pressable
-            onPress={onSavePress}
-            accessibilityRole="button"
-            accessibilityLabel={saved ? 'Remover da minha lista' : 'Salvar na minha lista'}
-            accessibilityState={{ selected: saved }}>
-            <Animated.View style={[styles.saveButton, saveButtonAnimatedStyle]}>
-              <BookmarkIcon
-                saved={saved}
-                itemKey={titleId}
-                size={22}
-                color={colors.savedActiveIcon}
-                inactiveColor={isDark ? colors.textPrimary : colors.navy}
-                badgeColor={colors.accentPrimary}
-                badgeBorderColor={isDark ? colors.savedActiveBg : colors.navy}
-              />
+        <Pressable
+          style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed]}
+          onPress={onPrimaryWatchPress}
+          accessibilityRole="button"
+          accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
+          accessibilityLabel={openLabel}>
+          {!hasMultipleWatchOptions && primaryProvider && <ServiceLogo name={primaryProvider} size={22} />}
+          <AppText
+            peso="forte"
+            numberOfLines={2}
+            style={[
+              styles.primaryCtaText,
+              hasMultipleWatchOptions && styles.primaryCtaMultiText,
+            ]}>
+            {openLabel}
+          </AppText>
+          {hasMultipleWatchOptions ? (
+            <Animated.View style={drawerChevronStyle}>
+              <MaterialIcons name="chevron-right" size={21} color={colors.textOnAccent} />
             </Animated.View>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed]}
-            onPress={onPrimaryWatchPress}
-            accessibilityRole="button"
-            accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
-            accessibilityLabel={openLabel}>
-            {!hasMultipleWatchOptions && primaryProvider && <ServiceLogo name={primaryProvider} size={22} />}
-            <AppText
-              peso="forte"
-              numberOfLines={2}
-              style={[
-                styles.primaryCtaText,
-                hasMultipleWatchOptions && styles.primaryCtaMultiText,
-              ]}>
-              {openLabel}
-            </AppText>
-            {hasMultipleWatchOptions ? (
-              <Animated.View style={drawerChevronStyle}>
-                <MaterialIcons name="chevron-right" size={21} color={colors.textOnAccent} />
-              </Animated.View>
-            ) : (
-              <MaterialIcons name="open-in-new" size={18} color={colors.textOnAccent} />
-            )}
-          </Pressable>
-        </View>
+          ) : (
+            <MaterialIcons name="open-in-new" size={18} color={colors.textOnAccent} />
+          )}
+        </Pressable>
 
         <CollapsibleSection
           key={`drawer-${titleId}`}
@@ -169,53 +149,77 @@ export function TitleCardActions({
         </CollapsibleSection>
       </View>
 
-      {(onMarkWatched || onDrawAnother) && (
-        <View style={styles.secondaryActionsRow}>
-          {onMarkWatched && (
-            <Pressable
-              style={({ pressed }) => [
-                styles.secondaryActionButton,
-                markedWatched && styles.watchedConfirmedButton,
-                pressed && !markedWatched && styles.pressed,
-              ]}
-              onPress={() => {
-                if (markedWatched) triggerSelectionHaptic();
-                else triggerSuccessHaptic();
-                onMarkWatched();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={markedWatched ? 'Desmarcar assistido' : 'Já assisti'}
-              accessibilityState={{ checked: markedWatched }}>
-              <MaterialIcons
-                name={markedWatched ? 'check-circle' : 'visibility'}
-                size={17}
-                color={markedWatched ? colors.successText : colors.textPrimary}
-              />
-              <AppText
-                tipo="legenda"
-                peso="forte"
-                numberOfLines={1}
-                style={[styles.secondaryActionText, markedWatched && styles.watchedConfirmedText]}>
-                {markedWatched ? 'Desmarcar' : 'Já assisti'}
-              </AppText>
-            </Pressable>
-          )}
+      <View style={styles.secondaryActionsRow}>
+        <Pressable
+          onPress={onSavePress}
+          style={({ pressed }) => [styles.saveActionPressable, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={saved ? 'Remover de Salvos' : 'Salvar'}
+          accessibilityState={{ selected: saved }}>
+          <Animated.View style={[styles.saveButton, saveButtonAnimatedStyle]}>
+            <BookmarkIcon
+              saved={saved}
+              itemKey={titleId}
+              size={20}
+              color={colors.savedActiveIcon}
+              inactiveColor={colors.textPrimary}
+              badgeColor={colors.accentPrimary}
+              badgeBorderColor={isDark ? colors.savedActiveBg : colors.navy}
+            />
+            <AppText
+              tipo="legenda"
+              peso="forte"
+              numberOfLines={2}
+              style={[styles.saveButtonText, saved && styles.saveButtonTextActive]}>
+              {saved ? 'Salvo' : 'Salvar'}
+            </AppText>
+          </Animated.View>
+        </Pressable>
 
-          {onDrawAnother && (
-            <Pressable
-              style={({ pressed }) => [styles.redrawButton, pressed && styles.pressed]}
-              onPress={handleDrawAnotherPress}
-              accessibilityRole="button"
-              accessibilityLabel="Sortear outro título">
-              <Animated.View style={diceAnimatedStyle}>
-                <MaterialIcons name="casino" size={18} color={colors.savedActiveText} />
-              </Animated.View>
-              <AppText tipo="legenda" peso="forte" style={styles.redrawText}>
-                Sortear outro
-              </AppText>
-            </Pressable>
-          )}
-        </View>
+        {onMarkWatched && (
+          <Pressable
+            style={({ pressed }) => [
+              styles.secondaryActionButton,
+              markedWatched && styles.watchedConfirmedButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => {
+              if (markedWatched) triggerSelectionHaptic();
+              else triggerSuccessHaptic();
+              onMarkWatched();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={markedWatched ? 'Desmarcar como assistido' : 'Marcar como assistido'}
+            accessibilityState={{ checked: markedWatched }}>
+            <MaterialIcons
+              name={markedWatched ? 'check-circle' : 'visibility'}
+              size={17}
+              color={markedWatched ? colors.successText : colors.textPrimary}
+            />
+            <AppText
+              tipo="legenda"
+              peso="forte"
+              numberOfLines={2}
+              style={[styles.secondaryActionText, markedWatched && styles.watchedConfirmedText]}>
+              {markedWatched ? 'Assistido' : 'Já assisti'}
+            </AppText>
+          </Pressable>
+        )}
+      </View>
+
+      {onDrawAnother && (
+        <Pressable
+          style={({ pressed }) => [styles.redrawButton, pressed && styles.pressed]}
+          onPress={handleDrawAnotherPress}
+          accessibilityRole="button"
+          accessibilityLabel="Sortear outro título">
+          <Animated.View style={diceAnimatedStyle}>
+            <MaterialIcons name="casino" size={18} color={colors.savedActiveText} />
+          </Animated.View>
+          <AppText tipo="legenda" peso="forte" style={styles.redrawText}>
+            Sortear outro
+          </AppText>
+        </Pressable>
       )}
     </View>
   );

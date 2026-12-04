@@ -102,6 +102,7 @@ const createStyles = (theme: Theme) => ({
     paddingBottom: 10,
   },
   topRow: {
+    minHeight: theme.touchTarget.min,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 12,

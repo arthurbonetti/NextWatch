@@ -2,17 +2,18 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/atoms/AppText';
-import { formatAverageRating } from '@/constants/catalog';
+import { formatCatalogSourceRating } from '@/constants/catalog';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
 import {
   formatUserRatingCount,
   formatUserRatingOutOfFive,
+  hasCommunityRating,
   type TitleRatingSummary,
 } from '@/utils/titleRating';
 
-import { TitleCommunityRatingBadge, TitleMetacriticBadge } from './TitleRatingBadges';
+import { TitleMetacriticBadge } from './TitleRatingBadges';
 
 type TitleMetadataSectionProps = {
   title: MediaTitle;
@@ -62,50 +63,47 @@ export function TitleMetadataSection({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
-  const hasCommunityRatings =
-    Boolean(userRatingSummary && userRatingSummary.count > 0 && userRatingSummary.average !== null);
+  const sourceRating = formatCatalogSourceRating(title);
+  const ratingSourceName = title.ratingSource ?? 'TMDB';
+  const hasCommunityRatings = hasCommunityRating(userRatingSummary);
   const communityAverageLabel = formatUserRatingOutOfFive(userRatingSummary);
   const communityCount = userRatingSummary?.count ?? 0;
   const hasPersonalRating = typeof personalRating === 'number' && Number.isFinite(personalRating);
 
   return (
     <>
-      <View style={styles.ratingRow}>
-        <Pressable
-          onPress={onPressRating}
-          style={({ pressed }) => [styles.ratingBadge, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={`Nota ${formatAverageRating(title)}${formattedVotes ? `, ${formattedVotes} votos` : ''}. Toque para ver fontes.`}>
-          <MaterialIcons name="star" size={16} color={colors.accentPrimary} />
-          <AppText peso="forte" tabular style={styles.ratingValue}>
-            {formatAverageRating(title)}
-          </AppText>
-          <AppText tipo="legenda" peso="forte" style={styles.ratingSource}>
-            {title.ratingSource ?? 'TMDB'}
-          </AppText>
-          {formattedVotes && (
-            <AppText tipo="legenda" tabular style={styles.votesInlineText}>
-              · {formattedVotes} votos
-            </AppText>
+      {(sourceRating !== null || metacritic !== null) && (
+        <View style={styles.ratingRow}>
+          {sourceRating !== null && (
+            <Pressable
+              onPress={onPressRating}
+              style={({ pressed }) => [styles.ratingBadge, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Nota ${sourceRating} de 10 no ${ratingSourceName}${formattedVotes ? `, ${formattedVotes} ${formattedVotes === '1' ? 'voto' : 'votos'}` : ''}. Toque para ver fontes.`}>
+              <MaterialIcons name="star" size={16} color={colors.accentPrimary} />
+              <AppText peso="forte" tabular style={styles.ratingValue}>
+                {sourceRating}/10
+              </AppText>
+              <AppText tipo="legenda" peso="forte" style={styles.ratingSource}>
+                {ratingSourceName}
+              </AppText>
+              {formattedVotes && (
+                <AppText tipo="legenda" tabular style={styles.votesInlineText}>
+                  · {formattedVotes} {formattedVotes === '1' ? 'voto' : 'votos'}
+                </AppText>
+              )}
+              <MaterialIcons
+                name="info-outline"
+                size={15}
+                color={colors.textOnNavyMuted}
+                style={styles.ratingInfoIcon}
+              />
+            </Pressable>
           )}
-          <MaterialIcons
-            name="info-outline"
-            size={15}
-            color={colors.textOnNavyMuted}
-            style={styles.ratingInfoIcon}
-          />
-        </Pressable>
 
-
-        <TitleMetacriticBadge score={metacritic} onPress={onPressRating} presentation="page" />
-        <TitleCommunityRatingBadge
-          hasRatings={hasCommunityRatings}
-          averageLabel={communityAverageLabel}
-          ratingCount={communityCount}
-          onPress={onPressRating}
-          presentation="page"
-        />
-      </View>
+          <TitleMetacriticBadge score={metacritic} onPress={onPressRating} presentation="page" />
+        </View>
+      )}
 
       <View style={styles.communityCard}>
         <View style={styles.communityCardCopy}>
@@ -125,15 +123,15 @@ export function TitleMetadataSection({
                 styles.communityCardScore,
                 !hasCommunityRatings && styles.communityCardScoreEmpty,
               ]}>
-              {communityAverageLabel}
+              {hasCommunityRatings ? communityAverageLabel : 'Sem avaliações'}
             </AppText>
           </View>
           <AppText tipo="legenda" style={styles.communityCardCaption}>
-            Média dos usuários ·{' '}
-            {hasCommunityRatings ? formatUserRatingCount(communityCount) : 'Nenhuma nota ainda'}
-            {hasPersonalRating ? ` · Você: ${personalRating}/5` : ''}
+            Comunidade NextWatch ·{' '}
+            {hasCommunityRatings ? formatUserRatingCount(communityCount) : 'escala de 0 a 5'}
+            {hasPersonalRating ? ` · Sua nota: ${personalRating}/5` : ''}
           </AppText>
-          {!canRate && (
+          {!canRate && !hasPersonalRating && (
             <AppText tipo="legenda" style={styles.watchHintText}>
               {watchRequirementHint}
             </AppText>
@@ -166,44 +164,40 @@ export function TitleMetadataSection({
               {hasPersonalRating ? (canRate ? 'Editar nota' : 'Gerenciar nota') : 'Avaliar'}
             </AppText>
           </Pressable>
-        ) : (
-          <View
-            style={styles.rateLockedPill}
-            accessibilityLabel={`Avaliação bloqueada. ${watchRequirementHint}`}>
-            <MaterialIcons name="lock-outline" size={14} color={colors.textMuted} />
-            <AppText tipo="legenda" peso="forte" style={styles.rateLockedText}>
-              Assista
-            </AppText>
-          </View>
-        )}
+        ) : null}
       </View>
 
       {title.genres.length > 0 && (
-        <View style={styles.genresWrap}>
-          {title.genres.map((genre) => (
-            <Pressable
-              key={genre}
-              onPress={() => onPressGenre(genre)}
-              style={({ pressed }) => [
-                styles.genreChip,
-                {
-                  borderColor: colors.chipBorder,
-                  backgroundColor: colors.bgSurface,
-                },
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={`Abrir roleta de ${genre}`}>
-              <MaterialIcons
-                name="casino"
-                size={14}
-                color={colors.accentLink}
-              />
-              <AppText tipo="legenda" peso="forte" style={styles.genreChipText}>
-                Abrir roleta de {genre}
-              </AppText>
-            </Pressable>
-          ))}
+        <View style={styles.genresSection}>
+          <AppText tipo="legenda" peso="forte" style={styles.genresLabel}>
+            Sortear por gênero
+          </AppText>
+          <View style={styles.genresWrap}>
+            {title.genres.map((genre) => (
+              <Pressable
+                key={genre}
+                onPress={() => onPressGenre(genre)}
+                style={({ pressed }) => [
+                  styles.genreChip,
+                  {
+                    borderColor: colors.chipBorder,
+                    backgroundColor: colors.bgSurface,
+                  },
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Sortear títulos de ${genre}`}>
+                <MaterialIcons
+                  name="casino"
+                  size={14}
+                  color={colors.accentLink}
+                />
+                <AppText tipo="legenda" peso="forte" style={styles.genreChipText}>
+                  {genre}
+                </AppText>
+              </Pressable>
+            ))}
+          </View>
         </View>
       )}
     </>
@@ -290,13 +284,13 @@ const createStyles = (theme: Theme) => ({
     lineHeight: 16,
   },
   rateButton: {
-    minHeight: 38,
+    minHeight: theme.touchTarget.min,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: 5,
     borderRadius: theme.radius.pill,
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderWidth: 1,
   },
@@ -316,20 +310,11 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.badgeAccentText,
     fontSize: 12.5,
   },
-  rateLockedPill: {
-    minHeight: 36,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 5,
-    borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+  genresSection: {
+    gap: theme.spacing.xs,
   },
-  rateLockedText: {
-    color: theme.colors.textMuted,
+  genresLabel: {
+    color: theme.colors.textSecondary,
     fontSize: 12,
   },
   genresWrap: {
@@ -338,13 +323,14 @@ const createStyles = (theme: Theme) => ({
     gap: theme.spacing.sm,
   },
   genreChip: {
+    minHeight: 40,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 6,
     borderRadius: theme.radius.pill,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   genreChipText: {
     color: theme.colors.textPrimary,

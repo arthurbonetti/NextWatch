@@ -32,7 +32,6 @@ import { Theme, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitleQuickDetails } from '@/hooks/useCatalog';
-import { useMyList } from '@/hooks/useMyList';
 import { usePersonalRating } from '@/hooks/usePersonalRating';
 import { useRouletteFlow } from '@/hooks/useRouletteFlow';
 import { useSeriesProgress } from '@/hooks/useSeriesProgress';
@@ -73,7 +72,6 @@ export default function HomeScreen() {
 
   const { user, token } = useAuth();
   const { subscriptions, isLoading: subscriptionsLoading, saveSubscription } = useSubscriptions();
-  const { removeFromMyList } = useMyList();
   const [selectedTitle, setSelectedTitle] = useState<MediaTitle | null>(null);
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [detailsRatingTitle, setDetailsRatingTitle] = useState<MediaTitle | null>(null);
@@ -122,10 +120,6 @@ export default function HomeScreen() {
     if (!selectedTitle || !selectedProgress.ready) return;
     const nextWatched = !selectedProgress.isTitleMarkedWatched;
     selectedProgress.setTitleWatched(nextWatched);
-    if (nextWatched) {
-      if (isSelectedSaved) void removeFromMyList(selectedTitle.id);
-      setDetailsRatingTitle(selectedTitle);
-    }
   };
   const [today, setToday] = useState(() => getLocalDayNumber(new Date()));
   useEffect(() => {
@@ -151,7 +145,7 @@ export default function HomeScreen() {
   const hasCatalog = activeSubscriptions.length > 0 && availableCount > 0;
   const isInitialCatalogLoading = subscriptionsLoading ||
     (activeSubscriptions.length > 0 && (catalogStatus === 'loading' || isFetchingCatalog));
-  const activeFilterSummary = roulette.filterSummary.join(' · ');
+  const hasActiveFilters = roulette.filterSummary.length > 0;
   const featuredArtwork = featuredSample && getArtworkUri(featuredSample.id, 'backdrop', {
     posterPath: featuredSample.tmdbPosterPath,
     backdropPath: featuredSample.tmdbBackdropPath,
@@ -201,7 +195,7 @@ export default function HomeScreen() {
               <View style={[styles.hero, styles.setupHero]}>
                 <View style={styles.heroGlow} />
                 <ServiceLogoList services={['Netflix', 'Prime Video', 'Disney+', 'Max']} size={33} gap={8} maxVisible={4} />
-                <AppText tipo="titulo" familia="editorial" peso="forte" accessibilityRole="header" style={styles.heroTitle}>
+                <AppText headingLevel={1} tipo="titulo" familia="editorial" peso="forte" style={styles.heroTitle}>
                   {subscriptions.length ? 'Seus streamings estão pausados' : 'Adicione seus streamings'}
                 </AppText>
                 <AppText style={styles.heroDescription}>
@@ -270,12 +264,9 @@ export default function HomeScreen() {
                   </View>
                 )}
                 <View style={styles.heroCopy}>
-                  <AppText tipo="titulo" familia="editorial" peso="forte" accessibilityRole="header" style={styles.heroTitle}>
+                  <AppText headingLevel={1} tipo="titulo" familia="editorial" peso="forte" style={styles.heroTitle}>
                     O que vamos assistir?
                   </AppText>
-                  {activeFilterSummary ? (
-                    <AppText tipo="legenda" style={styles.heroDescription}>Filtros ativos · {activeFilterSummary}</AppText>
-                  ) : null}
                   <View style={[
                     styles.drawButtonGroup,
                     (!roulette.drawPreferencesReady || roulette.isDrawing) && styles.drawButtonDisabled,
@@ -299,8 +290,11 @@ export default function HomeScreen() {
                       onPress={roulette.openDrawModal}
                       disabled={!roulette.drawPreferencesReady || roulette.isDrawing}
                       accessibilityRole="button"
-                      accessibilityLabel="Ajustar filtros">
-                      <MaterialIcons name="tune" size={19} color={colors.textOnAccent} />
+                      accessibilityLabel={hasActiveFilters ? 'Ajustar filtros, filtros ativos' : 'Ajustar filtros'}>
+                      <View>
+                        <MaterialIcons name="tune" size={19} color={colors.textOnAccent} />
+                        {hasActiveFilters && <View style={styles.activeFilterDot} />}
+                      </View>
                     </Pressable>
                   </View>
                 </View>
@@ -315,7 +309,7 @@ export default function HomeScreen() {
                     </View>
                     <View style={styles.featureCopy}>
                       <AppText tipo="legenda" style={styles.featureMeta}>Destaque do seu catálogo</AppText>
-                      <AppText peso="forte" style={styles.featureTitle} numberOfLines={1}>{featuredSample.title}</AppText>
+                      <AppText familia="editorial" peso="forte" style={styles.featureTitle} numberOfLines={1}>{featuredSample.title}</AppText>
                     </View>
                     <MaterialIcons name="chevron-right" size={20} color={colors.textOnNavy} />
                   </Pressable>
@@ -328,7 +322,7 @@ export default function HomeScreen() {
         {hasCatalog && todayTitles.length > 0 && (
           <FadeInBlock delay={70} style={styles.todaySectionWrap}>
             <View style={styles.sectionHeader}>
-              <AppText tipo="subtitulo" peso="forte" accessibilityRole="header" style={styles.sectionTitle}>Para assistir hoje</AppText>
+              <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Para assistir hoje</AppText>
               <Pressable
                 style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
                 onPress={() => router.navigate('/explore')}
@@ -390,7 +384,7 @@ export default function HomeScreen() {
                       </View>
                       {!hasArtwork && <AppText tipo="legenda" peso="forte" style={styles.posterLabel}>{title.title.toUpperCase()}</AppText>}
                     </View>
-                    <AppText peso="forte" style={styles.titleName} numberOfLines={1}>{title.title}</AppText>
+                    <AppText familia="editorial" peso="forte" style={styles.titleName} numberOfLines={1}>{title.title}</AppText>
                     <AppText tipo="legenda" tabular style={styles.muted}>{title.kind} · {title.year}</AppText>
                   </Pressable>
                 );
@@ -404,7 +398,7 @@ export default function HomeScreen() {
             <View style={styles.servicesSectionWrap}>
               <View style={styles.sectionHeader}>
                 <View>
-                  <AppText tipo="subtitulo" peso="forte" accessibilityRole="header" style={styles.sectionTitle}>Seus streamings</AppText>
+                  <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Seus streamings</AppText>
                 </View>
                 <Pressable
                   style={({ pressed }) => [styles.sectionLinkBtn, pressed && styles.pressed]}
@@ -424,7 +418,9 @@ export default function HomeScreen() {
                     <ServiceLogo name={subscription.provider} size={39} />
                     <View style={styles.serviceCopy}>
                       <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>{subscription.provider}</AppText>
-                      <AppText tipo="legenda" tabular style={styles.servicePrice}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
+                      {Number.isFinite(subscription.monthlyPrice) && subscription.monthlyPrice > 0 && (
+                        <AppText tipo="legenda" tabular style={styles.servicePrice}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
+                      )}
                     </View>
                   </Pressable>
                 ))}
@@ -546,7 +542,7 @@ const createStyles = (theme: Theme) => ({
     height: 10,
   },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
-  topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, paddingHorizontal: 20, paddingVertical: 10 },
+  topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, minHeight: theme.touchTarget.min + 22, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 },
   brandTitle: { color: theme.colors.textPrimary, fontSize: 17, lineHeight: 22, letterSpacing: 2.1 },
   pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
   statusCard: { marginBottom: 22 },
@@ -563,6 +559,7 @@ const createStyles = (theme: Theme) => ({
   drawButtonGroup: { alignSelf: 'flex-start' as const, flexDirection: 'row' as const, borderRadius: 12, backgroundColor: theme.colors.accentPrimary },
   drawButtonSegment: { minHeight: 56, paddingHorizontal: 22, flexShrink: 1, alignSelf: 'stretch' as const, backgroundColor: 'transparent' },
   filterButton: { minWidth: 56, minHeight: 56, borderLeftWidth: 1, borderLeftColor: withAlpha(theme.colors.textOnAccent, 0.24), alignItems: 'center' as const, justifyContent: 'center' as const },
+  activeFilterDot: { position: 'absolute' as const, top: -4, right: -5, width: 9, height: 9, borderRadius: 5, backgroundColor: '#b91c1c' },
   drawButtonSegmentText: { fontSize: 16 },
   drawButtonDisabled: { opacity: 0.55 },
   drawButtonText: { color: theme.colors.textOnAccent, fontSize: 14 },
@@ -574,7 +571,7 @@ const createStyles = (theme: Theme) => ({
   posterBottomGradient: { position: 'absolute' as const, left: 0, right: 0, bottom: 0, height: '44%' as const },
   sectionHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, marginBottom: 13 },
   sectionTitle: { color: theme.colors.textPrimary, fontSize: 19, lineHeight: 24 },
-  sectionLinkBtn: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, paddingVertical: 6, paddingLeft: 8 },
+  sectionLinkBtn: { minHeight: theme.touchTarget.min, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, paddingLeft: 8 },
   link: { color: theme.colors.accentLink, fontSize: 14, lineHeight: 19 },
   servicesSectionWrap: { marginBottom: 21 },
   todaySectionWrap: { marginBottom: 22 },
@@ -591,5 +588,5 @@ const createStyles = (theme: Theme) => ({
   posterServicesCorner: { position: 'absolute' as const, top: 8, right: 8, backgroundColor: withAlpha(theme.colors.heroBg, 0.78), borderRadius: 9, padding: 3 },
   posterRatingText: { color: theme.colors.textOnNavy, fontSize: 10 },
   posterLabel: { color: theme.colors.textOnNavy, textAlign: 'center' as const, letterSpacing: 0.8 },
-  titleName: { color: theme.colors.textPrimary, fontSize: 13, lineHeight: 18 },
+  titleName: { color: theme.colors.textPrimary, fontSize: 14, lineHeight: 19, letterSpacing: -0.15 },
 });

@@ -14,6 +14,8 @@ type EmptyStateCardProps = {
   actionLabel?: string;
   actionIcon?: MaterialIconName;
   onAction?: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
   iconColor?: string;
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -27,6 +29,8 @@ export function EmptyStateCard({
   actionLabel,
   actionIcon,
   onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
   iconColor,
   compact = false,
   style,
@@ -63,6 +67,17 @@ export function EmptyStateCard({
           </AppText>
         </Pressable>
       )}
+      {secondaryActionLabel && onSecondaryAction && (
+        <Pressable
+          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+          onPress={onSecondaryAction}
+          accessibilityRole="button"
+          accessibilityLabel={secondaryActionLabel}>
+          <AppText peso="forte" tipo="legenda" style={styles.secondaryActionText}>
+            {secondaryActionLabel}
+          </AppText>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -94,8 +109,10 @@ const createStyles = (theme: Theme) => ({
   description: { color: theme.colors.textSecondary, textAlign: 'center' as const, fontSize: 13, lineHeight: 19, marginTop: 6 },
   descriptionCompact: { lineHeight: 18, marginTop: 2 },
   actionButton: {
+    minHeight: theme.touchTarget.min,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 6,
     borderRadius: 13,
     paddingHorizontal: 18,
@@ -103,6 +120,14 @@ const createStyles = (theme: Theme) => ({
     backgroundColor: theme.colors.accentPrimary,
     marginTop: 16,
   },
-  actionButtonCompact: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 9, marginTop: 12 },
+  actionButtonCompact: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, marginTop: 12 },
   actionText: { color: theme.colors.textOnAccent, fontSize: 13 },
+  secondaryButton: {
+    minHeight: 44,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: 14,
+    marginTop: 6,
+  },
+  secondaryActionText: { color: theme.colors.accentLink, fontSize: 13 },
 });

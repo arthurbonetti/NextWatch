@@ -1,10 +1,11 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRef } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
+import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
-import { formatAverageRating, getMetacriticScore } from '@/constants/catalog';
+import { formatAverageRating, formatCatalogSourceRating, getMetacriticScore } from '@/constants/catalog';
 import type { MediaTitle } from '@/types/media';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
@@ -12,6 +13,7 @@ import { formatCount } from '@/utils/format';
 import {
   formatUserRatingCount,
   formatUserRatingOutOfFive,
+  hasCommunityRating,
   type TitleRatingSummary,
 } from '@/utils/titleRating';
 
@@ -36,8 +38,10 @@ export function RatingInfoSheet({
   const styles = useThemedStyles(createStyles);
   const titleRef = useRef<Text>(null);
   const metacriticScore = getMetacriticScore(title);
+  const sourceRating = formatCatalogSourceRating(title);
+  const sourceName = title.ratingSource === 'IMDb' ? 'IMDb' : 'TMDB (The Movie Database)';
   const formattedVotes = typeof voteCount === 'number' && voteCount > 0 ? formatCount(voteCount) : null;
-  const hasUserRatings = Boolean(userRatingSummary && userRatingSummary.count > 0);
+  const hasUserRatings = hasCommunityRating(userRatingSummary);
   const userRatingText = formatUserRatingOutOfFive(userRatingSummary);
 
   return (
@@ -60,23 +64,32 @@ export function RatingInfoSheet({
             headingLevel={2}
             tabIndex={Platform.OS === 'web' ? -1 : undefined}
             tipo="subtitulo"
+            familia="editorial"
             peso="forte"
             style={styles.title}>
             {DIALOG_TITLE}
           </AppText>
         </View>
+        <Pressable
+          onPress={onClose}
+          hitSlop={6}
+          style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Fechar fontes das avaliações">
+          <AppIcon name="close" size={18} color={colors.textSecondary} />
+        </Pressable>
       </View>
 
       <View style={styles.scoreHero}>
         <View style={styles.scoreBadge}>
           <MaterialIcons name="star" size={15} color={colors.accentPrimary} />
           <AppText tipo="subtitulo" peso="forte" style={styles.scoreText}>
-            {formatAverageRating(title)}
+            {formatAverageRating(title)}/10
           </AppText>
         </View>
         <View style={styles.scoreMeta}>
           <AppText tipo="texto" peso="forte" style={styles.scoreSource}>
-            {metacriticScore ? 'Média combinada' : 'Nota TMDB'}
+            {metacriticScore !== null ? 'Média combinada (escala 0 a 10)' : `Nota ${title.ratingSource ?? 'TMDB'} (escala 0 a 10)`}
           </AppText>
           <AppText tipo="legenda" style={styles.votesText}>
             {formattedVotes
@@ -87,27 +100,29 @@ export function RatingInfoSheet({
       </View>
 
       <View style={styles.rows}>
-        <View style={styles.infoRow}>
-          <View style={styles.dot} />
-          <AppText tipo="legenda" style={styles.infoText}>
-            {title.ratingSource === 'IMDb' ? 'IMDb' : 'TMDB (The Movie Database)'}: nota de 0 a 10 ({title.imdbRating.replace('.', ',')}).
-          </AppText>
-        </View>
-        {metacriticScore && (
+        {sourceRating !== null && (
           <View style={styles.infoRow}>
             <View style={styles.dot} />
             <AppText tipo="legenda" style={styles.infoText}>
-              Metacritic: consenso da crítica especializada ({metacriticScore}/100).
+              {sourceName}: nota do público de 0 a 10 ({sourceRating}/10).
+            </AppText>
+          </View>
+        )}
+        {metacriticScore !== null && (
+          <View style={styles.infoRow}>
+            <View style={styles.dot} />
+            <AppText tipo="legenda" style={styles.infoText}>
+              Metacritic: consenso da crítica especializada de 0 a 100 ({metacriticScore}/100).
             </AppText>
           </View>
         )}
         <View style={styles.infoRow}>
           <View style={styles.dot} />
           <AppText tipo="legenda" style={styles.infoText}>
-            Usuários NextWatch:{' '}
+            Comunidade NextWatch:{' '}
             {hasUserRatings && userRatingSummary
               ? `${userRatingText} (${formatUserRatingCount(userRatingSummary.count)}) em escala de 0 a 5 estrelas.`
-              : 'N/A — ainda não há avaliações de usuários para esta obra.'}
+              : 'ainda não há avaliações de usuários para esta obra (escala de 0 a 5 estrelas).'}
           </AppText>
         </View>
         <View style={styles.infoRow}>
@@ -137,7 +152,9 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'space-between' as const,
     gap: theme.spacing.md,
   },
+  pressed: { opacity: 0.84 },
   titleRow: {
+    flex: 1,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: theme.spacing.sm,
@@ -145,7 +162,16 @@ const createStyles = (theme: Theme) => ({
   title: {
     flexShrink: 1,
     color: theme.colors.textPrimary,
-    fontSize: 17,
+    fontSize: 19,
+    lineHeight: 24,
+  },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: theme.colors.bgSurfaceAlt,
   },
   scoreHero: {
     flexDirection: 'row' as const,

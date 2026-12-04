@@ -14,15 +14,23 @@ import { areDrawHistoryCardPropsEqual } from '@/utils/cardMemo';
 import { formatShortDateTime } from '@/utils/format';
 import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 
+export const DRAW_ACTION_LABELS: Record<DrawAction, string> = {
+  assistiu: 'Assistiu',
+  salvou: 'Salvou',
+  'sorteou outro': 'Sorteou outro',
+  ignorou: 'Sem ação',
+  'sem ação': 'Sem ação',
+};
+
 function getActionMeta(
   colors: ThemeColors,
 ): Record<DrawAction, { label: string; icon: MaterialIconName; bg: string; color: string }> {
   // Versões anteriores também gravavam "ignorou" ao fechar o resultado.
-  const noAction = { label: 'Sem ação', icon: 'remove' as const, bg: colors.bgSurfaceAlt, color: colors.textSecondary };
+  const noAction = { label: DRAW_ACTION_LABELS['sem ação'], icon: 'remove' as const, bg: colors.bgSurfaceAlt, color: colors.textSecondary };
   return {
-    assistiu: { label: 'Assistiu', icon: 'check-circle', bg: colors.bgSuccess, color: colors.successText },
-    salvou: { label: 'Salvou', icon: 'bookmark', bg: colors.savedActiveBg, color: colors.savedActiveText },
-    'sorteou outro': { label: 'Sorteou outro', icon: 'casino', bg: colors.bgWarning, color: colors.accentLink },
+    assistiu: { label: DRAW_ACTION_LABELS.assistiu, icon: 'check-circle', bg: colors.bgSuccess, color: colors.successText },
+    salvou: { label: DRAW_ACTION_LABELS.salvou, icon: 'bookmark', bg: colors.savedActiveBg, color: colors.savedActiveText },
+    'sorteou outro': { label: DRAW_ACTION_LABELS['sorteou outro'], icon: 'casino', bg: colors.bgWarning, color: colors.accentLink },
     ignorou: noAction,
     'sem ação': noAction,
   };
@@ -44,7 +52,7 @@ export const DrawHistoryCard = memo(function DrawHistoryCard({
   const styles = useThemedStyles(createStyles);
   const actionMetaMap = useMemo(() => getActionMeta(colors), [colors]);
 
-  const displayTitle = resolvedTitle?.title ?? entry.title ?? entry.tmdbId;
+  const displayTitle = resolvedTitle?.title ?? entry.title ?? 'Título indisponível';
   const displayKind = resolvedTitle?.kind ?? entry.kind;
   const posterPath = resolvedTitle?.tmdbPosterPath ?? entry.tmdbPosterPath;
   const backdropPath = resolvedTitle?.tmdbBackdropPath;
@@ -75,7 +83,7 @@ export const DrawHistoryCard = memo(function DrawHistoryCard({
         />
       </Animated.View>
       <View style={styles.copy}>
-        <AppText peso="forte" style={styles.title} numberOfLines={1}>
+        <AppText familia="editorial" peso="forte" style={styles.title} numberOfLines={1}>
           {displayTitle}
         </AppText>
         <AppText tipo="legenda" tabular style={styles.meta} numberOfLines={1}>
@@ -114,7 +122,7 @@ const createStyles = (theme: Theme) => ({
     overflow: 'hidden' as const,
   },
   copy: { flex: 1 },
-  title: { color: theme.colors.textPrimary, fontSize: 14, lineHeight: 19, marginBottom: 2 },
+  title: { color: theme.colors.textPrimary, fontSize: 15, lineHeight: 20, letterSpacing: -0.2, marginBottom: 2 },
   meta: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
   actionBadge: {
     flexDirection: 'row' as const,

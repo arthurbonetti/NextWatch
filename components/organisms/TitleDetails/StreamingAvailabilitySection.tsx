@@ -73,8 +73,8 @@ export function StreamingAvailabilitySection({
             tipo="texto"
             peso="forte"
             style={[styles.serviceName, !isSubscribed && styles.serviceNameMuted]}
-            numberOfLines={2}>
-            Abrir {serviceName}
+            numberOfLines={1}>
+            {serviceName}
           </AppText>
           <AppText
             tipo="legenda"
@@ -99,9 +99,14 @@ export function StreamingAvailabilitySection({
 
   return (
     <View style={styles.section}>
-      <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
-        Disponível em
-      </AppText>
+      <View style={styles.sectionHeader}>
+        <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
+          Onde assistir
+        </AppText>
+        <AppText tipo="legenda" style={styles.sectionSubtitle}>
+          Toque em um serviço para abrir
+        </AppText>
+      </View>
 
       <View style={styles.chipsGrid}>
         {rows.map((row, rowIndex) => (
@@ -119,9 +124,16 @@ const createStyles = (theme: Theme) => ({
   section: {
     gap: theme.spacing.sm,
   },
+  sectionHeader: {
+    gap: 2,
+  },
   sectionTitle: {
     color: theme.colors.textPrimary,
     fontSize: 16,
+  },
+  sectionSubtitle: {
+    color: theme.colors.textSecondary,
+    fontSize: 12,
   },
   chipsGrid: {
     gap: theme.spacing.sm,

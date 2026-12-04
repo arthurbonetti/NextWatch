@@ -94,6 +94,9 @@ type SeriesSeasonsSectionProps = {
   onToggleExpandSeason: (seasonNumber: number) => void;
   onRetrySeasonEpisodes?: (seasonNumber: number) => void;
   totalWatchedEpisodes: number;
+  directWatched?: boolean;
+  directWatchedDisabled?: boolean;
+  onToggleDirectWatched?: () => void;
   isEpisodeWatched: (seasonNumber: number, episodeNumber: number) => boolean;
   getSeasonWatchedCount: (seasonNumber: number) => number;
   isSeasonCompleted: (seasonNumber: number, episodeCount: number) => boolean;
@@ -215,7 +218,7 @@ function SeasonAccordion({
           style={({ pressed }) => [styles.seasonToggleArea, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
-          accessibilityLabel={`${seasonLabel}, ${season.episodeCount} episódios`}>
+          accessibilityLabel={`${seasonLabel}, ${season.episodeCount} ${season.episodeCount === 1 ? 'episódio' : 'episódios'}`}>
           <Animated.View style={chevronAnimatedStyle}>
             <MaterialIcons name="expand-more" size={20} color={colors.textSecondary} />
           </Animated.View>
@@ -235,7 +238,7 @@ function SeasonAccordion({
             </View>
             <AppText tipo="legenda" style={styles.seasonMeta}>
               {season.episodeCount} {season.episodeCount === 1 ? 'episódio' : 'episódios'} ·{' '}
-              {clampedWatched}/{season.episodeCount} assistidos
+              {clampedWatched}/{season.episodeCount} {season.episodeCount === 1 ? 'assistido' : 'assistidos'}
             </AppText>
           </View>
         </Pressable>
@@ -397,6 +400,9 @@ export function SeriesSeasonsSection({
   onToggleExpandSeason,
   onRetrySeasonEpisodes,
   totalWatchedEpisodes,
+  directWatched = false,
+  directWatchedDisabled = false,
+  onToggleDirectWatched,
   isEpisodeWatched,
   getSeasonWatchedCount,
   isSeasonCompleted,
@@ -437,7 +443,7 @@ export function SeriesSeasonsSection({
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
+        <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
           Temporadas e progresso
         </AppText>
         <AppText tipo="legenda" peso="forte" style={styles.progressSummaryText}>
@@ -460,11 +466,48 @@ export function SeriesSeasonsSection({
         </View>
         <AppText tipo="legenda" style={styles.progressHint}>
           {clampedWatchedTotal === 0
-            ? 'Marque os episódios ou temporadas conforme for assistindo.'
+            ? (directWatched
+                ? 'Obra marcada como assistida.'
+                : 'Marque os episódios ou temporadas conforme for assistindo.')
             : progressPercent === 100
               ? 'Você concluiu todos os episódios disponíveis!'
-              : `Faltam ${totalEpisodes - clampedWatchedTotal} ${totalEpisodes - clampedWatchedTotal === 1 ? 'episódio' : 'episódios'} para concluir.`}
+              : totalEpisodes - clampedWatchedTotal === 1
+                ? 'Falta 1 episódio para concluir.'
+                : `Faltam ${totalEpisodes - clampedWatchedTotal} episódios para concluir.`}
         </AppText>
+        {onToggleDirectWatched && (directWatched || clampedWatchedTotal === 0) && (
+          <View style={styles.directWatchedRow}>
+            <AppText tipo="legenda" style={styles.directWatchedHint}>
+              {directWatched ? 'Deseja desfazer a marcação?' : 'Já assistiu toda a série?'}
+            </AppText>
+            <Pressable
+              onPress={() => {
+                if (directWatched) triggerSelectionHaptic();
+                else triggerSuccessHaptic();
+                onToggleDirectWatched();
+              }}
+              disabled={directWatchedDisabled}
+              style={({ pressed }) => [
+                styles.directWatchedBtn,
+                directWatched && styles.directWatchedBtnDone,
+                (pressed || directWatchedDisabled) && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ checked: directWatched, disabled: directWatchedDisabled }}>
+              <MaterialIcons
+                name={directWatched ? 'check-circle' : 'visibility'}
+                size={14}
+                color={directWatched ? colors.successText : colors.textPrimary}
+              />
+              <AppText
+                tipo="legenda"
+                peso="forte"
+                style={[styles.directWatchedBtnText, directWatched && styles.directWatchedBtnTextDone]}>
+                {directWatched ? 'Desmarcar' : 'Já assisti'}
+              </AppText>
+            </Pressable>
+          </View>
+        )}
       </View>
 
       <View style={styles.seasonsList}>
@@ -537,6 +580,43 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.textSecondary,
     fontSize: 12,
     lineHeight: 17,
+  },
+  directWatchedRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: theme.spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.borderSubtle,
+    paddingTop: 8,
+    marginTop: 2,
+  },
+  directWatchedHint: {
+    flex: 1,
+    color: theme.colors.textSecondary,
+    fontSize: 12,
+  },
+  directWatchedBtn: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    borderRadius: theme.radius.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
+    backgroundColor: theme.colors.bgSurfaceAlt,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  directWatchedBtnDone: {
+    backgroundColor: theme.colors.bgSuccess,
+    borderColor: theme.colors.borderSuccess,
+  },
+  directWatchedBtnText: {
+    color: theme.colors.textPrimary,
+    fontSize: 12,
+  },
+  directWatchedBtnTextDone: {
+    color: theme.colors.successText,
   },
   seasonsList: {
     gap: theme.spacing.sm,
@@ -667,6 +747,7 @@ const createStyles = (theme: Theme) => ({
     fontSize: 11.5,
   },
   episodeRow: {
+    minHeight: theme.touchTarget.min,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 10,

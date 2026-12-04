@@ -24,6 +24,7 @@ type AvatarPickerSectionProps = {
   isSavingProfile: boolean;
   pickerError: string;
   showHeader?: boolean;
+  embedded?: boolean;
   onPickImage: () => void;
   onUseInitials: () => void;
   onSelectPreset: (presetId: AvatarPresetId) => void;
@@ -39,6 +40,7 @@ export function AvatarPickerSection({
   isSavingProfile,
   pickerError,
   showHeader = true,
+  embedded = false,
   onPickImage,
   onUseInitials,
   onSelectPreset,
@@ -48,12 +50,9 @@ export function AvatarPickerSection({
   const activePreset = avatarType === 'preset' ? getAvatarPresetById(avatarPreset) : null;
 
   return (
-    <View style={styles.card}>
-      {showHeader ? (
+    <View style={embedded ? styles.embeddedWrap : styles.card}>
+      {!embedded && showHeader ? (
         <>
-          <AppText tipo="legenda" peso="forte" style={styles.cardEyebrow}>
-            ÍCONE DO PERFIL
-          </AppText>
           <AppText tipo="subtitulo" peso="forte" style={styles.cardTitle}>
             Foto e avatares
           </AppText>
@@ -63,17 +62,19 @@ export function AvatarPickerSection({
         </>
       ) : null}
 
-      <View style={styles.previewArea}>
-        <UserAvatar
-          size={104}
-          name={displayName}
-          avatarType={avatarType}
-          avatarPreset={avatarPreset}
-          avatarUrl={previewAvatarUrl}
-          borderWidth={3}
-          borderColor={activePreset?.accentColor ?? colors.avatarBorder}
-        />
-      </View>
+      {!embedded && (
+        <View style={styles.previewArea}>
+          <UserAvatar
+            size={104}
+            name={displayName}
+            avatarType={avatarType}
+            avatarPreset={avatarPreset}
+            avatarUrl={previewAvatarUrl}
+            borderWidth={3}
+            borderColor={activePreset?.accentColor ?? colors.avatarBorder}
+          />
+        </View>
+      )}
 
       <View style={styles.avatarActionsRow}>
         <Pressable
@@ -137,7 +138,7 @@ export function AvatarPickerSection({
           ÍCONES CINEMATOGRÁFICOS
         </AppText>
         <AppText tipo="legenda" style={styles.presetsHint}>
-          {AVATAR_PRESETS.length} estilos exclusivos
+          {AVATAR_PRESETS.length} {AVATAR_PRESETS.length === 1 ? 'estilo' : 'estilos'}
         </AppText>
       </View>
 
@@ -200,6 +201,9 @@ const createStyles = (theme: Theme) => ({
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
     padding: 20,
+  },
+  embeddedWrap: {
+    paddingTop: 14,
   },
   cardEyebrow: {
     color: theme.colors.accentLink,

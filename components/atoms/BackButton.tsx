@@ -1,6 +1,7 @@
 import { Href, router } from 'expo-router';
 import { useState } from 'react';
 import { Animated, Platform, Pressable, StyleProp, ViewStyle } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { Theme } from '@/constants/theme';
@@ -24,9 +25,11 @@ export function BackButton({
 }: BackButtonProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const reducedMotion = useReducedMotion();
   const [pressAnim] = useState(() => new Animated.Value(0));
 
   const animateTo = (toValue: number) => {
+    if (reducedMotion) return;
     Animated.spring(pressAnim, {
       toValue,
       useNativeDriver: Platform.OS !== 'web',

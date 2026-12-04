@@ -29,12 +29,7 @@ import {
   triggerSuccessHaptic,
 } from '@/utils/haptics';
 import { openStreamingService, searchWhereToWatch } from '@/utils/linking';
-import {
-  applyEpisodeToggle,
-  applySeasonToggle,
-  hasWatchedAnyPart,
-  isSeriesCompleted,
-} from '@/utils/watchedProgress';
+import { hasWatchedAnyPart } from '@/utils/watchedProgress';
 
 /**
  * Encapsula a resolução de título, detalhes ricos, episódios, progresso, lista salva,
@@ -43,7 +38,7 @@ import {
 export function useTitleDetailsController(rawId: string | string[] | undefined) {
   const { user, token, authReady, isPasswordRecovery } = useAuth();
   const { findTitle } = useCatalog();
-  const { isSaved, toggleSavedTitle, removeFromMyList, findSavedTitle, storageReady } = useMyList();
+  const { isSaved, toggleSavedTitle, findSavedTitle, storageReady } = useMyList();
   const { subscriptions } = useSubscriptions();
 
   const normalizedId = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
@@ -189,40 +184,17 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
   const handleToggleEpisode = useCallback(
     (seasonNumber: number, episodeNumber: number) => {
       if (!titleId) return;
-      const wasCompleted = Boolean(
-        richSeasons && isSeriesCompleted(seriesProgress.progressMap, richSeasons),
-      );
-      const nextMap = applyEpisodeToggle(seriesProgress.progressMap, seasonNumber, episodeNumber);
-      const nowCompleted = Boolean(richSeasons && isSeriesCompleted(nextMap, richSeasons));
       seriesProgress.toggleEpisode(seasonNumber, episodeNumber);
-      if (!wasCompleted && nowCompleted) {
-        if (saved) removeFromMyList(titleId);
-        setPersonalRatingVisible(true);
-      }
     },
-    [removeFromMyList, richSeasons, saved, seriesProgress, titleId],
+    [seriesProgress, titleId],
   );
 
   const handleToggleSeason = useCallback(
     (seasonNumber: number, episodeCount: number, episodeNumbers?: number[]) => {
       if (!titleId) return;
-      const wasCompleted = Boolean(
-        richSeasons && isSeriesCompleted(seriesProgress.progressMap, richSeasons),
-      );
-      const nextMap = applySeasonToggle(
-        seriesProgress.progressMap,
-        seasonNumber,
-        episodeCount,
-        episodeNumbers,
-      );
-      const nowCompleted = Boolean(richSeasons && isSeriesCompleted(nextMap, richSeasons));
       seriesProgress.toggleSeason(seasonNumber, episodeCount, episodeNumbers);
-      if (!wasCompleted && nowCompleted) {
-        if (saved) removeFromMyList(titleId);
-        setPersonalRatingVisible(true);
-      }
     },
-    [removeFromMyList, richSeasons, saved, seriesProgress, titleId],
+    [seriesProgress, titleId],
   );
 
   const handleToggleTitleWatched = useCallback(() => {
@@ -234,11 +206,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     }
     const nextCompleted = !titleMarkedWatched;
     seriesProgress.setTitleWatched(nextCompleted);
-    if (nextCompleted) {
-      setPersonalRatingVisible(true);
-      if (saved) removeFromMyList(title.id);
-    }
-  }, [removeFromMyList, saved, seriesProgress, title, titleMarkedWatched]);
+  }, [seriesProgress, title, titleMarkedWatched]);
 
   const handleToggleSaved = useCallback(() => {
     if (!title) return;

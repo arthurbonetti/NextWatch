@@ -80,14 +80,9 @@ export function ExploreFiltersModal({
       expandableSheet
       backdropAccessibilityLabel="Fechar filtros">
       <View style={styles.sheetHeader}>
-        <View>
-          <AppText tipo="legenda" peso="forte" style={styles.sheetEyebrow}>
-            REFINAR CATÁLOGO
-          </AppText>
-          <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.sheetTitle}>
-            Filtros e ordenação
-          </AppText>
-        </View>
+        <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.sheetTitle}>
+          Filtros e ordenação
+        </AppText>
         <View style={styles.sheetHeaderActions}>
           <Pressable
             hitSlop={6}
@@ -146,7 +141,7 @@ export function ExploreFiltersModal({
           {serviceNames.length > 1 && (
             <>
               <View style={styles.sectionLabelRow}>
-                <AppText tipo="legenda" peso="forte" style={[styles.filterLabel, styles.secondFilterLabel]}>
+                <AppText tipo="legenda" peso="forte" style={styles.sectionRowLabel}>
                   STREAMING
                 </AppText>
                 <AppText tipo="legenda" style={styles.sectionHint}>
@@ -175,7 +170,7 @@ export function ExploreFiltersModal({
           )}
 
           <View style={styles.sectionLabelRow}>
-            <AppText tipo="legenda" peso="forte" style={[styles.filterLabel, styles.secondFilterLabel]}>
+            <AppText tipo="legenda" peso="forte" style={styles.sectionRowLabel}>
               GÊNERO
             </AppText>
             <AppText tipo="legenda" style={styles.sectionHint}>
@@ -203,6 +198,8 @@ export function ExploreFiltersModal({
             {genres.length > COLLAPSED_GENRE_COUNT && (
               <Pressable
                 onPress={() => setShowAllGenres((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityLabel={showAllGenres ? 'Mostrar menos gêneros' : `Mostrar mais ${genres.length - COLLAPSED_GENRE_COUNT} gêneros`}
                 style={({ pressed }) => [styles.expandGenresChip, pressed && styles.pressed]}>
                 <AppText tipo="legenda" peso="forte" style={styles.expandGenresText}>
                   {showAllGenres ? 'Menos' : `Mais (+${genres.length - COLLAPSED_GENRE_COUNT})`}
@@ -230,31 +227,29 @@ export function ExploreFiltersModal({
         <BottomFadeScrim color={colors.bgSurface} height={30} style={styles.sheetScrollScrim} />
       </View>
 
+      {resultsCount === 0 && (
+        <AppText tipo="legenda" peso="semiforte" style={styles.emptyResultsHint} accessibilityLiveRegion="polite">
+          Nenhum título encontrado com esses filtros.
+        </AppText>
+      )}
+
       <Pressable
-        disabled={resultsCount === 0}
-        style={({ pressed }) => [
-          styles.applyButton,
-          resultsCount === 0 && styles.applyButtonDisabled,
-          pressed && resultsCount > 0 && styles.pressed,
-        ]}
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: resultsCount === 0 }}>
-        <AppText
-          peso="forte"
-          style={[styles.applyButtonText, resultsCount === 0 && styles.applyButtonTextDisabled]}>
+        style={({ pressed }) => [styles.applyButton, pressed && styles.pressed]}
+        onPress={resultsCount === 0 && hasResettableFilters ? onClearAllFilters : onClose}
+        accessibilityRole="button">
+        <AppText peso="forte" style={styles.applyButtonText}>
           {resultsCount === 0
-            ? 'Nenhum título encontrado'
+            ? (hasResettableFilters ? 'Limpar filtros' : 'Fechar')
             : `Ver ${formatCount(resultsCount)} ${resultsCount === 1 ? 'título' : 'títulos'}`}
         </AppText>
       </Pressable>
       {resultsCount === 0 && hasResettableFilters && (
         <Pressable
           style={({ pressed }) => [styles.secondaryResetButton, pressed && styles.pressed]}
-          onPress={onClearAllFilters}
+          onPress={onClose}
           accessibilityRole="button">
           <AppText tipo="legenda" peso="forte" style={styles.secondaryResetText}>
-            Limpar filtros
+            Fechar
           </AppText>
         </Pressable>
       )}
@@ -268,8 +263,13 @@ const createStyles = (theme: Theme) => ({
     flexDirection: 'row' as const,
     alignItems: 'baseline' as const,
     justifyContent: 'space-between' as const,
-    marginTop: 15,
+    marginTop: 18,
     marginBottom: 8,
+  },
+  sectionRowLabel: {
+    color: theme.colors.textSecondary,
+    fontSize: 12,
+    letterSpacing: 1,
   },
   filterLabel: {
     color: theme.colors.textSecondary,
@@ -277,7 +277,7 @@ const createStyles = (theme: Theme) => ({
     letterSpacing: 1,
     marginBottom: 8,
   },
-  secondFilterLabel: { marginTop: 15 },
+  secondFilterLabel: { marginTop: 18 },
   sectionHint: { color: theme.colors.textSecondary, fontSize: 12 },
   clearFilters: { color: theme.colors.accentLink, fontSize: 13 },
   clearFiltersDisabled: { color: theme.colors.buttonDisabledText },
@@ -303,17 +303,22 @@ const createStyles = (theme: Theme) => ({
     alignItems: 'center' as const,
     marginBottom: 14,
   },
-  sheetEyebrow: { color: theme.colors.accentLink, letterSpacing: 1.3, marginBottom: 3 },
   sheetTitle: {
     color: theme.colors.textPrimary,
     fontSize: 20,
     lineHeight: 25,
     letterSpacing: -0.3,
   },
+  emptyResultsHint: {
+    color: theme.colors.textSecondary,
+    textAlign: 'center' as const,
+    marginBottom: 10,
+  },
   sheetHeaderActions: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8 },
   clearHeaderBtn: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    minHeight: theme.touchTarget.min,
+    justifyContent: 'center' as const,
+    paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: theme.colors.bgSurfaceAlt,
   },
@@ -331,14 +336,9 @@ const createStyles = (theme: Theme) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  applyButtonDisabled: {
-    backgroundColor: theme.colors.buttonDisabledBg,
-    borderColor: theme.colors.buttonDisabledBorder,
-  },
   applyButtonText: { color: theme.colors.primaryButtonText, fontSize: 14.5 },
-  applyButtonTextDisabled: { color: theme.colors.buttonDisabledText },
   secondaryResetButton: {
-    minHeight: 40,
+    minHeight: theme.touchTarget.min,
     marginTop: 8,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

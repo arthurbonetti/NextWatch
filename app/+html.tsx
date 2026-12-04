@@ -27,6 +27,16 @@ a:focus-visible,
   outline: 2px solid var(--nw-focus-ring, #9C5A14);
   outline-offset: 2px;
 }
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]),
+[role="radio"]:not([aria-disabled="true"]),
+[role="checkbox"]:not([aria-disabled="true"]),
+[role="switch"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
 `;
 
 export default function Root({ children }: PropsWithChildren) {

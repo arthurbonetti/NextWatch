@@ -1,12 +1,14 @@
-import { ActivityIndicator, View } from 'react-native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Pressable, View } from 'react-native';
 
 import { AppButton } from '@/components/atoms/AppButton';
 import { AppText } from '@/components/atoms/AppText';
+import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
 import { PasswordInput } from '@/components/atoms/PasswordInput';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
-import { PASSWORD_REQUIREMENTS } from '@/types/auth';
+import { PASSWORD_RULES_SUMMARY } from '@/types/auth';
 
 type PasswordChangeSectionProps = {
   currentPassword: string;
@@ -19,13 +21,15 @@ type PasswordChangeSectionProps = {
   passwordSuccess: string;
   isSavingPassword: boolean;
   isConnected: boolean | null;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   onChangeCurrentPassword: (value: string) => void;
   onChangeNewPassword: (value: string) => void;
   onChangeConfirmPassword: (value: string) => void;
   onSubmit: () => void;
 };
 
-/** Seção de alteração de senha com validação local e feedback de sucesso/erro. */
+/** Seção de alteração de senha com abertura sob demanda, validação local e feedback de sucesso/erro. */
 export function PasswordChangeSection({
   currentPassword,
   newPassword,
@@ -37,6 +41,8 @@ export function PasswordChangeSection({
   passwordSuccess,
   isSavingPassword,
   isConnected,
+  expanded = true,
+  onToggleExpanded,
   onChangeCurrentPassword,
   onChangeNewPassword,
   onChangeConfirmPassword,
@@ -45,16 +51,10 @@ export function PasswordChangeSection({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
-  return (
-    <View style={styles.card}>
-      <AppText tipo="legenda" peso="forte" style={styles.cardEyebrow}>
-        SEGURANÇA
-      </AppText>
-      <AppText tipo="subtitulo" peso="forte" style={styles.cardTitle}>
-        Alterar senha
-      </AppText>
+  const formContent = (
+    <View style={onToggleExpanded ? styles.collapsibleBody : undefined}>
       <AppText tipo="legenda" style={styles.cardSubtitle}>
-        Confirme sua senha atual para definir uma nova senha com letras e números.
+        Confirme sua senha atual para definir uma nova senha.
       </AppText>
 
       <PasswordInput
@@ -72,7 +72,7 @@ export function PasswordChangeSection({
       <PasswordInput
         rotulo="Nova senha"
         placeholder="Digite a nova senha"
-        helperText={PASSWORD_REQUIREMENTS}
+        helperText={PASSWORD_RULES_SUMMARY}
         value={newPassword}
         onChangeText={onChangeNewPassword}
         autoComplete="new-password"
@@ -120,20 +120,54 @@ export function PasswordChangeSection({
         }
         estilo={styles.primaryBtn}
       />
+    </View>
+  );
 
-      {isSavingPassword && (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={colors.accentLink} />
-          <AppText tipo="legenda" style={styles.loadingText}>
-            Validando credenciais e atualizando senha…
+  return (
+    <View style={styles.card}>
+      {onToggleExpanded ? (
+        <>
+          <Pressable
+            onPress={onToggleExpanded}
+            style={({ pressed }) => [styles.toggleHeader, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
+            accessibilityLabel={expanded ? 'Ocultar alteração de senha' : 'Alterar senha'}>
+            <View style={styles.toggleIconBox}>
+              <MaterialIcons name="lock-outline" size={20} color={colors.accentLink} />
+            </View>
+            <View style={styles.toggleCopy}>
+              <AppText tipo="subtitulo" peso="forte" style={styles.cardTitle}>
+                Alterar senha
+              </AppText>
+              <AppText tipo="legenda" style={styles.toggleHint}>
+                {expanded ? 'Preencha os campos para atualizar' : 'Atualizar senha da conta'}
+              </AppText>
+            </View>
+            <MaterialIcons
+              name={expanded ? 'expand-less' : 'expand-more'}
+              size={22}
+              color={colors.textMuted}
+            />
+          </Pressable>
+          <CollapsibleSection expanded={expanded}>
+            {formContent}
+          </CollapsibleSection>
+        </>
+      ) : (
+        <>
+          <AppText tipo="subtitulo" peso="forte" style={styles.cardTitle}>
+            Alterar senha
           </AppText>
-        </View>
+          {formContent}
+        </>
       )}
     </View>
   );
 }
 
 const createStyles = (theme: Theme) => ({
+  pressed: { opacity: 0.85 },
   card: {
     backgroundColor: theme.colors.bgSurface,
     borderRadius: 22,
@@ -141,16 +175,37 @@ const createStyles = (theme: Theme) => ({
     borderColor: theme.colors.borderSubtle,
     padding: 20,
   },
-  cardEyebrow: {
-    color: theme.colors.accentLink,
-    letterSpacing: 1.4,
-    marginBottom: 4,
+  toggleHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 12,
+  },
+  toggleIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: theme.colors.bgSurfaceAlt,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  toggleCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  toggleHint: {
+    color: theme.colors.textSecondary,
+    fontSize: 12.5,
+  },
+  collapsibleBody: {
+    paddingTop: 16,
+    marginTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.borderSubtle,
   },
   cardTitle: {
     color: theme.colors.textPrimary,
-    fontSize: 19,
-    lineHeight: 24,
-    marginBottom: 4,
+    fontSize: 18,
+    lineHeight: 23,
   },
   cardSubtitle: {
     color: theme.colors.textSecondary,
@@ -164,16 +219,5 @@ const createStyles = (theme: Theme) => ({
   primaryBtn: {
     borderRadius: 14,
     marginTop: 2,
-  },
-  loadingRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: 8,
-    marginTop: 12,
-  },
-  loadingText: {
-    color: theme.colors.textSecondary,
-    fontSize: 13,
   },
 });

@@ -80,7 +80,7 @@ export default function ExploreScreen() {
             userRatingSummary={getSummary(item.id)}
             onOpen={openTitle}
             actionIcon={saved ? 'bookmark' : 'bookmark-add'}
-            actionLabel={saved ? 'Remover da minha lista' : 'Salvar na minha lista'}
+            actionLabel={saved ? `Remover ${item.title} de Salvos` : `Salvar ${item.title}`}
             onAction={toggleSavedTitle}
             actionButtonStyle={saved ? styles.savedButtonActive : undefined}
             actionIconColor={saved ? colors.savedActiveIcon : colors.textSecondary}
@@ -126,6 +126,7 @@ export default function ExploreScreen() {
             <Pressable
               onPress={() => explore.handleSearchChange('')}
               hitSlop={10}
+              accessibilityRole="button"
               accessibilityLabel="Limpar busca">
               <AppIcon name="close" size={18} color={colors.textMuted} />
             </Pressable>
@@ -198,8 +199,7 @@ export default function ExploreScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
-        eyebrow="CATÁLOGO"
-        title="Explore títulos"
+        title="Explorar"
         bottomSlot={stickyControls}
         scrolled={scrolled}
       />
@@ -268,28 +268,24 @@ export default function ExploreScreen() {
               )}
 
               <View style={styles.resultsHeader}>
-                <View style={styles.resultsHeaderCopy}>
-                  <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.resultsTitle}>
-                    {explore.search.trim() ? 'Resultados da busca' : 'Títulos para assistir'}
-                  </AppText>
-                  <AppText tipo="legenda" tabular style={styles.resultsSubtitle}>
-                    {explore.searchLoading
-                      ? 'Pesquisando no catálogo online…'
-                      : explore.isInitialCatalogLoading
-                        ? 'Carregando catálogo…'
-                        : explore.hasActiveFilter
-                          ? `${formatCount(explore.totalResultsCount)} de ${formatCount(explore.totalAvailableCount)} títulos${explore.isSortedByRelevance ? ' · Ordenado por relevância' : ''}`
-                          : explore.isFetchingCatalog
-                            ? `${formatCount(explore.totalAvailableCount)} ${explore.totalAvailableCount === 1 ? 'título disponível' : 'títulos disponíveis'} · atualizando…`
-                            : `${formatCount(explore.totalAvailableCount)} ${explore.totalAvailableCount === 1 ? 'título disponível' : 'títulos disponíveis'}`}
-                  </AppText>
-                </View>
+                <AppText tipo="legenda" tabular style={styles.resultsSubtitle}>
+                  {explore.searchLoading
+                    ? 'Pesquisando…'
+                    : explore.isInitialCatalogLoading
+                      ? 'Carregando catálogo…'
+                      : explore.hasActiveFilter
+                        ? `${formatCount(explore.totalResultsCount)} ${explore.totalResultsCount === 1 ? 'resultado' : 'resultados'}${explore.isSortedByRelevance ? ' · por relevância' : ''}`
+                        : `${formatCount(explore.totalAvailableCount)} ${explore.totalAvailableCount === 1 ? 'título' : 'títulos'}${explore.isFetchingCatalog ? ' · atualizando…' : ''}`}
+                </AppText>
               </View>
 
               {resultError && explore.results.length > 0 && (
                 <View style={styles.resultNotice} accessibilityLiveRegion="polite">
                   <AppText tipo="legenda" style={styles.searchError}>{resultError}</AppText>
-                  <Pressable accessibilityRole="button" onPress={() => { void retryResults(); }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+                    onPress={() => { void retryResults(); }}>
                     <AppText tipo="legenda" peso="forte" style={styles.retryText}>Tentar novamente</AppText>
                   </Pressable>
                 </View>
@@ -326,33 +322,59 @@ export default function ExploreScreen() {
                 description={explore.searchLoading ? 'Buscando títulos no catálogo online.' : 'Buscando os primeiros títulos dos seus streamings ativos.'}
                 style={styles.emptyState}
               />
+            ) : explore.activeServicesCount === 0 ? (
+              <EmptyStateCard
+                icon="subscriptions"
+                title="Adicione um streaming"
+                description="Os títulos dos seus serviços ativos aparecem aqui."
+                actionLabel="Gerenciar assinaturas"
+                onAction={() => router.navigate('/subscriptions')}
+                style={styles.emptyState}
+              />
+            ) : explore.hasResettableFilters && explore.search.trim().length > 0 ? (
+              <EmptyStateCard
+                icon="search-off"
+                title="Nenhum título encontrado"
+                description="Nenhum resultado para sua busca com os filtros atuais."
+                actionLabel="Limpar busca e filtros"
+                onAction={() => {
+                  explore.handleSearchChange('');
+                  explore.clearAllFilters();
+                }}
+                secondaryActionLabel="Ajustar filtros"
+                onSecondaryAction={() => setFiltersVisible(true)}
+                style={styles.emptyState}
+              />
+            ) : explore.hasResettableFilters ? (
+              <EmptyStateCard
+                icon="search-off"
+                title="Nenhum título encontrado"
+                description="Nenhum título corresponde aos filtros escolhidos."
+                actionLabel="Ajustar filtros"
+                onAction={() => setFiltersVisible(true)}
+                secondaryActionLabel="Limpar filtros"
+                onSecondaryAction={explore.clearAllFilters}
+                style={styles.emptyState}
+              />
+            ) : explore.search.trim().length > 0 ? (
+              <EmptyStateCard
+                icon="search-off"
+                title="Nenhum título encontrado"
+                description="Tente outro termo ou ajuste os filtros."
+                actionLabel="Limpar busca"
+                onAction={() => explore.handleSearchChange('')}
+                secondaryActionLabel="Ajustar filtros"
+                onSecondaryAction={() => setFiltersVisible(true)}
+                style={styles.emptyState}
+              />
             ) : (
               <EmptyStateCard
-                icon={explore.activeServicesCount > 0 ? 'search-off' : 'subscriptions'}
-                title={
-                  explore.activeServicesCount > 0
-                    ? 'Nenhum título encontrado'
-                    : 'Adicione um streaming'
-                }
-                description={
-                  explore.activeServicesCount > 0
-                    ? 'Experimente outro termo ou remova alguns filtros.'
-                    : 'Os títulos dos seus serviços ativos aparecem aqui.'
-                }
-                actionLabel={
-                  explore.activeServicesCount === 0
-                    ? 'Gerenciar assinaturas'
-                    : explore.hasResettableFilters
-                      ? 'Limpar filtros'
-                      : undefined
-                }
-                onAction={
-                  explore.activeServicesCount === 0
-                    ? () => router.navigate('/subscriptions')
-                    : explore.hasResettableFilters
-                      ? explore.clearAllFilters
-                      : undefined
-                }
+                icon="movie"
+                title="Nenhum título disponível"
+                description="Não encontramos títulos para seus streamings ativos no momento."
+                actionLabel="Atualizar catálogo"
+                actionIcon="refresh"
+                onAction={() => { void explore.handlePullRefresh(); }}
                 style={styles.emptyState}
               />
             )}
@@ -460,10 +482,12 @@ const createStyles = (theme: Theme) => ({
     paddingBottom: 2,
   },
   quickChip: {
+    minHeight: 40,
+    justifyContent: 'center' as const,
     borderWidth: 1,
     borderColor: theme.colors.chipBorder,
     borderRadius: 18,
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 8,
     backgroundColor: theme.colors.chipBg,
   },
@@ -480,6 +504,7 @@ const createStyles = (theme: Theme) => ({
     paddingBottom: 14,
   },
   activeFilterChip: {
+    minHeight: 36,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 5,
@@ -487,16 +512,18 @@ const createStyles = (theme: Theme) => ({
     borderWidth: 1,
     borderColor: theme.colors.savedActiveBorder,
     backgroundColor: theme.colors.savedActiveBg,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6,
   },
   activeFilterChipText: { color: theme.colors.textPrimary, fontSize: 12.5 },
   clearAllChip: {
+    minHeight: 36,
+    justifyContent: 'center' as const,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
     backgroundColor: theme.colors.bgSurface,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6,
   },
   clearAllChipText: { color: theme.colors.accentLink, fontSize: 12.5 },
@@ -505,14 +532,13 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'space-between' as const,
     alignItems: 'center' as const,
     gap: 10,
-    marginTop: 4,
-    marginBottom: 12,
+    marginTop: 2,
+    marginBottom: 10,
   },
-  resultsHeaderCopy: { flex: 1 },
-  resultsTitle: { color: theme.colors.textPrimary, fontSize: 18, lineHeight: 23 },
-  resultsSubtitle: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  resultsSubtitle: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 18 },
   resultNotice: { gap: 4, marginBottom: 8 },
   searchError: { color: theme.colors.dangerText },
+  retryButton: { minHeight: theme.touchTarget.min, justifyContent: 'center' as const, alignSelf: 'flex-start' as const },
   retryText: { color: theme.colors.accentLink },
   savedButtonActive: {
     backgroundColor: theme.colors.savedActiveBg,

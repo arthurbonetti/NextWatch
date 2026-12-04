@@ -66,7 +66,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   } = useCatalog();
   const { subscriptions, storageReady } = useSubscriptions();
   const { history, storageReady: historyReady, recordDrawAction, updateDrawAction } = useDrawHistory();
-  const { isSaved, toggleSavedTitle, removeFromMyList } = useMyList();
+  const { isSaved, toggleSavedTitle } = useMyList();
   const { progressTitleIds, progressReady, refreshProgressIds } = useWatchedProgressSummary(
     user?.id ?? null,
     token,
@@ -497,11 +497,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
       return;
     }
     commitDrawAction(spinSession, 'assistiu');
-    if (isSaved(winner.id)) {
-      void removeFromMyList(winner.id);
-    }
-    setPersonalRatingWinner(winner);
-  }, [commitDrawAction, isSaved, removeFromMyList, spinSession, winnerProgress]);
+  }, [commitDrawAction, isSaved, spinSession, winnerProgress]);
 
   const handleToggleWinnerSaved = useCallback(async () => {
     if (!spinSession) return;

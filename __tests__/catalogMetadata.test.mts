@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { sanitizeTmdbPath as sanitizeAppPath } from '../constants/catalog.ts';
+import { formatCatalogSourceRating, sanitizeTmdbPath as sanitizeAppPath } from '../constants/catalog.ts';
 import * as appTmdb from '../services/tmdb/constants.ts';
 import * as shared from '../supabase/functions/_shared/catalogMetadata.ts';
 import { normalizeSearchText as normalizeAppText } from '../utils/catalogSearch.ts';
@@ -42,4 +42,12 @@ test('app and sync-catalog use the same genres, colors, and provider aliases', (
   assert.deepEqual(appTmdb.COVER_COLORS, shared.COVER_COLORS);
   assert.deepEqual(appTmdb.PROVIDER_ALIASES, shared.PROVIDER_ALIASES);
   assert.deepEqual(Object.keys(appTmdb.PROVIDER_ALIASES), shared.CANONICAL_PROVIDERS);
+});
+
+test('formatCatalogSourceRating formats valid source scores and omits empty or zero values', () => {
+  assert.equal(formatCatalogSourceRating({ imdbRating: '8.2' }), '8,2');
+  assert.equal(formatCatalogSourceRating({ imdbRating: '7,5' }), '7,5');
+  assert.equal(formatCatalogSourceRating({ imdbRating: '0' }), null);
+  assert.equal(formatCatalogSourceRating({ imdbRating: '' }), null);
+  assert.equal(formatCatalogSourceRating({ imdbRating: 'N/A' }), null);
 });

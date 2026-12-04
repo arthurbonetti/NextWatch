@@ -12,7 +12,11 @@ import { useTitleTotalEpisodes } from '@/hooks/useCatalog';
 import type { DrawHistoryEntry } from '@/types/drawHistory';
 import type { MediaTitle } from '@/types/media';
 import { areWatchedTitleCardPropsEqual } from '@/utils/cardMemo';
-import { formatUserRatingOutOfFive, type TitleRatingSummary } from '@/utils/titleRating';
+import {
+  formatUserRatingOutOfFive,
+  hasCommunityRating,
+  type TitleRatingSummary,
+} from '@/utils/titleRating';
 import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 import {
   countWatchedSeriesEpisodes,
@@ -52,23 +56,21 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
   const summary = summarizeWatchedProgress({ isSerial, progressMap, totalEpisodes });
   const watchedEpisodesCount = countWatchedSeriesEpisodes(progressMap);
   const isFromRoulette = Boolean(drawEntry && drawEntry.acao === 'assistiu');
-  const displayTitle = title?.title ?? drawEntry?.title ?? 'Carregando obra…';
+  const displayTitle = title?.title ?? drawEntry?.title ?? 'Título indisponível';
   const displayKind = title?.kind ?? drawEntry?.kind;
   const displayMeta = title
-    ? `${title.year || 'Ano não informado'} · ${title.kind}`
+    ? (title.year > 0 ? `${title.year} · ${title.kind}` : title.kind)
     : (displayKind ?? '');
   const posterPath = title?.tmdbPosterPath ?? drawEntry?.tmdbPosterPath;
   const backdropPath = title?.tmdbBackdropPath;
   const cardColor = title?.color ?? drawEntry?.color ?? colors.navyMuted;
 
-  const completedLabel =
+  const completedEpisodesLabel =
     isSerial && watchedEpisodesCount > 0
-      ? `${totalEpisodes && totalEpisodes > 0 ? totalEpisodes : watchedEpisodesCount} ep.`
-      : 'Assistido';
+      ? `${totalEpisodes && totalEpisodes > 0 ? `${Math.min(watchedEpisodesCount, totalEpisodes)}/${totalEpisodes}` : watchedEpisodesCount} ep.`
+      : null;
   const showRouletteTag = isFromRoulette && (!isSerial || watchedEpisodesCount === 0);
-  const hasCommunityRatings = Boolean(
-    userRatingSummary && userRatingSummary.count > 0 && userRatingSummary.average !== null,
-  );
+  const hasCommunityRatings = hasCommunityRating(userRatingSummary);
   const communityRatingText = formatUserRatingOutOfFive(userRatingSummary);
 
   const handleOpen = useCallback(() => {
@@ -80,7 +82,7 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
       style={({ pressed }) => [styles.watchedCard, pressed && styles.pressed]}
       onPress={handleOpen}
       accessibilityRole="button"
-      accessibilityLabel={`Abrir detalhes de ${displayTitle}, ${summary.completed ? completedLabel : summary.label}${!summary.completed && summary.percent !== null ? `, ${summary.percent}%` : ''}`}>
+      accessibilityLabel={`Abrir detalhes de ${displayTitle}, ${summary.completed ? 'Concluído' : `Em andamento, ${summary.label}`}${!summary.completed && summary.percent !== null ? `, ${summary.percent}%` : ''}`}>
       <View style={[styles.watchedPoster, { backgroundColor: cardColor }]}>
         <Animated.View sharedTransitionTag={`title-poster-${id}`} style={StyleSheet.absoluteFill}>
           <TitleArtwork
@@ -101,7 +103,7 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
       </View>
 
       <View style={styles.watchedCopy}>
-        <AppText peso="forte" style={styles.watchedTitle} numberOfLines={2}>
+        <AppText familia="editorial" peso="forte" style={styles.watchedTitle} numberOfLines={2}>
           {displayTitle}
         </AppText>
         {Boolean(displayMeta) && (
@@ -114,10 +116,17 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
           <View style={styles.completedBadgesRow}>
             <View style={styles.completedBadge}>
               <MaterialIcons name="check" size={13} color={colors.badgeSuccessText} />
-              <AppText tipo="legenda" peso="forte" tabular style={styles.completedBadgeText}>
-                {completedLabel}
+              <AppText tipo="legenda" peso="forte" style={styles.completedBadgeText}>
+                Concluído
               </AppText>
             </View>
+            {completedEpisodesLabel && (
+              <View style={styles.episodesCountBadge}>
+                <AppText tipo="legenda" peso="forte" tabular style={styles.episodesCountText}>
+                  {completedEpisodesLabel}
+                </AppText>
+              </View>
+            )}
             {showRouletteTag && (
               <View style={styles.rouletteBadge}>
                 <MaterialIcons name="casino" size={12} color={colors.badgeAccentText} />
@@ -126,36 +135,37 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
                 </AppText>
               </View>
             )}
-            <View
-              style={[
-                styles.communityBadge,
-                hasCommunityRatings ? styles.communityBadgeFilled : styles.communityBadgeEmpty,
-              ]}>
-              <MaterialIcons
-                name={hasCommunityRatings ? 'people' : 'people-outline'}
-                size={12}
-                color={hasCommunityRatings ? colors.badgeAccentText : colors.textMuted}
-              />
-              <AppText
-                tipo="legenda"
-                peso={hasCommunityRatings ? 'forte' : 'semiforte'}
-                tabular
-                style={
-                  hasCommunityRatings ? styles.communityBadgeTextFilled : styles.communityBadgeTextEmpty
-                }>
-                {communityRatingText}
-              </AppText>
-            </View>
+            {hasCommunityRatings && (
+              <View style={[styles.communityBadge, styles.communityBadgeFilled]}>
+                <MaterialIcons
+                  name="people"
+                  size={12}
+                  color={colors.badgeAccentText}
+                />
+                <AppText
+                  tipo="legenda"
+                  peso="forte"
+                  tabular
+                  style={styles.communityBadgeTextFilled}>
+                  {communityRatingText}
+                </AppText>
+              </View>
+            )}
           </View>
         ) : (
           <View style={styles.progressBlock}>
             <View style={styles.progressHeader}>
               <View style={styles.progressLabelRow}>
-                <MaterialIcons
-                  name="play-circle-outline"
-                  size={14}
-                  color={colors.accentLink}
-                />
+                <View style={styles.inProgressBadge}>
+                  <MaterialIcons
+                    name="play-circle-outline"
+                    size={12}
+                    color={colors.badgeAccentText}
+                  />
+                  <AppText tipo="legenda" peso="forte" style={styles.inProgressBadgeText}>
+                    Em andamento
+                  </AppText>
+                </View>
                 <AppText
                   tipo="legenda"
                   peso="semiforte"
@@ -220,11 +230,12 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'center' as const,
     overflow: 'hidden' as const,
   },
-  watchedCopy: { flex: 1, paddingVertical: 2 },
+  watchedCopy: { flex: 1, minWidth: 0, paddingVertical: 2 },
   watchedTitle: {
     color: theme.colors.textPrimary,
-    fontSize: 14.5,
-    lineHeight: 19,
+    fontSize: 15.5,
+    lineHeight: 20,
+    letterSpacing: -0.2,
     marginBottom: 2,
   },
   watchedMeta: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
@@ -240,8 +251,6 @@ const createStyles = (theme: Theme) => ({
     alignItems: 'center' as const,
     gap: 4,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: theme.colors.badgeSuccessBorder,
     backgroundColor: theme.colors.badgeSuccessBg,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -250,15 +259,23 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.badgeSuccessText,
     fontSize: 11.5,
   },
+  episodesCountBadge: {
+    borderRadius: 8,
+    backgroundColor: theme.colors.bgSurfaceAlt,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  episodesCountText: {
+    color: theme.colors.textSecondary,
+    fontSize: 11.5,
+  },
   rouletteBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 4,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: theme.colors.badgeAccentBorder,
     backgroundColor: theme.colors.badgeAccentBg,
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 3,
   },
   rouletteBadgeText: {
@@ -270,24 +287,14 @@ const createStyles = (theme: Theme) => ({
     alignItems: 'center' as const,
     gap: 4,
     borderRadius: 8,
-    borderWidth: 1,
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
   communityBadgeFilled: {
-    borderColor: theme.colors.badgeAccentBorder,
     backgroundColor: theme.colors.badgeAccentBg,
-  },
-  communityBadgeEmpty: {
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurfaceAlt,
   },
   communityBadgeTextFilled: {
     color: theme.colors.badgeAccentText,
-    fontSize: 11.5,
-  },
-  communityBadgeTextEmpty: {
-    color: theme.colors.textSecondary,
     fontSize: 11.5,
   },
   progressBlock: { marginTop: 9, gap: 5 },
@@ -297,7 +304,22 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'space-between' as const,
     gap: 8,
   },
-  progressLabelRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 5, flex: 1 },
+  progressLabelRow: { flexDirection: 'row' as const, alignItems: 'center' as const, flexWrap: 'wrap' as const, gap: 6, flex: 1 },
+  inProgressBadge: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.badgeAccentBorder,
+    backgroundColor: theme.colors.badgeAccentBg,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+  },
+  inProgressBadgeText: {
+    color: theme.colors.badgeAccentText,
+    fontSize: 11,
+  },
   progressLabel: { color: theme.colors.textSecondary, fontSize: 12 },
   progressPercent: { color: theme.colors.textPrimary, fontSize: 12 },
   progressTrack: {

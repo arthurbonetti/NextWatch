@@ -17,7 +17,7 @@ import {
 import {
   type AuthSession,
   type AuthUser,
-  isStrongPassword,
+  getPasswordValidationError,
   isValidEmail,
   type LoginCredentials,
   MAX_NAME_LENGTH,
@@ -167,7 +167,8 @@ export async function registerAccount({ name, email, password }: RegisterPayload
   if (normalizedName.length < MIN_NAME_LENGTH || !isValidEmail(normalizedEmail)) {
     throw new Error('Verifique o nome e o e-mail informados.');
   }
-  if (!isStrongPassword(password)) throw new Error(PASSWORD_REQUIREMENTS);
+  const passwordError = getPasswordValidationError(password);
+  if (passwordError) throw new Error(passwordError);
 
   if (!supabase) {
     throw new Error('Serviço de autenticação não configurado corretamente.');
@@ -258,8 +259,9 @@ export async function changeUserPassword({
     throw new Error('Informe sua senha atual corretamente.');
   }
 
-  if (!isStrongPassword(newPassword)) {
-    throw new Error(PASSWORD_REQUIREMENTS);
+  const newPasswordError = getPasswordValidationError(newPassword);
+  if (newPasswordError) {
+    throw new Error(newPasswordError);
   }
 
   if (newPassword === currentPassword) {

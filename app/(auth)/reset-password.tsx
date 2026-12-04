@@ -13,7 +13,7 @@ import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { usePasswordRecovery } from '@/hooks/usePasswordRecovery';
-import { isStrongPassword, PASSWORD_REQUIREMENTS } from '@/types/auth';
+import { getPasswordValidationError, PASSWORD_RULES_SUMMARY } from '@/types/auth';
 
 export default function ResetPasswordScreen() {
   const { colors } = useTheme();
@@ -48,12 +48,11 @@ export default function ResetPasswordScreen() {
     if (isSubmitting || !recoveryHandle) return;
     setSubmitError('');
 
-    const validNew = isStrongPassword(newPassword);
+    const passwordValidationError = getPasswordValidationError(newPassword);
+    const validNew = passwordValidationError === null;
     const passwordsMatch = newPassword === confirmPassword;
 
-    setNewPasswordError(
-      validNew ? '' : PASSWORD_REQUIREMENTS,
-    );
+    setNewPasswordError(passwordValidationError ?? '');
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
     if (!validNew) {
       newPasswordInputRef.current?.focus();
@@ -94,12 +93,14 @@ export default function ResetPasswordScreen() {
             <AuthBrandHeader />
 
             <View style={styles.card}>
-              <AppText tipo="titulo" peso="forte" style={styles.title}>
+              <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.title}>
                 Nova senha
               </AppText>
-              <AppText tipo="texto" style={styles.subtitle}>
-                Defina uma nova senha segura para acessar sua conta NextWatch.
-              </AppText>
+              {recoveryHandle ? (
+                <AppText tipo="texto" style={styles.subtitle}>
+                  Defina uma nova senha para sua conta.
+                </AppText>
+              ) : null}
 
               {checkingLink ? (
                 <View style={styles.loadingRow}>
@@ -126,7 +127,7 @@ export default function ResetPasswordScreen() {
                     ref={newPasswordInputRef}
                     rotulo="Nova senha"
                     placeholder="Digite a nova senha"
-                    helperText={PASSWORD_REQUIREMENTS}
+                    helperText={PASSWORD_RULES_SUMMARY}
                     value={newPassword}
                     onChangeText={(value) => {
                       setNewPassword(value);
@@ -197,6 +198,7 @@ export default function ResetPasswordScreen() {
                   void handleBackToLogin();
                 }}
                 hitSlop={8}
+                style={({ pressed }) => [styles.footerLinkBtn, pressed && styles.pressed]}
                 accessibilityRole="button">
                 <AppText tipo="legenda" peso="forte" style={styles.link}>
                   Voltar para o login
@@ -278,6 +280,8 @@ const createStyles = (theme: Theme) => ({
   },
   feedbackText: { flex: 1, fontSize: 13, lineHeight: 18 },
   errorText: { color: theme.colors.dangerText },
-  footerPrompt: { alignItems: 'center' as const, marginTop: 16 },
+  pressed: { opacity: 0.84 },
+  footerPrompt: { alignItems: 'center' as const, marginTop: 12 },
+  footerLinkBtn: { minHeight: theme.touchTarget.min, justifyContent: 'center' as const, paddingHorizontal: 8 },
   link: { color: theme.colors.accentLink, fontSize: 14 },
 });

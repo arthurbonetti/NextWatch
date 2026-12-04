@@ -56,10 +56,21 @@ export function applyOptimisticRatingSummary(params: {
   };
 }
 
+export function hasCommunityRating(
+  summary?: Pick<TitleRatingSummary, 'average' | 'count'> | null,
+): boolean {
+  return Boolean(
+    summary &&
+    summary.count > 0 &&
+    summary.average !== null &&
+    Number.isFinite(summary.average),
+  );
+}
+
 export function formatUserRatingAverage(
   summary?: Pick<TitleRatingSummary, 'average' | 'count'> | null,
 ): string {
-  if (!summary || summary.count <= 0 || summary.average === null || !Number.isFinite(summary.average)) {
+  if (!hasCommunityRating(summary) || !summary || summary.average === null) {
     return 'N/A';
   }
   return summary.average.toFixed(1).replace('.', ',');

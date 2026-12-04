@@ -199,7 +199,7 @@ export default function MyListScreen() {
           userRatingSummary={getSummary(item.id)}
           onOpen={handleOpenFilaTitle}
           actionIcon="bookmark"
-          actionLabel={`Remover ${item.title} da fila`}
+          actionLabel={`Remover ${item.title} de Salvos`}
           onAction={handleRemoveFilaTitle}
           actionButtonStyle={styles.savedBadgeButton}
           actionIconColor={colors.savedActiveIcon}
@@ -239,11 +239,11 @@ export default function MyListScreen() {
     <View style={styles.tabBar} accessibilityRole="tablist">
       {(
         [
-          { id: 'fila', label: 'Fila', icon: 'bookmark', count: savedTitles.length },
+          { id: 'fila', label: 'Salvos', icon: 'bookmark', count: savedTitles.length },
           {
             id: 'assistidos',
-            label: 'Assistidos',
-            icon: 'check-circle',
+            label: 'Progresso',
+            icon: 'playlist-add-check',
             count: watchedIds.length,
           },
         ] as const
@@ -290,8 +290,7 @@ export default function MyListScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
-        eyebrow="SUA COLEÇÃO"
-        title="Minhas Listas"
+        title="Listas"
         bottomSlot={tabBarNode}
         scrolled={scrolled}
       />
@@ -317,14 +316,21 @@ export default function MyListScreen() {
                 <EmptyStateCard
                   icon="bookmark-border"
                   iconColor={colors.accentLink}
-                  title="Sua fila está vazia"
-                  description={'Toque em "Salvar" nos detalhes de qualquer filme, série ou anime para guardá-lo aqui.'}
+                  title="Nenhum título salvo"
+                  description={'Toque em "Salvar" nos filmes, séries ou animes que você quiser guardar para depois.'}
                   actionLabel="Explorar títulos"
                   actionIcon="search"
                   onAction={() => router.navigate('/explore')}
                 />
               </FadeInBlock>
-            ) : null
+            ) : (
+              <EmptyStateCard
+                icon="autorenew"
+                spinIcon
+                title="Carregando salvos…"
+                description="Buscando os títulos que você salvou."
+              />
+            )
           }
         />
       </View>
@@ -349,16 +355,23 @@ export default function MyListScreen() {
               progressReady && historyReady ? (
                 <FadeInBlock delay={120}>
                   <EmptyStateCard
-                    icon="check-circle-outline"
+                    icon="playlist-add-check"
                     iconColor={colors.successText}
-                    title="Nenhuma obra assistida"
-                    description="Marque filmes como assistidos ou acompanhe episódios nos detalhes das séries para ver seu progresso aqui."
+                    title="Nenhum título em progresso"
+                    description="Marque filmes como assistidos ou acompanhe episódios de séries para ver aqui o que está em andamento e o que já concluiu."
                     actionLabel="Explorar títulos"
                     actionIcon="search"
                     onAction={() => router.navigate('/explore')}
                   />
                 </FadeInBlock>
-              ) : null
+              ) : (
+                <EmptyStateCard
+                  icon="autorenew"
+                  spinIcon
+                  title="Carregando progresso…"
+                  description="Buscando títulos em andamento e concluídos."
+                />
+              )
             }
           />
         </View>

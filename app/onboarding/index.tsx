@@ -6,6 +6,7 @@ import { AppButton } from '@/components/atoms/AppButton';
 import { AppText } from '@/components/atoms/AppText';
 import { ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { UserAvatar } from '@/components/atoms/UserAvatar';
+import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEditorModal';
 import type { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
@@ -34,7 +35,7 @@ export default function OnboardingIndexScreen() {
           <UserAvatar name={user?.name} size={52} />
           {firstName ? <AppText peso="forte" style={styles.greeting}>Olá, {firstName}!</AppText> : null}
         </View>
-        <AppText tipo="titulo" familia="editorial" peso="forte" accessibilityRole="header" style={styles.title}>
+        <AppText headingLevel={1} tipo="titulo" familia="editorial" peso="forte" style={styles.title}>
           Quais streamings você usa?
         </AppText>
         <AppText style={styles.description}>
@@ -53,7 +54,7 @@ export default function OnboardingIndexScreen() {
         <View style={styles.actions}>
           {errorMessage && subscriptions.length === 0 ? (
             <>
-              <AppText accessibilityRole="alert" style={styles.description}>{errorMessage}</AppText>
+              <StatusFeedbackBanner tone="error" message={errorMessage} />
               <AppButton titulo="Tentar novamente" disabled={finishing} onPress={() => { void refreshSubscriptions(); }} />
             </>
           ) : (
@@ -66,7 +67,7 @@ export default function OnboardingIndexScreen() {
           <Pressable
             accessibilityRole="button"
             disabled={finishing}
-            style={styles.secondaryButton}
+            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
             onPress={hasActiveStreaming ? () => setEditorOpen(true) : finish}>
             <AppText peso="forte" style={styles.link}>
               {hasActiveStreaming ? 'Adicionar outro streaming' : 'Adicionar depois'}
@@ -115,6 +116,7 @@ const createStyles = (theme: Theme) => ({
     padding: theme.spacing.md,
   },
   actions: { gap: theme.spacing.md, marginTop: theme.spacing.md },
+  pressed: { opacity: 0.84 },
   secondaryButton: {
     minHeight: theme.touchTarget.min,
     alignItems: 'center' as const,

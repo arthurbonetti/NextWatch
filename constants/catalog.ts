@@ -166,4 +166,10 @@ export function formatAverageRating(title: MediaTitle): string {
   return avg > 0 ? avg.toFixed(1).replace('.', ',') : '—';
 }
 
+export function formatCatalogSourceRating(title: Pick<MediaTitle, 'imdbRating'>): string | null {
+  const parsed = Number(title.imdbRating.replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return parsed.toFixed(1).replace('.', ',');
+}
+
 export const GENRES = ['Ficção científica', 'Drama', 'Aventura', 'Comédia', 'Suspense', 'Terror', 'Animação', 'História', 'Romance', 'Ação', 'Música'];

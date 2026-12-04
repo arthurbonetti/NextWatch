@@ -1,15 +1,14 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { AppButton } from '@/components/atoms/AppButton';
+import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppInput } from '@/components/atoms/AppInput';
 import { AppText } from '@/components/atoms/AppText';
 import { PasswordInput } from '@/components/atoms/PasswordInput';
-import { ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { AuthBrandHeader } from '@/components/organisms/AuthBrandHeader';
 import { AuthStatusBanners, StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { Theme } from '@/constants/theme';
@@ -20,7 +19,6 @@ import { isValidEmail, MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH } from '@/
 import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
 
 const RECOVERY_TITLE = 'Redefinir senha';
-const SHOWCASE_SERVICES = ['Netflix', 'Max', 'Disney+', 'Prime Video', 'Crunchyroll'];
 
 export default function LoginScreen() {
   const { colors } = useTheme();
@@ -164,39 +162,22 @@ export default function LoginScreen() {
             <AuthBrandHeader />
 
             <View style={styles.card}>
-              <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.title}>Entre na sua conta</AppText>
-              <AppText tipo="texto" style={styles.subtitle}>
-                Sincronize seus serviços ativos e sorteie o que assistir com nota 6,0+.
-              </AppText>
-
-              <View style={styles.servicesStrip}>
-                <AppText tipo="legenda" peso="forte" style={styles.servicesStripEyebrow}>
-                  CATÁLOGO INTEGRADO NO BRASIL
-                </AppText>
-                <View style={styles.servicesLogosRow}>
-                  <ServiceLogoList services={SHOWCASE_SERVICES} size={28} maxVisible={5} gap={10} />
-                </View>
-              </View>
+              <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.title}>Entrar</AppText>
 
               {showPasswordResetSuccess ? (
-                <View
-                  style={[styles.feedbackBanner, styles.successBanner]}
-                  accessibilityLiveRegion="polite">
-                  <MaterialIcons
-                    name="check-circle-outline"
-                    size={18}
-                    color={colors.successText}
-                    accessible={false}
-                    importantForAccessibility="no"
-                  />
-                  <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.successText]}>
-                    Senha redefinida com sucesso! Entre com sua nova senha.
-                  </AppText>
-                </View>
+                <StatusFeedbackBanner
+                  tone="success"
+                  message="Senha redefinida com sucesso! Entre com sua nova senha."
+                  style={styles.bannerSpacing}
+                />
               ) : null}
 
               {logout === 'local' && (
-                <StatusFeedbackBanner tone="warning" message="Você saiu deste aparelho. A revogação das sessões nos outros aparelhos ficou sem confirmação." />
+                <StatusFeedbackBanner
+                  tone="warning"
+                  message="Você saiu deste aparelho. A revogação das sessões nos outros aparelhos ficou sem confirmação."
+                  style={styles.bannerSpacing}
+                />
               )}
               <AuthStatusBanners
                 isConnected={isConnected}
@@ -251,28 +232,22 @@ export default function LoginScreen() {
               />
 
               <AppButton
-                titulo={isLoading ? 'Entrando…' : 'Entrar na conta'}
+                titulo={isLoading ? 'Entrando…' : 'Entrar'}
                 onPress={() => { void handleLogin(); }}
                 disabled={isLoading}
                 estilo={styles.submitButton}
               />
-              {isLoading && (
-                <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color={colors.accentLink} />
-                  <AppText tipo="legenda" style={styles.loadingText}>Sincronizando sua sessão e assinaturas…</AppText>
-                </View>
-              )}
             </View>
 
             <View style={styles.accountPrompt}>
-              <AppText tipo="legenda" style={styles.accountText}>Ainda não tem uma conta?</AppText>
+              <AppText tipo="legenda" style={styles.accountText}>Ainda não tem conta?</AppText>
               <Pressable
                 onPress={() => { clearAuthError(); router.push('/(auth)/register'); }}
                 disabled={isLoading}
                 hitSlop={8}
                 style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
                 accessibilityRole="button">
-                <AppText tipo="legenda" peso="forte" style={styles.link}>Criar conta gratuita</AppText>
+                <AppText tipo="legenda" peso="forte" style={styles.link}>Criar conta</AppText>
               </Pressable>
             </View>
           </View>
@@ -289,23 +264,30 @@ export default function LoginScreen() {
         keyboardAvoiding
         scrollable
         backdropAccessibilityLabel="Fechar recuperação de senha">
-        <AppText tipo="legenda" peso="forte" style={styles.sheetEyebrow}>
-          RECUPERAÇÃO DE ACESSO
-        </AppText>
-        <AppText
-          ref={recoveryTitleRef}
-          headingLevel={2}
-          tabIndex={Platform.OS === 'web' ? -1 : undefined}
-          tipo="subtitulo"
-          familia="editorial"
-          peso="forte"
-          style={styles.sheetTitle}>
-          {RECOVERY_TITLE}
-        </AppText>
+        <View style={styles.sheetHeaderRow}>
+          <AppText
+            ref={recoveryTitleRef}
+            headingLevel={2}
+            tabIndex={Platform.OS === 'web' ? -1 : undefined}
+            tipo="subtitulo"
+            familia="editorial"
+            peso="forte"
+            style={styles.sheetTitle}>
+            {RECOVERY_TITLE}
+          </AppText>
+          <Pressable
+            onPress={() => setRecoveryVisible(false)}
+            hitSlop={6}
+            style={({ pressed }) => [styles.sheetCloseBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar recuperação de senha">
+            <AppIcon name="close" size={18} color={colors.textSecondary} />
+          </Pressable>
+        </View>
         <AppText tipo="legenda" style={styles.sheetSubtitle}>
           {recoveryEnabled
             ? 'Informe o e-mail da sua conta para receber um código de recuperação.'
-            : 'Modo demonstração. A simulação usa o e-mail apenas para validar o formato.'}
+            : 'Recuperação por e-mail indisponível neste ambiente.'}
         </AppText>
 
         <AppInput
@@ -329,7 +311,11 @@ export default function LoginScreen() {
         />
 
         {recoveryFeedback && (
-          <StatusFeedbackBanner tone={recoveryFeedback.tone} message={recoveryFeedback.message} />
+          <StatusFeedbackBanner
+            tone={recoveryFeedback.tone}
+            message={recoveryFeedback.message}
+            style={styles.bannerSpacing}
+          />
         )}
 
         <AppButton
@@ -346,7 +332,7 @@ export default function LoginScreen() {
               setRecoveryVisible(false);
               router.push('/(auth)/reset-password');
             }}
-            style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.codeLinkButton, pressed && styles.pressed]}
             accessibilityRole="button">
             <AppText tipo="legenda" peso="forte" style={styles.link}>Já tenho um código</AppText>
           </Pressable>
@@ -378,56 +364,45 @@ const createStyles = (theme: Theme) => ({
     borderColor: theme.colors.borderSubtle,
     padding: 20,
   },
-  title: { color: theme.colors.textPrimary, fontSize: 25, lineHeight: 30, letterSpacing: -0.45, marginBottom: 5 },
-  subtitle: { color: theme.colors.textSecondary, fontSize: 14.5, lineHeight: 21, marginBottom: 14 },
-  servicesStrip: {
-    alignItems: 'center' as const,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    marginBottom: 16,
-    gap: 8,
-  },
-  servicesStripEyebrow: {
-    color: theme.colors.accentLink,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    textAlign: 'center' as const,
-  },
-  servicesLogosRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
+  title: { color: theme.colors.textPrimary, fontSize: 25, lineHeight: 30, letterSpacing: -0.45, marginBottom: 16 },
+  bannerSpacing: { marginBottom: 14 },
   forgotButton: {
-    paddingVertical: 2,
-    paddingHorizontal: 2,
+    minHeight: theme.touchTarget.min,
+    justifyContent: 'center' as const,
+    marginVertical: -13,
+    paddingHorizontal: 4,
   },
   forgotLink: {
     color: theme.colors.accentLink,
     fontSize: 12.5,
   },
   submitButton: { borderRadius: 14, marginTop: 4 },
-  loadingRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 8, marginTop: 12 },
-  loadingText: { color: theme.colors.textSecondary, fontSize: 13 },
-  accountPrompt: { flexDirection: 'row' as const, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 6, marginTop: 16 },
+  accountPrompt: { flexDirection: 'row' as const, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 4, marginTop: 12 },
   accountText: { color: theme.colors.textSecondary, fontSize: 13 },
-  linkButton: { paddingVertical: 4, paddingHorizontal: 2 },
+  linkButton: { minHeight: theme.touchTarget.min, justifyContent: 'center' as const, paddingHorizontal: 4 },
+  codeLinkButton: { alignSelf: 'center' as const, minHeight: theme.touchTarget.min, justifyContent: 'center' as const, paddingHorizontal: 8, marginTop: 4 },
   link: { color: theme.colors.accentLink, fontSize: 14 },
-  sheetEyebrow: {
-    color: theme.colors.accentLink,
-    letterSpacing: 1.3,
-    marginBottom: 4,
+  sheetHeaderRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: 12,
+    marginBottom: 6,
   },
   sheetTitle: {
+    flex: 1,
     color: theme.colors.textPrimary,
     fontSize: 22,
     lineHeight: 27,
     letterSpacing: -0.35,
-    marginBottom: 6,
+  },
+  sheetCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: theme.colors.bgSurfaceAlt,
   },
   sheetSubtitle: {
     color: theme.colors.textSecondary,
@@ -435,28 +410,4 @@ const createStyles = (theme: Theme) => ({
     lineHeight: 20,
     marginBottom: 16,
   },
-  feedbackBanner: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 14,
-  },
-  errorBanner: {
-    backgroundColor: theme.colors.dangerIconBg,
-    borderColor: theme.colors.dangerBorder,
-  },
-  successBanner: {
-    backgroundColor: theme.colors.bgSuccess,
-    borderColor: theme.colors.borderSuccess,
-  },
-  feedbackText: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  errorText: { color: theme.colors.dangerText },
-  successText: { color: theme.colors.successText },
 });

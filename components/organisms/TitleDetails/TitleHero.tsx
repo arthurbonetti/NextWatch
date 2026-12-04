@@ -245,7 +245,7 @@ export function TitleHero({
             </View>
           )}
 
-          <AppText tipo="titulo" peso="forte" style={styles.title} numberOfLines={3}>
+          <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.title} numberOfLines={3}>
             {title.title}
           </AppText>
 

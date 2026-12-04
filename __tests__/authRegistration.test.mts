@@ -69,10 +69,19 @@ test('resend uses the signup type and honors the server rate limit', async (t) =
 });
 
 test('a senha nova respeita o mínimo em caracteres e o máximo de 72 bytes do Auth', async () => {
-  const { isStrongPassword } = await import('../types/auth.ts');
+  const { getPasswordValidationError, isStrongPassword } = await import('../types/auth.ts');
   assert.equal(isStrongPassword('a1' + '🚀'.repeat(3)), false);
   assert.equal(isStrongPassword('a1' + 'á'.repeat(35)), true);
   assert.equal(isStrongPassword('a1' + 'á'.repeat(36)), false);
   assert.equal(isStrongPassword('abcdefgh'), false);
   assert.equal(isStrongPassword('12345678'), false);
+
+  // Mensagem padrão compreensível sem detalhe técnico de bytes
+  assert.doesNotMatch(getPasswordValidationError('abc123') ?? '', /72 bytes/);
+  assert.doesNotMatch(getPasswordValidationError('abcdefgh') ?? '', /72 bytes/);
+  assert.doesNotMatch(getPasswordValidationError('12345678') ?? '', /72 bytes/);
+
+  // Detalhe técnico aparece apenas quando excede 72 bytes
+  assert.match(getPasswordValidationError('a1' + 'á'.repeat(36)) ?? '', /72 bytes/);
+  assert.equal(getPasswordValidationError('NextWatch1'), null);
 });

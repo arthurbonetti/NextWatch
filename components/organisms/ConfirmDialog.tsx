@@ -21,7 +21,7 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 type ConfirmDialogProps = {
   visible: boolean;
   icon: MaterialIconName;
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   message: string;
   confirmLabel: string;
@@ -211,10 +211,12 @@ export function ConfirmDialog({
           color={isWarning ? colors.accentLink : colors.dangerText}
         />
       </View>
-      <AppText tipo="legenda" peso="forte" style={[styles.eyebrow, isWarning && styles.eyebrowWarning]}>
-        {activeCopy.eyebrow}
-      </AppText>
-      <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
+      {Boolean(activeCopy.eyebrow) && (
+        <AppText tipo="legenda" peso="forte" style={[styles.eyebrow, isWarning && styles.eyebrowWarning]}>
+          {activeCopy.eyebrow}
+        </AppText>
+      )}
+      <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
         {activeCopy.title}
       </AppText>
       <AppText tipo="legenda" style={styles.message}>

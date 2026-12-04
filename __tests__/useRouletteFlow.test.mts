@@ -170,7 +170,7 @@ test('fechar um giro pendente permite outro e ignora o resultado antigo', async 
 });
 
 
-test('Já assisti registra progresso e histórico, retira da fila e oferece avaliação', async (t) => {
+test('Já assisti registra progresso e histórico sem efeitos implícitos e libera avaliação explícita', async (t) => {
   backend = false;
   winnerSaved = true;
   t.after(() => { winnerSaved = false; });
@@ -184,9 +184,9 @@ test('Já assisti registra progresso e histórico, retira da fila e oferece aval
 
   await act(() => hook.current.handleMarkWinnerWatched());
   assert.deepEqual(marked, [true]);
-  assert.deepEqual(removedFromList, [series.id]);
+  assert.deepEqual(removedFromList, []);
   assert.deepEqual(recorded, [[series.id, 'assistiu']]);
-  assert.equal(hook.current.personalRatingWinner, series);
+  assert.equal(hook.current.personalRatingWinner, null);
   assert.equal(hook.current.drawModalVisible, true);
 
   await act(() => hook.current.handleClose());

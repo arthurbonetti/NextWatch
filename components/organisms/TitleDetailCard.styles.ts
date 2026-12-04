@@ -268,21 +268,8 @@ export const createStyles = (theme: Theme) => ({
     gap: theme.spacing.base,
     paddingTop: theme.spacing.xs,
   },
-  primaryActionsRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.base,
-  },
-  saveButton: {
-    width: theme.touchTarget.button,
-    height: theme.touchTarget.button,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
   primaryCta: {
-    flex: 1,
+    width: '100%' as const,
     minHeight: theme.touchTarget.button,
     borderRadius: theme.radius.lg,
     backgroundColor: theme.colors.accentPrimary,
@@ -297,6 +284,7 @@ export const createStyles = (theme: Theme) => ({
     color: theme.colors.textOnAccent,
     fontSize: theme.fontSizes.body,
     flexShrink: 1,
+    textAlign: 'center' as const,
   },
   primaryCtaMultiText: {
     fontSize: theme.fontSizes.bodyMd,
@@ -349,11 +337,36 @@ export const createStyles = (theme: Theme) => ({
   },
   secondaryActionsRow: {
     flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    alignItems: 'stretch' as const,
     gap: theme.spacing.base,
+  },
+  saveActionPressable: {
+    flex: 1,
+    minWidth: 0,
+  },
+  saveButton: {
+    flex: 1,
+    minHeight: theme.touchTarget.min,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 6,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+  },
+  saveButtonText: {
+    color: theme.colors.textPrimary,
+    fontSize: theme.fontSizes.bodySm,
+    flexShrink: 1,
+  },
+  saveButtonTextActive: {
+    color: theme.isDark ? theme.colors.savedActiveText : theme.colors.textOnNavy,
   },
   secondaryActionButton: {
     flex: 1,
+    minWidth: 0,
     minHeight: theme.touchTarget.min,
     borderRadius: theme.radius.md,
     borderWidth: 1,
@@ -363,7 +376,8 @@ export const createStyles = (theme: Theme) => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
   },
   watchedConfirmedButton: {
     backgroundColor: theme.colors.bgSuccess,
@@ -372,11 +386,13 @@ export const createStyles = (theme: Theme) => ({
   secondaryActionText: {
     color: theme.colors.textPrimary,
     fontSize: theme.fontSizes.bodySm,
+    flexShrink: 1,
   },
   watchedConfirmedText: {
     color: theme.colors.successText,
   },
   redrawButton: {
+    width: '100%' as const,
     minHeight: theme.touchTarget.min,
     borderRadius: theme.radius.md,
     borderWidth: 1,

@@ -140,7 +140,7 @@ export function SubscriptionEditorModal({
 
   return (
     <AnimatedModalShell
-      dialogLabel={initialSubscription ? 'Atualize os dados' : 'Adicionar streaming'}
+      dialogLabel={initialSubscription ? 'Editar assinatura' : 'Adicionar streaming'}
       visible={visible}
       onClose={() => { if (!savingRef.current) onClose(); }}
       backdropDismissible={!saving}
@@ -155,14 +155,9 @@ export function SubscriptionEditorModal({
         keyboardShouldPersistTaps="handled"
         bounces={false}>
         <View style={styles.header}>
-          <View>
-            <AppText tipo="legenda" peso="forte" style={styles.eyebrow}>
-              {initialSubscription ? 'EDITAR PLANO' : 'NOVA ASSINATURA'}
-            </AppText>
-            <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
-              {initialSubscription ? 'Atualize os dados' : 'Adicionar streaming'}
-            </AppText>
-          </View>
+          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
+            {initialSubscription ? 'Editar assinatura' : 'Adicionar streaming'}
+          </AppText>
         </View>
 
         <AppText tipo="legenda" peso="forte" style={styles.label}>SERVIÇO DE STREAMING</AppText>
@@ -377,7 +372,6 @@ const createStyles = (theme: Theme) => ({
   formScroll: { flexShrink: 1 },
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
   header: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, marginBottom: theme.spacing.s20 },
-  eyebrow: { color: theme.colors.accentLink, letterSpacing: 1.4, marginBottom: 5 },
   title: { color: theme.colors.textPrimary, fontSize: theme.fontSizes.title, lineHeight: theme.lineHeights.title, letterSpacing: -0.35 },
   label: { color: theme.colors.textSecondary, letterSpacing: 0.8, marginBottom: theme.spacing.base },
   providers: { gap: theme.spacing.md, paddingBottom: theme.spacing.s22 },
@@ -385,9 +379,9 @@ const createStyles = (theme: Theme) => ({
   providerChipSelected: { borderColor: theme.colors.chipSelectedBorder, backgroundColor: theme.colors.chipSelectedBg },
   providerName: { color: theme.colors.textPrimary, fontSize: 12.5 },
   providerNameSelected: { color: theme.colors.chipSelectedText },
-  fieldsRow: { flexDirection: 'row' as const, gap: theme.spacing.lg, marginBottom: theme.spacing.s18 },
-  priceField: { flex: 1.15 },
-  dayField: { flex: 0.85 },
+  fieldsRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: theme.spacing.lg, marginBottom: theme.spacing.s18 },
+  priceField: { flex: 1.15, minWidth: 140 },
+  dayField: { flex: 0.85, minWidth: 140 },
   inputWrap: { minHeight: theme.touchTarget.button, flexDirection: 'row' as const, alignItems: 'center' as const, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurfaceAlt, paddingHorizontal: theme.spacing.lg },
   inputWrapFocused: { borderColor: theme.colors.borderFocused, backgroundColor: theme.colors.bgSurface },
   inputWrapError: { borderColor: theme.colors.dangerText, backgroundColor: theme.colors.dangerIconBg },
@@ -401,8 +395,8 @@ const createStyles = (theme: Theme) => ({
   alertTitle: { color: theme.colors.textPrimary, fontSize: theme.fontSizes.bodySm },
   helper: { color: theme.colors.textSecondary, fontSize: theme.fontSizes.caption, lineHeight: 16, marginTop: 2 },
   switchToggle: { marginLeft: theme.spacing.md },
-  reminderOptions: { flexDirection: 'row' as const, gap: 7, marginTop: theme.spacing.lg, paddingLeft: 46 },
-  reminderChip: { minHeight: theme.touchTarget.min - 4, borderRadius: 11, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurface, paddingHorizontal: theme.spacing.lg, paddingVertical: 7, justifyContent: 'center' as const },
+  reminderOptions: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 7, marginTop: theme.spacing.lg, paddingLeft: 46 },
+  reminderChip: { minHeight: theme.touchTarget.min, borderRadius: 11, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurface, paddingHorizontal: theme.spacing.lg, paddingVertical: 8, justifyContent: 'center' as const },
   reminderSelected: { borderColor: theme.colors.savedActiveBorder, backgroundColor: theme.colors.savedActiveBg },
   reminderText: { color: theme.colors.textSecondary, fontSize: theme.fontSizes.caption },
   reminderSelectedText: { color: theme.colors.savedActiveText, fontSize: theme.fontSizes.caption },

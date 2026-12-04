@@ -94,7 +94,7 @@ export function TitleActionsFooter({
             onPress={onToggleSaved}
             style={({ pressed }) => [styles.saveButtonInner, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={saved ? 'Remover da sua fila' : 'Salvar na sua fila'}>
+            accessibilityLabel={saved ? 'Remover de Salvos' : 'Salvar'}>
             <BookmarkIcon
               saved={saved}
               itemKey={titleId}
@@ -109,7 +109,7 @@ export function TitleActionsFooter({
               peso="forte"
               style={[styles.saveButtonText, saved && styles.saveButtonTextActive]}
               numberOfLines={1}>
-              {saved ? 'Na sua Fila' : 'Salvar'}
+              {saved ? 'Salvo' : 'Salvar'}
             </AppText>
           </Pressable>
         </Animated.View>

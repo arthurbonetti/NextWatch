@@ -281,13 +281,7 @@ export function DrawRoulettePhase({
 
       <View style={styles.content}>
         <View style={styles.topText}>
-          <View style={styles.eyebrowPill}>
-            <MaterialIcons name="casino" size={14} color={colors.accentPrimary} />
-            <AppText tipo="legenda" peso="forte" style={styles.eyebrow}>
-              A SORTE ESTÁ LANÇADA
-            </AppText>
-          </View>
-          <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.headline}>
+          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.headline}>
             Girando a roleta…
           </AppText>
         </View>
@@ -350,21 +344,6 @@ const createStyles = (theme: Theme) => ({
     alignItems: 'center' as const,
     paddingHorizontal: theme.spacing.s20,
     gap: theme.spacing.sm,
-  },
-  eyebrowPill: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.xs,
-    borderRadius: theme.radius.full,
-    backgroundColor: theme.colors.cardOverlaySubtle,
-    borderWidth: 1,
-    borderColor: theme.colors.cardBorderOverlay,
-  },
-  eyebrow: {
-    color: theme.colors.accentPrimary,
-    letterSpacing: 1.4,
   },
   headline: {
     color: theme.colors.textOnNavy,

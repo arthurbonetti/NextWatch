@@ -145,10 +145,14 @@ test('detalhes resolvem o título antes de carregar a temporada e coordenam prog
 
   await act(() => hook.current.handleToggleSeason(1, 2, [1, 2]));
   assert.deepEqual(toggledSeasons, [[1, 2, [1, 2]]]);
+  assert.equal(hook.current.canRate, true);
+  assert.equal(hook.current.personalRatingVisible, false);
+  assert.deepEqual(removed, []);
+  await act(() => hook.current.handleOpenPersonalRating());
   assert.equal(hook.current.personalRatingVisible, true);
-  assert.deepEqual(removed, [series.id]);
   await act(() => hook.current.handleClosePersonalRating());
+  assert.equal(hook.current.personalRatingVisible, false);
   await act(() => hook.current.handleToggleEpisode(1, 2));
   assert.equal(hook.current.personalRatingVisible, false);
-  assert.deepEqual(removed, [series.id]);
+  assert.deepEqual(removed, []);
 });

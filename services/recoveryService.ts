@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 import { createRecoveryAuthClient } from '@/services/supabase';
-import { isStrongPassword, isValidEmail, PASSWORD_REQUIREMENTS } from '@/types/auth';
+import { getPasswordValidationError, isValidEmail, PASSWORD_REQUIREMENTS } from '@/types/auth';
 import { formatRecoveryLinkError, type RecoveryUrlParams } from '@/utils/recoveryUrl';
 
 const EXPIRED_RECOVERY_LINK_MESSAGE =
@@ -186,8 +186,9 @@ export async function completePasswordRecovery(
   attempt.submitting = true;
   try {
     if (handle.expiresAt <= Date.now()) throw new Error(EXPIRED_RECOVERY_LINK_MESSAGE);
-    if (!isStrongPassword(newPassword)) {
-      throw new Error(PASSWORD_REQUIREMENTS);
+    const passwordError = getPasswordValidationError(newPassword);
+    if (passwordError) {
+      throw new Error(passwordError);
     }
     const { data: { session }, error } = await attempt.auth.getSession();
     if (

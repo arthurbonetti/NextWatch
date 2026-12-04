@@ -1,7 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/atoms/AppButton';
@@ -9,16 +10,22 @@ import { AppInput } from '@/components/atoms/AppInput';
 import { AppText } from '@/components/atoms/AppText';
 import { PasswordInput } from '@/components/atoms/PasswordInput';
 import { AuthBrandHeader } from '@/components/organisms/AuthBrandHeader';
-import { AuthStatusBanners } from '@/components/organisms/AuthStatusBanners';
+import { AuthStatusBanners, StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { resendSignupConfirmation } from '@/services/authService';
-import { isStrongPassword, isValidEmail, MAX_NAME_LENGTH, PASSWORD_REQUIREMENTS } from '@/types/auth';
+import {
+  getPasswordValidationError,
+  isValidEmail,
+  MAX_NAME_LENGTH,
+  PASSWORD_RULES_SUMMARY,
+} from '@/types/auth';
 
 export default function RegisterScreen() {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const reducedMotion = useReducedMotion();
   const {
     user,
     authReady,
@@ -32,7 +39,10 @@ export default function RegisterScreen() {
   } = useAuth();
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
-  const [resendMessage, setResendMessage] = useState('');
+  const [resendFeedback, setResendFeedback] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,6 +59,7 @@ export default function RegisterScreen() {
   const isLoading = status === 'loading';
 
   const animateBack = (toValue: number) => {
+    if (reducedMotion) return;
     Animated.spring(backPressAnim, {
       toValue,
       useNativeDriver: Platform.OS !== 'web',
@@ -72,16 +83,13 @@ export default function RegisterScreen() {
     const normalizedEmail = email.trim();
     const validName = normalizedName.length >= 2;
     const validEmail = isValidEmail(normalizedEmail);
-    const validPassword = isStrongPassword(password);
+    const passwordValidationError = getPasswordValidationError(password);
+    const validPassword = passwordValidationError === null;
     const passwordsMatch = password === confirmPassword;
 
     setNameError(validName ? '' : 'Informe seu nome (pelo menos 2 caracteres).');
     setEmailError(validEmail ? '' : 'Informe um e-mail válido.');
-    setPasswordError(
-      validPassword
-        ? ''
-        : PASSWORD_REQUIREMENTS,
-    );
+    setPasswordError(passwordValidationError ?? '');
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
     if (!validName) {
       nameInputRef.current?.focus();
@@ -111,12 +119,18 @@ export default function RegisterScreen() {
   const handleResend = async () => {
     if (!pendingEmail || resending) return;
     setResending(true);
-    setResendMessage('');
+    setResendFeedback(null);
     try {
       await resendSignupConfirmation(pendingEmail);
-      setResendMessage('Se houver uma confirmação pendente, você receberá um novo link.');
+      setResendFeedback({
+        tone: 'success',
+        message: 'Se houver uma confirmação pendente, você receberá um novo link.',
+      });
     } catch (error) {
-      setResendMessage(error instanceof Error ? error.message : 'Não foi possível solicitar o reenvio.');
+      setResendFeedback({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Não foi possível solicitar o reenvio.',
+      });
     } finally {
       setResending(false);
     }
@@ -161,29 +175,34 @@ export default function RegisterScreen() {
 
             {pendingEmail ? (
               <View style={styles.card}>
-                <AppText tipo="titulo" peso="forte" style={styles.title}>Verifique seu e-mail</AppText>
+                <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.title}>Verifique seu e-mail</AppText>
                 <AppText tipo="texto" style={styles.subtitle} accessibilityLiveRegion="polite">
                   Confira a caixa de entrada e o spam de {pendingEmail}. Se receber um link de confirmação,
                   abra-o e depois faça login. Se seu e-mail já estiver confirmado, você pode entrar agora.
                 </AppText>
+                {resendFeedback && (
+                  <StatusFeedbackBanner
+                    tone={resendFeedback.tone}
+                    message={resendFeedback.message}
+                    style={styles.feedbackSpacing}
+                  />
+                )}
                 <AppButton
                   titulo={resending ? 'Solicitando reenvio…' : 'Reenviar e-mail de confirmação'}
                   onPress={() => { void handleResend(); }}
                   disabled={resending}
                   estilo={styles.submitButton}
                 />
-                {resendMessage !== '' && (
-                  <AppText tipo="legenda" style={styles.subtitle} accessibilityLiveRegion="polite">
-                    {resendMessage}
-                  </AppText>
-                )}
+                <Pressable
+                  onPress={() => { clearAuthError(); router.replace('/(auth)/login'); }}
+                  style={({ pressed }) => [styles.confirmLoginButton, pressed && styles.pressed]}
+                  accessibilityRole="button">
+                  <AppText tipo="legenda" peso="forte" style={styles.link}>Ir para o login</AppText>
+                </Pressable>
               </View>
             ) : (
               <View style={styles.card}>
-                <AppText tipo="titulo" peso="forte" style={styles.title}>Crie sua conta</AppText>
-                <AppText tipo="texto" style={styles.subtitle}>
-                  Monte seu painel de assinaturas e descubra o que assistir hoje.
-                </AppText>
+                <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.titleCard}>Criar conta</AppText>
 
                 <AuthStatusBanners
                   isConnected={isConnected}
@@ -227,7 +246,7 @@ export default function RegisterScreen() {
                   ref={passwordInputRef}
                   rotulo="Senha"
                   placeholder="Crie uma senha"
-                  helperText={PASSWORD_REQUIREMENTS}
+                  helperText={PASSWORD_RULES_SUMMARY}
                   value={password}
                   onChangeText={(value) => { setPassword(value); setPasswordError(''); clearAuthError(); }}
                   autoComplete="new-password"
@@ -252,17 +271,11 @@ export default function RegisterScreen() {
                 />
 
                 <AppButton
-                  titulo={isLoading ? 'Criando conta…' : 'Criar minha conta'}
+                  titulo={isLoading ? 'Criando conta…' : 'Criar conta'}
                   onPress={() => { void handleRegister(); }}
                   disabled={isLoading}
                   estilo={styles.submitButton}
                 />
-                {isLoading && (
-                  <View style={styles.loadingRow}>
-                    <ActivityIndicator size="small" color={colors.accentLink} />
-                    <AppText tipo="legenda" style={styles.loadingText}>Enviando seu cadastro…</AppText>
-                  </View>
-                )}
               </View>
             )}
           </View>
@@ -278,7 +291,7 @@ const createStyles = (theme: Theme) => ({
   scrollContent: { flexGrow: 1, justifyContent: 'center' as const },
   container: { width: '100%' as const, maxWidth: 460, alignSelf: 'center' as const, paddingHorizontal: 20, paddingVertical: 16 },
   pressed: { opacity: 0.84 },
-  backLink: { alignSelf: 'flex-start' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingVertical: 6, marginBottom: 8 },
+  backLink: { alignSelf: 'flex-start' as const, minHeight: theme.touchTarget.min, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, paddingRight: 6, marginBottom: 4 },
   card: {
     backgroundColor: theme.colors.bgSurface,
     borderRadius: 22,
@@ -287,9 +300,10 @@ const createStyles = (theme: Theme) => ({
     padding: 20,
   },
   title: { color: theme.colors.textPrimary, fontSize: 25, lineHeight: 30, letterSpacing: -0.45, marginBottom: 5 },
+  titleCard: { color: theme.colors.textPrimary, fontSize: 25, lineHeight: 30, letterSpacing: -0.45, marginBottom: 16 },
   subtitle: { color: theme.colors.textSecondary, fontSize: 14.5, lineHeight: 21, marginBottom: 14 },
+  feedbackSpacing: { marginBottom: 14 },
   submitButton: { borderRadius: 14, marginTop: 4 },
-  loadingRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 8, marginTop: 12 },
-  loadingText: { color: theme.colors.textSecondary, fontSize: 13 },
+  confirmLoginButton: { alignSelf: 'center' as const, minHeight: theme.touchTarget.min, justifyContent: 'center' as const, paddingHorizontal: 8, marginTop: 6 },
   link: { color: theme.colors.accentLink, fontSize: 14 },
 });

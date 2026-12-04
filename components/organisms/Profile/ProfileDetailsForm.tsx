@@ -1,5 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { ActivityIndicator, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { AppButton } from '@/components/atoms/AppButton';
 import { AppInput } from '@/components/atoms/AppInput';
@@ -18,11 +19,12 @@ type ProfileDetailsFormProps = {
   hasProfileChanges: boolean;
   isSavingProfile: boolean;
   isConnected: boolean | null;
+  topSlot?: ReactNode;
   onChangeName: (value: string) => void;
   onSaveProfile: () => void;
 };
 
-/** Formulário de identificação do perfil (nome editável, e-mail somente leitura e ação de salvar). */
+/** Formulário de identificação do perfil (avatar opcional no topo, nome editável, e-mail somente leitura e ação de salvar). */
 export function ProfileDetailsForm({
   name,
   email,
@@ -32,6 +34,7 @@ export function ProfileDetailsForm({
   hasProfileChanges,
   isSavingProfile,
   isConnected,
+  topSlot,
   onChangeName,
   onSaveProfile,
 }: ProfileDetailsFormProps) {
@@ -40,12 +43,7 @@ export function ProfileDetailsForm({
 
   return (
     <View style={styles.card}>
-      <AppText tipo="legenda" peso="forte" style={styles.cardEyebrow}>
-        DADOS DA CONTA
-      </AppText>
-      <AppText tipo="subtitulo" peso="forte" style={styles.cardTitle}>
-        Identificação
-      </AppText>
+      {topSlot}
 
       <AppInput
         rotulo="Nome"
@@ -67,7 +65,7 @@ export function ProfileDetailsForm({
         </AppText>
         <View style={styles.readOnlyBox}>
           <MaterialIcons name="lock-outline" size={18} color={colors.textSecondary} />
-          <AppText tipo="texto" selectable numberOfLines={1} style={styles.readOnlyValue}>
+          <AppText tipo="texto" selectable numberOfLines={1} ellipsizeMode="middle" style={styles.readOnlyValue}>
             {email}
           </AppText>
         </View>
@@ -88,20 +86,11 @@ export function ProfileDetailsForm({
       ) : null}
 
       <AppButton
-        titulo={isSavingProfile ? 'Salvando perfil…' : 'Salvar alterações do perfil'}
+        titulo={isSavingProfile ? 'Salvando…' : 'Salvar alterações'}
         onPress={onSaveProfile}
         disabled={!hasProfileChanges || isSavingProfile || isConnected === false}
         estilo={styles.primaryBtn}
       />
-
-      {isSavingProfile && (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={colors.accentLink} />
-          <AppText tipo="legenda" style={styles.loadingText}>
-            Salvando foto e dados do perfil…
-          </AppText>
-        </View>
-      )}
     </View>
   );
 }
@@ -113,17 +102,6 @@ const createStyles = (theme: Theme) => ({
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
     padding: 20,
-  },
-  cardEyebrow: {
-    color: theme.colors.accentLink,
-    letterSpacing: 1.4,
-    marginBottom: 4,
-  },
-  cardTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: 19,
-    lineHeight: 24,
-    marginBottom: 4,
   },
   readOnlyField: {
     marginBottom: 16,
@@ -161,16 +139,5 @@ const createStyles = (theme: Theme) => ({
   primaryBtn: {
     borderRadius: 14,
     marginTop: 2,
-  },
-  loadingRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: 8,
-    marginTop: 12,
-  },
-  loadingText: {
-    color: theme.colors.textSecondary,
-    fontSize: 13,
   },
 });

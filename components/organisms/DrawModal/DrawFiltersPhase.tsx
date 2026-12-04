@@ -91,11 +91,8 @@ export function DrawFiltersPhase({
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerCopy}>
-          <AppText tipo="legenda" peso="forte" style={styles.eyebrow}>
-            SORTEIO
-          </AppText>
-          <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
-            Ajustar filtros
+          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
+            Filtros do sorteio
           </AppText>
         </View>
         <View style={styles.headerActions}>
@@ -126,7 +123,7 @@ export function DrawFiltersPhase({
             <View style={styles.sectionBlock}>
               <View style={styles.sectionLabelRow}>
                 <AppText tipo="legenda" peso="forte" style={styles.filterLabel}>
-                  SORTEANDO EM:
+                  STREAMINGS
                 </AppText>
                 <AppText tipo="legenda" tabular style={styles.sectionHint}>
                   {enabledServices.length} de {activeSubscriptions.length}{' '}
@@ -295,17 +292,12 @@ const createStyles = (theme: Theme) => ({
   header: {
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
-    alignItems: 'flex-start' as const,
+    alignItems: 'center' as const,
     gap: theme.spacing.md,
     marginBottom: theme.spacing.lg,
   },
   headerCopy: {
     flex: 1,
-  },
-  eyebrow: {
-    color: theme.colors.accentLink,
-    letterSpacing: 1.3,
-    marginBottom: theme.spacing.sm,
   },
   title: {
     color: theme.colors.textPrimary,

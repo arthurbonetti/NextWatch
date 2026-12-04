@@ -8,13 +8,14 @@ import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
 import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
-import { formatAverageRating, getMetacriticScore } from '@/constants/catalog';
+import { formatAverageRating, formatCatalogSourceRating, getMetacriticScore } from '@/constants/catalog';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 import {
   formatUserRatingCount,
   formatUserRatingOutOfFive,
+  hasCommunityRating,
   type TitleRatingSummary,
 } from '@/utils/titleRating';
 
@@ -57,10 +58,9 @@ export function TitleCardRatings({
   const { colors } = useTheme();
   const metacritic = getMetacriticScore(title);
   const averageRating = formatAverageRating(title);
-  const ratingSourceName = title.ratingSource ?? 'IMDb';
-  const hasCommunityRatings = Boolean(
-    userRatingSummary && userRatingSummary.count > 0 && userRatingSummary.average !== null,
-  );
+  const sourceRating = formatCatalogSourceRating(title);
+  const ratingSourceName = title.ratingSource ?? 'TMDB';
+  const hasCommunityRatings = hasCommunityRating(userRatingSummary);
   const communityAverageLabel = formatUserRatingOutOfFive(userRatingSummary);
   const communityCount = userRatingSummary?.count ?? 0;
   const hasPersonalRating = typeof personalRating === 'number' && Number.isFinite(personalRating);
@@ -79,20 +79,22 @@ export function TitleCardRatings({
   return (
     <>
       <View style={styles.ratingRow}>
-        <Pressable
-          onPress={handleRatingPress}
-          accessibilityRole="button"
-          accessibilityLabel={`Nota do público ${title.imdbRating} de 10 no ${ratingSourceName}. Toque para entender.`}>
-          <Animated.View style={[styles.ratingBadge, ratingAnimatedStyle]}>
-            <MaterialIcons name="star" size={16} color={colors.accentPrimary} />
-            <AppText peso="forte" tabular style={styles.ratingValue}>
-              {title.imdbRating}
-            </AppText>
-            <AppText peso="forte" style={styles.ratingSource}>
-              {ratingSourceName}
-            </AppText>
-          </Animated.View>
-        </Pressable>
+        {sourceRating !== null && (
+          <Pressable
+            onPress={handleRatingPress}
+            accessibilityRole="button"
+            accessibilityLabel={`Nota do público ${sourceRating} de 10 no ${ratingSourceName}. Toque para entender.`}>
+            <Animated.View style={[styles.ratingBadge, ratingAnimatedStyle]}>
+              <MaterialIcons name="star" size={16} color={colors.accentPrimary} />
+              <AppText peso="forte" tabular style={styles.ratingValue}>
+                {sourceRating}/10
+              </AppText>
+              <AppText peso="forte" style={styles.ratingSource}>
+                {ratingSourceName}
+              </AppText>
+            </Animated.View>
+          </Pressable>
+        )}
 
         <TitleMetacriticBadge score={metacritic} onPress={handleRatingPress} presentation="card" />
         <TitleCommunityRatingBadge
@@ -127,7 +129,7 @@ export function TitleCardRatings({
               tipo="legenda"
               peso="forte"
               style={hasPersonalRating ? styles.rateChipTextEdit : styles.rateChipText}>
-              {hasPersonalRating ? `${personalRating}/5` : 'Avaliar'}
+              {hasPersonalRating ? `Sua nota: ${personalRating}/5` : 'Avaliar'}
             </AppText>
           </Pressable>
         )}
@@ -185,19 +187,23 @@ export function TitleCardRatings({
               <AppIcon name="close" size={16} color={colors.textSubtle} />
             </Pressable>
           </View>
-          <AppText tipo="legenda" style={styles.ratingTooltipText}>
-            {`• ${ratingSourceName}: nota do público de 0 a 10.`}
-          </AppText>
+          {sourceRating !== null && (
+            <AppText tipo="legenda" style={styles.ratingTooltipText}>
+              {`• ${ratingSourceName}: nota do público de 0 a 10 (${sourceRating}/10).`}
+            </AppText>
+          )}
           {metacritic !== null && (
             <AppText tipo="legenda" style={styles.ratingTooltipText}>
-              • MC (Metacritic): nota da crítica especializada de 0 a 100.
+              {`• Metacritic: crítica especializada de 0 a 100 (${metacritic}/100).`}
+            </AppText>
+          )}
+          {averageRating !== '—' && metacritic !== null && (
+            <AppText tipo="legenda" style={styles.ratingTooltipText}>
+              {`• Nota exibida nas listas: ${averageRating}/10 (média combinada).`}
             </AppText>
           )}
           <AppText tipo="legenda" style={styles.ratingTooltipText}>
-            {`• ★ ${averageRating}: média exibida nas listas e filtros.`}
-          </AppText>
-          <AppText tipo="legenda" style={styles.ratingTooltipText}>
-            {`• Usuários NextWatch: ${hasCommunityRatings ? `${communityAverageLabel} (${formatUserRatingCount(communityCount)})` : 'N/A (ainda sem avaliações)'}.`}
+            {`• Comunidade NextWatch: ${hasCommunityRatings ? `${communityAverageLabel} (${formatUserRatingCount(communityCount)}) em escala de 0 a 5 estrelas.` : 'ainda sem avaliações (escala de 0 a 5 estrelas).'}`}
           </AppText>
         </View>
       </CollapsibleSection>

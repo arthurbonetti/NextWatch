@@ -85,11 +85,15 @@ export default function TitleDetailsScreen() {
                 : 'Título não encontrado'}
           </AppText>
           {controller.titleLoadError && (
-            <Pressable onPress={() => { void controller.retryTitle(); }} accessibilityRole="button">
+            <Pressable
+              style={({ pressed }) => [styles.notFoundAction, pressed && styles.pressed]}
+              onPress={() => { void controller.retryTitle(); }}
+              accessibilityRole="button">
               <AppText peso="forte" style={styles.link}>Tentar novamente</AppText>
             </Pressable>
           )}
           <Pressable
+            style={({ pressed }) => [styles.notFoundAction, pressed && styles.pressed]}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/explore'))}
             accessibilityRole="button">
             <AppText peso="forte" style={styles.link}>
@@ -139,7 +143,7 @@ export default function TitleDetailsScreen() {
           />
 
           <View style={styles.synopsisSection}>
-            <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
+            <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
               Sinopse
             </AppText>
 
@@ -166,13 +170,17 @@ export default function TitleDetailsScreen() {
             onPressService={controller.handleOpenService}
           />
 
-          <MovieProgressSection
-            titleName={title.title}
-            watched={controller.titleMarkedWatched}
-            isSerial={controller.isSerialTitle}
-            disabled={!controller.seriesProgress.ready}
-            onToggleWatched={controller.handleToggleTitleWatched}
-          />
+          {(!controller.isSerialTitle ||
+            (!controller.loadingRichDetails &&
+              (!controller.richDetails || controller.richDetails.seasons.length === 0))) && (
+            <MovieProgressSection
+              titleName={title.title}
+              watched={controller.titleMarkedWatched}
+              isSerial={controller.isSerialTitle}
+              disabled={!controller.seriesProgress.ready}
+              onToggleWatched={controller.handleToggleTitleWatched}
+            />
+          )}
 
           {controller.loadingRichDetails ? (
             <TitleDetailsSkeleton />
@@ -206,6 +214,9 @@ export default function TitleDetailsScreen() {
                     onToggleExpandSeason={controller.handleToggleExpandSeason}
                     onRetrySeasonEpisodes={controller.handleRetrySeasonEpisodes}
                     totalWatchedEpisodes={controller.seriesProgress.totalWatchedEpisodes}
+                    directWatched={controller.titleMarkedWatched}
+                    directWatchedDisabled={!controller.seriesProgress.ready}
+                    onToggleDirectWatched={controller.handleToggleTitleWatched}
                     isEpisodeWatched={controller.seriesProgress.isEpisodeWatched}
                     getSeasonWatchedCount={controller.seriesProgress.getSeasonWatchedCount}
                     isSeasonCompleted={controller.seriesProgress.isSeasonCompleted}
@@ -319,9 +330,9 @@ const createStyles = (theme: Theme) => ({
     paddingHorizontal: theme.spacing.md,
   },
   floatingTopIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: theme.touchTarget.min,
+    height: theme.touchTarget.min,
+    borderRadius: theme.touchTarget.min / 2,
     backgroundColor: withAlpha(theme.colors.bgSurface, 0.92),
     borderWidth: 1,
     borderColor: withAlpha(theme.colors.borderSubtle, 0.9),
@@ -389,6 +400,11 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.textPrimary,
     textAlign: 'center' as const,
   },
+  notFoundAction: {
+    minHeight: theme.touchTarget.min,
+    justifyContent: 'center' as const,
+    paddingHorizontal: 14,
+  },
   link: {
     color: theme.colors.accentLink,
     fontSize: 14,
@@ -409,8 +425,9 @@ const createStyles = (theme: Theme) => ({
     fontSize: 12.5,
   },
   richRetryButton: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    minHeight: theme.touchTarget.min,
+    justifyContent: 'center' as const,
+    paddingHorizontal: 12,
     borderRadius: theme.radius.pill,
     backgroundColor: theme.colors.savedActiveBg,
     borderWidth: 1,

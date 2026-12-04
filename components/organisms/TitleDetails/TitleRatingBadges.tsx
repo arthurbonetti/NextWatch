@@ -30,15 +30,15 @@ export function TitleMetacriticBadge({
         pressed && (isCard ? styles.pressed : styles.pagePressed),
       ]}
       accessibilityRole="button"
-      accessibilityLabel={isCard ? `Nota ${score} de 100 no Metacritic` : `Metacritic ${score} de 100`}>
+      accessibilityLabel={`Metacritic: ${score} de 100`}>
       <AppText peso="forte" tabular style={isCard ? styles.metacriticScore : styles.pageMetacriticScore}>
-        {score}
+        {score}/100
       </AppText>
       <AppText
         tipo={isCard ? undefined : 'legenda'}
         peso="forte"
         style={isCard ? styles.metacriticLabel : styles.pageMetacriticLabel}>
-        MC
+        Metacritic
       </AppText>
     </Pressable>
   );
@@ -60,44 +60,38 @@ export function TitleCommunityRatingBadge({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const isCard = presentation === 'card';
-  const emptyStyle = isCard ? styles.communityBadgeEmpty : styles.pageCommunityBadgeEmpty;
-  const valueStyle = isCard
-    ? (hasRatings ? styles.communityValueFilled : styles.communityValueEmpty)
-    : [styles.pageCommunityBadgeValue, !hasRatings && styles.pageCommunityBadgeValueEmpty];
-  const communityLabel = hasRatings
-    ? `Média dos usuários: ${averageLabel}`
-    : 'Média dos usuários: N/A';
+
+  if (!hasRatings) return null;
+
+  const communityLabel = `Comunidade NextWatch: ${averageLabel}`;
 
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         isCard ? styles.communityBadge : styles.pageCommunityBadge,
-        hasRatings ? styles.communityBadgeFilled : emptyStyle,
+        styles.communityBadgeFilled,
         pressed && (isCard ? styles.pressed : styles.pagePressed),
       ]}
       accessibilityRole="button"
-      accessibilityLabel={
-        hasRatings && !isCard
-          ? `${communityLabel}, ${formatUserRatingCount(ratingCount)}`
-          : communityLabel
-      }>
+      accessibilityLabel={`${communityLabel}, ${formatUserRatingCount(ratingCount)}`}>
       <MaterialIcons
-        name={hasRatings ? 'people' : 'people-outline'}
+        name="people"
         size={15}
-        color={hasRatings ? colors.badgeAccentText : colors.textMuted}
+        color={colors.badgeAccentText}
       />
-      <AppText peso="forte" tabular style={valueStyle}>
+      <AppText
+        peso="forte"
+        tabular
+        style={isCard ? styles.communityValueFilled : styles.pageCommunityBadgeValue}>
         {averageLabel}
       </AppText>
-      {!isCard && (
-        <AppText
-          tipo="legenda"
-          peso="semiforte"
-          style={[styles.pageCommunityBadgeLabel, !hasRatings && styles.pageCommunityBadgeLabelEmpty]}>
-          Usuários
-        </AppText>
-      )}
+      <AppText
+        tipo="legenda"
+        peso="semiforte"
+        style={isCard ? styles.communityLabelCard : styles.pageCommunityBadgeLabel}>
+        NextWatch
+      </AppText>
     </Pressable>
   );
 }
@@ -143,17 +137,14 @@ const createStyles = (theme: Theme) => ({
     backgroundColor: theme.colors.badgeAccentBg,
     borderColor: theme.colors.badgeAccentBorder,
   },
-  communityBadgeEmpty: {
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    borderColor: theme.colors.borderSubtle,
-  },
   communityValueFilled: {
     color: theme.colors.badgeAccentText,
     fontSize: theme.fontSizes.bodySm,
   },
-  communityValueEmpty: {
-    color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.bodySm,
+  communityLabelCard: {
+    color: theme.colors.badgeAccentText,
+    fontSize: theme.fontSizes.xs,
+    opacity: 0.9,
   },
   pagePressed: {
     opacity: 0.82,
@@ -185,23 +176,13 @@ const createStyles = (theme: Theme) => ({
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  pageCommunityBadgeEmpty: {
-    backgroundColor: theme.colors.bgSurface,
-    borderColor: theme.colors.borderSubtle,
-  },
   pageCommunityBadgeValue: {
     color: theme.colors.badgeAccentText,
     fontSize: 13.5,
-  },
-  pageCommunityBadgeValueEmpty: {
-    color: theme.colors.textSecondary,
   },
   pageCommunityBadgeLabel: {
     color: theme.colors.badgeAccentText,
     fontSize: 11,
     opacity: 0.85,
-  },
-  pageCommunityBadgeLabelEmpty: {
-    color: theme.colors.textMuted,
   },
 });

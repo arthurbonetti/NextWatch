@@ -18,6 +18,7 @@ import { HeaderAvatar } from '@/components/atoms/HeaderAvatar';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
+import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
@@ -45,15 +46,10 @@ export default function ProfileTabScreen() {
   const { user, signOut } = useAuth();
   const {
     profile,
-    activeSubscriptionsCount,
-    monthlyTotal,
-    watchedCount,
     historyCount,
     previewHistory,
     resolveHistoryTitle,
-    catalogCount,
     catalogStatus,
-    catalogErrorMessage,
     isRefreshingCatalog,
     handleRefreshCatalog,
     refreshSummary,
@@ -153,10 +149,8 @@ export default function ProfileTabScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
-        eyebrow="SUA CONTA"
-        title="Meu perfil"
+        title="Perfil"
         scrolled={scrolled}
-        rightSlotAlign="start"
         rightSlot={
           <HeaderAvatar
             name={profile?.name ?? user?.name}
@@ -186,8 +180,17 @@ export default function ProfileTabScreen() {
                 avatarUrl={profile?.avatarUrl}
               />
             </View>
-            <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.name}>{profile?.name ?? user?.name ?? 'Usuário'}</AppText>
-            <AppText tipo="legenda" style={styles.muted}>{user?.email ?? ''}</AppText>
+            <AppText
+              tipo="subtitulo"
+              familia="editorial"
+              peso="forte"
+              numberOfLines={2}
+              style={styles.name}>
+              {profile?.name ?? user?.name ?? 'Usuário'}
+            </AppText>
+            <AppText tipo="legenda" numberOfLines={1} ellipsizeMode="middle" style={styles.muted}>
+              {user?.email ?? ''}
+            </AppText>
             <Pressable
               onLayout={handleEditButtonLayout}
               style={({ pressed }) => [styles.editProfileButton, pressed && styles.pressed]}
@@ -201,41 +204,6 @@ export default function ProfileTabScreen() {
         </FadeInBlock>
 
         <FadeInBlock delay={35}>
-          <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Resumo da sua conta</AppText>
-          <View style={styles.stats}>
-            <View style={styles.stat}>
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.number}>{activeSubscriptionsCount}</AppText>
-              <AppText tipo="legenda" style={styles.muted}>assinaturas</AppText>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.stat}>
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.number}>{watchedCount}</AppText>
-              <AppText tipo="legenda" style={styles.muted}>assistidos</AppText>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.stat}>
-              <AppText tipo="subtitulo" peso="forte" tabular style={styles.number}>
-                <AppText tipo="legenda" peso="semiforte" style={styles.currencyPrefix}>R$ </AppText>
-                {monthlyTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </AppText>
-              <AppText tipo="legenda" style={styles.muted}>por mês</AppText>
-            </View>
-          </View>
-        </FadeInBlock>
-
-        <FadeInBlock delay={70}>
-          <Pressable
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            onPress={() => setGuideOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Abrir guia de primeiros passos">
-            <MaterialIcons name="auto-awesome" size={22} color={colors.accentLink} />
-            <AppText peso="forte" style={styles.rowText}>Guia de primeiros passos</AppText>
-            <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
-          </Pressable>
-        </FadeInBlock>
-
-        <FadeInBlock delay={90}>
           <View style={styles.appearanceCard}>
             <View style={styles.appearanceHeader}>
               <View style={styles.appearanceIconBox}>
@@ -291,11 +259,11 @@ export default function ProfileTabScreen() {
           </View>
         </FadeInBlock>
 
-        <FadeInBlock delay={105}>
+        <FadeInBlock delay={70}>
           <View style={styles.historySection}>
             <View style={styles.historyHeader}>
               <View style={styles.historyHeaderCopy}>
-                <AppText tipo="subtitulo" peso="forte" style={styles.historyTitle}>Histórico de sorteios</AppText>
+                <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.historyTitle}>Histórico de sorteios</AppText>
                 <AppText tipo="legenda" style={styles.muted}>
                   {historyCount === 0
                     ? 'Seus últimos sorteios na Roleta'
@@ -342,33 +310,25 @@ export default function ProfileTabScreen() {
           </View>
         </FadeInBlock>
 
-        <FadeInBlock delay={140}>
-          <View style={styles.catalogNotice}>
-            <View style={styles.catalogNoticeCopy}>
-              <AppText tipo="legenda" peso="forte" style={styles.catalogNoticeTitle}>
-                {isRefreshingCatalog || catalogStatus === 'loading'
-                  ? 'Atualizando catálogo…'
-                  : catalogStatus === 'ready'
-                    ? 'Catálogo sincronizado no banco'
-                    : catalogStatus === 'needs-api-key'
-                      ? 'Catálogo de demonstração'
-                      : 'Falha ao atualizar catálogo'}
-              </AppText>
-              <AppText tipo="legenda" style={styles.catalogNoticeText}>
-                {isRefreshingCatalog || catalogStatus === 'loading'
-                  ? 'Sincronizando títulos dos seus streamings ativos.'
-                  : catalogStatus === 'ready'
-                    ? `${formatCount(catalogCount)} títulos sincronizados · disponibilidade no Brasil`
-                    : catalogStatus === 'needs-api-key'
-                      ? 'Configure o Supabase para sincronizar todo o catálogo do TMDB automaticamente.'
-                      : catalogErrorMessage ?? 'Confira a conexão e tente novamente.'}
-              </AppText>
-            </View>
+        <FadeInBlock delay={105}>
+          <View style={styles.helpSection}>
+            <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Ajuda</AppText>
+
+            <Pressable
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+              onPress={() => setGuideOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir guia de primeiros passos">
+              <MaterialIcons name="auto-awesome" size={22} color={colors.accentLink} />
+              <AppText peso="forte" style={styles.rowText}>Guia de primeiros passos</AppText>
+              <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
+            </Pressable>
+
             <Pressable
               style={({ pressed }) => [
-                styles.refreshButton,
-                isRefreshingCatalog && styles.refreshButtonDisabled,
-                pressed && styles.pressed,
+                styles.row,
+                isRefreshingCatalog && styles.refreshRowBusy,
+                pressed && !isRefreshingCatalog && styles.pressed,
               ]}
               onPress={() => { void handleRefreshCatalog(); }}
               disabled={isRefreshingCatalog}
@@ -377,16 +337,34 @@ export default function ProfileTabScreen() {
               accessibilityLabel="Atualizar catálogo">
               <SpinningIcon
                 name="refresh"
-                size={20}
+                size={22}
                 color={colors.accentLink}
                 spinning={isRefreshingCatalog}
               />
+              <View style={styles.helpRowCopy}>
+                <AppText peso="forte" style={styles.helpRowTitle}>
+                  {isRefreshingCatalog || catalogStatus === 'loading'
+                    ? 'Atualizando catálogo…'
+                    : 'Atualizar catálogo'}
+                </AppText>
+                <AppText tipo="legenda" style={styles.muted}>
+                  {catalogStatus === 'error'
+                    ? 'Não foi possível atualizar agora. Toque para tentar novamente.'
+                    : 'Recarregar os títulos dos seus streamings ativos'}
+                </AppText>
+              </View>
             </Pressable>
           </View>
 
           <View style={styles.accountDangerSection}>
             <View style={styles.sectionDivider} />
-            {logoutError ? <AppText accessibilityRole="alert">{logoutError}</AppText> : null}
+            {logoutError ? (
+              <StatusFeedbackBanner
+                tone="error"
+                message={logoutError}
+                style={styles.logoutErrorBanner}
+              />
+            ) : null}
             <Pressable
               style={({ pressed }) => [styles.logoutCard, pressed && styles.pressed]}
               onPress={() => { void handleSignOut(); }}
@@ -410,7 +388,7 @@ export default function ProfileTabScreen() {
         variant="center"
         onClose={() => setGuideOpen(false)}>
         <View style={styles.guide}>
-          <AppText tipo="subtitulo" familia="editorial" peso="forte" accessibilityRole="header">
+          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte">
             Guia de primeiros passos
           </AppText>
           <AppText style={styles.muted}>
@@ -434,7 +412,7 @@ const createStyles = (theme: Theme) => ({
   profileCard: { alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderRadius: 22, borderWidth: 1, borderColor: theme.colors.borderSubtle, paddingVertical: 22, paddingHorizontal: 20, marginBottom: 22 },
   avatarWrap: { marginBottom: 12 },
   editProfileButton: {
-    minHeight: 42,
+    minHeight: theme.touchTarget.min,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -448,23 +426,21 @@ const createStyles = (theme: Theme) => ({
     borderColor: theme.colors.borderSubtle,
   },
   editProfileText: { color: theme.colors.accentLink, fontSize: 13 },
-  name: { color: theme.colors.textPrimary, fontSize: 22, lineHeight: 27, letterSpacing: -0.3, marginBottom: 3 },
+  name: { color: theme.colors.textPrimary, fontSize: 22, lineHeight: 27, letterSpacing: -0.3, textAlign: 'center' as const, marginBottom: 3 },
   muted: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 18 },
   sectionTitle: { color: theme.colors.textPrimary, fontSize: 18, lineHeight: 23, marginBottom: 12 },
-  stats: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-around' as const, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderRadius: 18, paddingVertical: 16, paddingHorizontal: 8, marginBottom: 20 },
-  stat: { flex: 1, alignItems: 'center' as const },
-  statDivider: { width: 1, height: 34, backgroundColor: theme.colors.borderSubtle },
-  number: { color: theme.colors.textPrimary, textAlign: 'center' as const, fontSize: 18, lineHeight: 24, marginBottom: 2 },
-  currencyPrefix: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
-  row: { minHeight: 58, flexDirection: 'row' as const, alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderRadius: 16, paddingHorizontal: 16, marginBottom: 10 },
+  row: { minHeight: 58, flexDirection: 'row' as const, alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 10 },
   rowText: { color: theme.colors.textPrimary, flex: 1, fontSize: 15, lineHeight: 20, marginLeft: 12 },
+  helpSection: { marginTop: 4 },
+  helpRowCopy: { flex: 1, marginLeft: 12, gap: 2 },
+  helpRowTitle: { color: theme.colors.textPrimary, fontSize: 15, lineHeight: 20 },
+  refreshRowBusy: { opacity: 0.7 },
   appearanceCard: {
     backgroundColor: theme.colors.bgSurface,
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
     borderRadius: 16,
     padding: 14,
-    marginTop: 4,
     marginBottom: 8,
     gap: 12,
   },
@@ -501,7 +477,7 @@ const createStyles = (theme: Theme) => ({
   },
   themeOption: {
     flex: 1,
-    minHeight: 40,
+    minHeight: theme.touchTarget.min,
     borderRadius: 10,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -524,38 +500,11 @@ const createStyles = (theme: Theme) => ({
   historyHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 10, marginBottom: 12 },
   historyHeaderCopy: { flex: 1 },
   historyTitle: { color: theme.colors.textPrimary, fontSize: 18, lineHeight: 23 },
-  seeAllLinkBtn: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, paddingVertical: 6, paddingLeft: 8 },
+  seeAllLinkBtn: { minHeight: theme.touchTarget.min, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, paddingLeft: 8 },
   seeAllText: { color: theme.colors.accentLink, fontSize: 14, lineHeight: 19 },
   historyList: { gap: 8 },
-  catalogNotice: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    marginTop: 4,
-  },
-  catalogNoticeCopy: { flex: 1 },
-  catalogNoticeTitle: { color: theme.colors.textPrimary, fontSize: 13.5, lineHeight: 18, marginBottom: 2 },
-  catalogNoticeText: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
-  refreshButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    borderRadius: 12,
-    backgroundColor: theme.colors.bgSurface,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-  },
-  refreshButtonDisabled: {
-    opacity: 0.6,
-  },
-  accountDangerSection: { marginTop: 22 },
+  accountDangerSection: { marginTop: 14 },
+  logoutErrorBanner: { marginBottom: 12 },
   sectionDivider: { height: 1, backgroundColor: theme.colors.borderSubtle, marginBottom: 18 },
   logoutCard: {
     minHeight: 58,
