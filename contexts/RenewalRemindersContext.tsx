@@ -1,10 +1,11 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import type { Subscription } from '@/types/subscription';
 import {
+  requestStartupNotificationPermission,
   setRenewalReminderAccount,
   supportsRenewalReminders,
   syncRenewalReminders,
@@ -80,6 +81,10 @@ function NativeRenewalRemindersProvider({ children }: PropsWithChildren) {
   }, [authReady, knownSubscriptions, owner]);
 
   useEffect(() => {
+    void requestStartupNotificationPermission();
+  }, []);
+
+  useEffect(() => {
     sync(false);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') sync(false);
@@ -114,8 +119,18 @@ function NativeRenewalRemindersProvider({ children }: PropsWithChildren) {
   );
 }
 
+function StartupNotificationPermissionOnly({ children }: PropsWithChildren) {
+  useEffect(() => {
+    void requestStartupNotificationPermission();
+  }, []);
+  return children;
+}
+
 export function RenewalRemindersProvider({ children }: PropsWithChildren) {
-  if (!supportsRenewalReminders) return children;
+  if (!supportsRenewalReminders) {
+    if (Platform.OS === 'web') return children;
+    return <StartupNotificationPermissionOnly>{children}</StartupNotificationPermissionOnly>;
+  }
   return <NativeRenewalRemindersProvider>{children}</NativeRenewalRemindersProvider>;
 }
 

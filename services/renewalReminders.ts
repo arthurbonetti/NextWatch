@@ -28,6 +28,7 @@ export type RenewalPermission = 'granted' | 'request' | 'denied' | 'settings';
 
 let accountId: string | null = null;
 let requestedPermission = false;
+let startupPermissionPrompted = false;
 let accountVersion = 0;
 let queue = Promise.resolve();
 
@@ -111,6 +112,23 @@ async function ensureRenewalChannel() {
       name: 'Renovações de assinaturas',
       importance: Notifications.AndroidImportance.DEFAULT,
     }));
+}
+
+export function requestStartupNotificationPermission(): Promise<void> {
+  if (Platform.OS === 'web' || startupPermissionPrompted) return Promise.resolve();
+  startupPermissionPrompted = true;
+  return enqueue(async () => {
+    try {
+      const permission = await Notifications.getPermissionsAsync();
+      if (!isGranted(permission) && permission.canAskAgain) {
+        if (Platform.OS === 'android') await ensureRenewalChannel();
+        await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true } });
+        requestedPermission = true;
+      }
+    } catch {
+      // Não bloqueia a abertura do app se o diálogo do sistema falhar.
+    }
+  });
 }
 
 async function getRenewalPermission(prompt: boolean, isCurrent: () => boolean): Promise<RenewalPermission> {
