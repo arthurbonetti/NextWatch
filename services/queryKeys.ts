@@ -17,6 +17,7 @@ export const queryKeys = {
   catalogPage: (providerKey: string, filtersKey: string) => ['catalogPage', providerKey, filtersKey] as const,
   rouletteCount: (providerKey: string, filtersKey: string) => ['rouletteCount', providerKey, filtersKey] as const,
   catalogSearch: (normalizedQuery: string) => ['catalogSearch', normalizedQuery] as const,
+  catalogTitlesBatch: (idsKey: string) => ['catalogTitlesBatch', idsKey] as const,
   titleById: (titleId: string) => ['titleById', titleId] as const,
   relatedTitle: (titleId: string) => ['relatedTitle', titleId] as const,
   titleDetails: (titleId: string) => ['titleDetails', titleId] as const,

@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
@@ -17,6 +16,7 @@ import {
   getLocalSubscriptionsCache,
   getSubscriptionsStorageKey,
   hydrateLocalSubscriptions,
+  persistSubscriptions,
   setLocalSubscriptionsCache,
   subscribeLocalCache,
 } from '@/services/subscriptionsLocalCache';
@@ -34,10 +34,6 @@ type SubscriptionChange =
   | { type: 'toggle' | 'remove'; id: string };
 
 const EMPTY_SUBSCRIPTIONS: Subscription[] = [];
-
-function persistSubscriptions(storageKey: string, subscriptions: Subscription[]) {
-  return AsyncStorage.setItem(storageKey, JSON.stringify(subscriptions)).then(() => true, () => false);
-}
 
 function prepareSubscriptionChange(change: SubscriptionChange) {
   return { change, cacheVersion: getSessionQueryCacheVersion() };

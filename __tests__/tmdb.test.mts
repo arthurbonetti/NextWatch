@@ -49,6 +49,8 @@ const {
   extractProvidersFromDetails,
   fetchAllCatalogForProviders,
   fetchTitleById,
+  fetchTvSeasonEpisodes,
+  getCachedTvSeasonEpisodes,
   loadRichTitleDetails,
   loadTitleById,
   loadTitleDuration,
@@ -70,6 +72,37 @@ function rejectOnAbort(signal: AbortSignal) {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   });
 }
+
+test('season requests share the query cache and one caller can abort independently', { timeout: 2000 }, async (t) => {
+  const { queryClient } = await import('../services/queryClient.ts');
+  const { queryKeys } = await import('../services/queryKeys.ts');
+  const titleId = 'tmdb-tv-8001';
+  const queryKey = queryKeys.seasonEpisodes(titleId, 1);
+  t.after(() => queryClient.removeQueries({ queryKey }));
+  const controller = new AbortController();
+  const started = Promise.withResolvers<AbortSignal>();
+  const response = Promise.withResolvers<Response>();
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (_url, init: RequestInit) => {
+    assert.equal(readProxyCall(init).endpoint, '/tv/8001/season/1');
+    started.resolve(init.signal!);
+    return response.promise;
+  });
+
+  const cancelled = fetchTvSeasonEpisodes(titleId, 1, { signal: controller.signal });
+  const active = fetchTvSeasonEpisodes(titleId, 1);
+  const requestSignal = await started.promise;
+  controller.abort();
+  await assert.rejects(cancelled, { name: 'AbortError' });
+  assert.equal(requestSignal.aborted, false);
+
+  response.resolve(Response.json({ episodes: [{ episode_number: 1, name: 'Piloto' }] }));
+  const episodes = await active;
+  assert.equal(episodes[0]?.name, 'Piloto');
+  assert.equal(queryClient.getQueryData(queryKey), episodes);
+  assert.equal(getCachedTvSeasonEpisodes(titleId, 1), episodes);
+  assert.equal(await fetchTvSeasonEpisodes(titleId, 1), episodes);
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
 
 test('search publishes both media types before progressively enriching providers', { timeout: 2000 }, async (t) => {
   const releaseTvSearch = Promise.withResolvers<void>();

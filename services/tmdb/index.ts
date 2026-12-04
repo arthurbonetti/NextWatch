@@ -7,6 +7,7 @@ export type {
 } from '@/types/media';
 export { getDynamicProviderLogo, tmdbImageUri } from '@/utils/tmdbImage';
 
+export { fetchAllCatalogForProviders } from './catalogFetch';
 export {
   createAbortError,
   getDevCatalogMetrics,
@@ -29,25 +30,6 @@ export {
   TMDB_STATUS_LABELS,
 } from './constants';
 export {
-  fetchAllCatalogForProviders,
-  fetchRichTitleDetails,
-  fetchTitleById,
-  fetchTitleDuration,
-  fetchTitleTrailerUrl,
-  fetchTvSeasonEpisodes,
-  findCachedRelatedTitle,
-  getCachedRichTitleDetails,
-  getCachedTitleDuration,
-  getCachedTitleTotalEpisodes,
-  getCachedTitleTrailerUrl,
-  getCachedTvSeasonEpisodes,
-  loadRichTitleDetails,
-  loadTitleById,
-  loadTitleDuration,
-  loadTitleTrailerUrl,
-  loadTvSeasonEpisodes,
-} from './details';
-export {
   extractBrCertification,
   extractRegularTmdbSeasons,
   formatEpisodesCount,
@@ -69,10 +51,26 @@ export {
   matchCanonicalProviderName,
 } from './providers';
 export {
+  fetchTvSeasonEpisodes,
+  getCachedTvSeasonEpisodes,
+  loadTvSeasonEpisodes,
+} from './seasonEpisodes';
+export {
   mergeTitleIntoCatalog,
   searchCatalogTitles,
   searchStaticCatalog,
 } from './search';
+export { fetchRichTitleDetails, getCachedRichTitleDetails, loadRichTitleDetails } from './titleDetails';
+export { fetchTitleById, findCachedRelatedTitle, loadTitleById } from './titleLookup';
+export {
+  fetchTitleDuration,
+  fetchTitleTrailerUrl,
+  getCachedTitleDuration,
+  getCachedTitleTotalEpisodes,
+  getCachedTitleTrailerUrl,
+  loadTitleDuration,
+  loadTitleTrailerUrl,
+} from './titleMetadata';
 export {
   CatalogBackendNotConfiguredError,
   type CatalogFetchResult,

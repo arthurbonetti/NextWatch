@@ -1,10 +1,16 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-import type { Subscription } from '@/types/subscription';
+import { createVersionedStorage } from '@/services/offlineStore';
 import { isSubscription } from '@/services/repositories/subscriptionsRepo';
 import { registerSessionSignOutHandler, registerSessionUserChangeHandler } from '@/services/sessionLifecycle';
+import type { Subscription } from '@/types/subscription';
 
 const BASE_STORAGE_KEY = '@nextwatch/subscriptions';
+const subscriptionsStorage = createVersionedStorage<Subscription[] | null>({
+  version: 1,
+  parse: (data) => Array.isArray(data) ? data.filter(isSubscription) : null,
+  fallback: null,
+});
+
+export const persistSubscriptions = subscriptionsStorage.write;
 
 const localSubscriptionsCache = new Map<string, Subscription[] | null>();
 const localHydrationInFlight = new Map<string, Promise<Subscription[] | null>>();
@@ -54,16 +60,6 @@ export function clearSubscriptionsLocalCache(): void {
 registerSessionSignOutHandler('subscriptions', clearSubscriptionsLocalCache);
 registerSessionUserChangeHandler('subscriptions', clearSubscriptionsLocalCache);
 
-function parseStoredSubscriptionsEntry(raw: string | null): Subscription[] | null {
-  if (raw === null) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isSubscription) : null;
-  } catch {
-    return null;
-  }
-}
-
 export function hydrateLocalSubscriptions(
   userId: string,
   storageKey: string,
@@ -79,9 +75,9 @@ export function hydrateLocalSubscriptions(
   }
 
   const writeSeqAtStart = localCacheWriteSeq.get(userId) ?? 0;
-  const promise = AsyncStorage.getItem(storageKey)
-    .then((raw) => {
-      const parsed = parseStoredSubscriptionsEntry(raw);
+  const promise = subscriptionsStorage.read(storageKey)
+    .catch(() => null)
+    .then((parsed) => {
       if (
         localHydrationInFlight.get(userId) === promise &&
         (localCacheWriteSeq.get(userId) ?? 0) === writeSeqAtStart &&
@@ -90,16 +86,6 @@ export function hydrateLocalSubscriptions(
         setLocalSubscriptionsCache(userId, parsed);
       }
       return parsed;
-    })
-    .catch(() => {
-      if (
-        localHydrationInFlight.get(userId) === promise &&
-        (localCacheWriteSeq.get(userId) ?? 0) === writeSeqAtStart &&
-        localSubscriptionsCache.get(userId) === undefined
-      ) {
-        setLocalSubscriptionsCache(userId, null);
-      }
-      return null;
     })
     .finally(() => {
       if (localHydrationInFlight.get(userId) === promise) {

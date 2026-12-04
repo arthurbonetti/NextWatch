@@ -32,6 +32,7 @@ test('ratings stay scoped to the incoming account and pending writes are cleared
   const {
     getPersonalRatingCacheVersion,
     getPersonalRatingStorageKey,
+    readCachedPersonalRating,
     writeCachedPersonalRating,
   } = await import('../services/personalRatingCache.ts');
 
@@ -42,6 +43,7 @@ test('ratings stay scoped to the incoming account and pending writes are cleared
 
   await runSessionUserChangeHandlers('user-b');
   assert.deepEqual([...entries.keys()], [current, guest]);
+  assert.equal(await readCachedPersonalRating(guest), 3);
 
   const version = getPersonalRatingCacheVersion();
   const write = writeCachedPersonalRating(current, 4, version);
@@ -50,4 +52,25 @@ test('ratings stay scoped to the incoming account and pending writes are cleared
   heldWrite.resolve();
   await Promise.all([write, signOut]);
   assert.equal(entries.size, 0);
+});
+
+test('personal ratings read legacy numbers and persist versioned values, including zero stars', async () => {
+  const { entries, heldWrite } = await import(storageStub);
+  const {
+    getPersonalRatingCacheVersion,
+    getPersonalRatingStorageKey,
+    readCachedPersonalRating,
+    writeCachedPersonalRating,
+  } = await import('../services/personalRatingCache.ts');
+  const key = getPersonalRatingStorageKey(null, 'rated-title');
+  const version = getPersonalRatingCacheVersion();
+  heldWrite.resolve();
+
+  entries.set(key, '8');
+  assert.equal(await readCachedPersonalRating(key), 4);
+  assert.equal(await writeCachedPersonalRating(key, 0, version), true);
+  assert.deepEqual(JSON.parse(entries.get(key)!), { __v: 1, data: 0 });
+  assert.equal(await readCachedPersonalRating(key), 0);
+  assert.equal(await writeCachedPersonalRating(key, null, version), true);
+  assert.equal(entries.has(key), false);
 });
