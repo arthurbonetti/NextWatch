@@ -70,7 +70,7 @@ type AuthContextValue = {
   isPasswordRecovery: boolean;
   needsPostSignupOnboarding: boolean;
   signIn: (email: string, password: string) => Promise<boolean>;
-  signUp: (name: string, email: string, password: string) => Promise<RegistrationResult['status'] | 'error'>;
+  signUp: (name: string, email: string, password: string, birthDate: string) => Promise<RegistrationResult['status'] | 'error'>;
   signOut: () => Promise<{ remoteRevocationPending: boolean }>;
   updatePassword: (payload: UpdatePasswordPayload) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
@@ -285,9 +285,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const signUp = useCallback(
-    (name: string, email: string, password: string) =>
+    (name: string, email: string, password: string, birthDate: string) =>
       runAuthAction(
-        () => registerAccount({ name, email, password }),
+        () => registerAccount({ name, email, password, birthDate }),
         'Não foi possível criar sua conta. Tente novamente.',
         true,
       ),

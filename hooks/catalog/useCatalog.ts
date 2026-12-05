@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { getAllGenres, getDrawGenres, getTitleServices } from '@/constants/catalog';
 import { CATALOG } from '@/constants/fallbackCatalog';
 import { useAuth } from '@/contexts/AuthContext';
+import { useContentRating } from '@/hooks/useContentRating';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { queryKeys } from '@/services/queryKeys';
 import { type CatalogSummary, fetchCatalogSummary } from '@/services/repositories/catalogRepo';
@@ -18,6 +19,7 @@ export type CatalogStatus = 'loading' | 'ready' | 'needs-api-key' | 'error';
 export function useCatalog() {
   const { token } = useAuth();
   const hasAuthSession = Boolean(token);
+  const { effectiveRating, ratingScope, isError: ratingError, retry: retryRating } = useContentRating();
   const backendConfigured = hasCatalogBackend();
   const {
     subscriptions, storageReady, errorMessage: subscriptionsError, refreshSubscriptions,
@@ -41,7 +43,7 @@ export function useCatalog() {
     () => (providerKey ? providerKey.split('|') : EMPTY_STRINGS),
     [providerKey],
   );
-  const summaryKey = useMemo(() => queryKeys.catalogSummary(providerKey), [providerKey]);
+  const summaryKey = useMemo(() => queryKeys.catalogSummary(providerKey, ratingScope), [providerKey, ratingScope]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -54,7 +56,7 @@ export function useCatalog() {
   const { data, isLoading, isFetching, isError } = useQuery<CatalogSummary>({
     queryKey: summaryKey,
     networkMode: 'always',
-    enabled: Boolean(hasAuthSession && backendConfigured && storageReady && activeProviders.length > 0),
+    enabled: Boolean(hasAuthSession && ratingScope && backendConfigured && storageReady && activeProviders.length > 0),
     staleTime: 1000 * 60 * 15,
     gcTime: 1000 * 60 * 60,
     refetchOnWindowFocus: false,
@@ -64,7 +66,7 @@ export function useCatalog() {
   });
 
   const fallbackMeta = useMemo(() => {
-    if (backendConfigured || !hasAuthSession || activeProviders.length === 0) return null;
+    if (backendConfigured || !hasAuthSession || effectiveRating !== 18 || activeProviders.length === 0) return null;
     const activeSet = new Set(activeProviders);
     const matching = CATALOG.filter((item) =>
       getTitleServices(item).some((service) => activeSet.has(service)),
@@ -80,7 +82,7 @@ export function useCatalog() {
       availableGenres: getAllGenres(matching),
       drawGenres: getDrawGenres(eligible),
     };
-  }, [activeProviders, backendConfigured, hasAuthSession]);
+  }, [activeProviders, backendConfigured, effectiveRating, hasAuthSession]);
 
   const titles = useMemo(() => {
     if (!hasAuthSession || activeProviders.length === 0) return EMPTY_TITLES;
@@ -114,7 +116,8 @@ export function useCatalog() {
     if (!hasAuthSession || !backendConfigured) {
       return 'needs-api-key';
     }
-    if (!storageReady) {
+    if (ratingError && !ratingScope) return 'error';
+    if (!storageReady || !ratingScope) {
       return 'loading';
     }
     if (activeProviders.length === 0) {
@@ -130,11 +133,11 @@ export function useCatalog() {
       return 'loading';
     }
     return 'loading';
-  }, [activeProviders.length, backendConfigured, data, hasAuthSession, isError, isFetching, isLoading, storageReady, subscriptionsError]);
+  }, [activeProviders.length, backendConfigured, data, hasAuthSession, isError, isFetching, isLoading, ratingError, ratingScope, storageReady, subscriptionsError]);
 
   const errorMessage = hasAuthSession
     ? (subscriptionsError ??
-      (isError && !isFetching ? 'Não foi possível atualizar o catálogo.' : null))
+      ((ratingError && !ratingScope) || (isError && !isFetching) ? 'Não foi possível atualizar o catálogo.' : null))
     : null;
 
   const titlesById = useMemo(() => {
@@ -148,20 +151,23 @@ export function useCatalog() {
   const findTitle = useCallback(
     (id: string) =>
       titlesById.get(id) ??
-      queryClient.getQueryData<MediaTitle>(queryKeys.titleById(id)) ??
-      queryClient.getQueryData<MediaTitle>(queryKeys.relatedTitle(id)),
-    [queryClient, titlesById],
+      (effectiveRating === 18
+        ? queryClient.getQueryData<MediaTitle>(queryKeys.titleById(id)) ??
+          queryClient.getQueryData<MediaTitle>(queryKeys.relatedTitle(id))
+        : undefined),
+    [effectiveRating, queryClient, titlesById],
   );
 
   const refreshCatalog = useCallback(async () => {
     if (!hasAuthSession || !storageReady) return;
-    await refreshSubscriptions();
+    await Promise.all([refreshSubscriptions(), retryRating()]);
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['catalogSummary'] }),
+      queryClient.invalidateQueries({ queryKey: ['dailyCatalogTitles'] }),
       queryClient.invalidateQueries({ queryKey: ['catalogPage'] }),
       queryClient.invalidateQueries({ queryKey: ['rouletteCount'] }),
     ]);
-  }, [hasAuthSession, queryClient, refreshSubscriptions, storageReady]);
+  }, [hasAuthSession, queryClient, refreshSubscriptions, retryRating, storageReady]);
 
   return {
     titles,
@@ -173,6 +179,7 @@ export function useCatalog() {
     lastSyncedAt,
     activeProviders,
     providerKey,
+    ratingScope,
     status,
     isFetchingCatalog: Boolean(
       hasAuthSession && backendConfigured && activeProviders.length > 0 && isFetching,

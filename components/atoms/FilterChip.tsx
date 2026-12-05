@@ -20,6 +20,7 @@ type FilterChipProps = {
   label: string;
   icon?: MaterialIconName;
   selected: boolean;
+  disabled?: boolean;
   onPress: () => void;
   accessibilityRole?: AccessibilityRole;
   accessibilityLabel?: string;
@@ -33,6 +34,7 @@ export function FilterChip({
   label,
   icon,
   selected,
+  disabled = false,
   onPress,
   accessibilityRole = 'button',
   accessibilityLabel,
@@ -91,16 +93,18 @@ export function FilterChip({
   return (
     <Pressable
       onPress={handlePress}
+      disabled={disabled}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       {...(checkable
-        ? selectionKeyboardProps(accessibilityRole !== 'radio' || selected)
+        ? selectionKeyboardProps(!disabled && (accessibilityRole !== 'radio' || selected))
         : undefined)}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel ?? label}
+      aria-disabled={disabled || undefined}
       aria-checked={checkable ? selected : undefined}
       aria-selected={checkable ? undefined : selected}
-      style={styles.pressable}>
+      style={[styles.pressable, disabled && styles.disabled]}>
       <Animated.View style={[styles.chip, containerAnimatedStyle]}>
         {icon && (
           <MaterialIcons
@@ -125,6 +129,7 @@ const createStyles = (theme: Theme) => ({
   pressable: {
     flexShrink: 0,
   },
+  disabled: { opacity: 0.55 },
   chip: {
     minHeight: theme.touchTarget.min,
     flexDirection: 'row' as const,

@@ -59,6 +59,7 @@ export function useExploreCatalog() {
     availableServices,
     availableGenres,
     activeProviders,
+    ratingScope,
     status: catalogStatus,
     isFetchingCatalog,
     errorMessage: catalogError,
@@ -139,9 +140,9 @@ export function useExploreCatalog() {
   );
 
   const pageQuery = useInfiniteQuery<CatalogPageResult>({
-    queryKey: queryKeys.catalogPage(targetProvidersKey, filtersKey),
+    queryKey: queryKeys.catalogPage(targetProvidersKey, filtersKey, ratingScope),
     networkMode: 'always',
-    enabled: Boolean(hasAuthSession && backendConfigured && storageReady && targetProviders.length > 0),
+    enabled: Boolean(hasAuthSession && ratingScope && backendConfigured && storageReady && targetProviders.length > 0),
     initialPageParam: 0,
     staleTime: 1000 * 60 * 15,
     gcTime: 1000 * 60 * 60,

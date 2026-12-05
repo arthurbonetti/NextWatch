@@ -16,6 +16,7 @@ import {
   useTitleById,
   useTitleDetails,
 } from '@/hooks/useCatalog';
+import { useContentRating } from '@/hooks/useContentRating';
 import { useMyList } from '@/hooks/useMyList';
 import { usePersonalRating } from '@/hooks/usePersonalRating';
 import { useSeriesProgress } from '@/hooks/useSeriesProgress';
@@ -38,22 +39,25 @@ import { hasWatchedAnyPart } from '@/utils/watchedProgress';
 export function useTitleDetailsController(rawId: string | string[] | undefined) {
   const { user, token, authReady, isPasswordRecovery } = useAuth();
   const { findTitle } = useCatalog();
+  const { effectiveRating } = useContentRating();
+  const unrestricted = effectiveRating === 18;
   const { isSaved, toggleSavedTitle, findSavedTitle, storageReady } = useMyList();
   const { subscriptions } = useSubscriptions();
 
   const normalizedId = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
   const [savedSnapshot, setSavedSnapshot] = useState<MediaTitle | null>(null);
 
+  const allowedSnapshot = unrestricted && savedSnapshot?.id === normalizedId ? savedSnapshot : undefined;
   const liveTitle = normalizedId
-    ? (findTitle(normalizedId) ?? findSavedTitle(normalizedId))
+    ? (findTitle(normalizedId) ?? (unrestricted ? findSavedTitle(normalizedId) : undefined))
     : undefined;
   const titleByIdQuery = useTitleById(
     normalizedId,
-    Boolean(normalizedId && !liveTitle && savedSnapshot?.id !== normalizedId),
+    Boolean(normalizedId && !liveTitle && !allowedSnapshot),
   );
   const fallbackTitle = titleByIdQuery.data ?? undefined;
   const title =
-    liveTitle ?? (savedSnapshot?.id === normalizedId ? savedSnapshot : undefined) ?? fallbackTitle;
+    liveTitle ?? allowedSnapshot ?? fallbackTitle;
   const resolvingFallback = Boolean(
     normalizedId && !title && (titleByIdQuery.isPending || titleByIdQuery.isFetching),
   );

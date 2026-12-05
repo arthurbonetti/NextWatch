@@ -13,6 +13,7 @@ const unsubscribed = mediaFixture('tv:3', { kind: 'Série', icon: 'live-tv', ser
 const tooLow = mediaFixture('tv:4', { kind: 'Série', icon: 'live-tv', imdbRating: '4.0' });
 const otherGenre = mediaFixture('tv:5', { kind: 'Série', icon: 'live-tv', genres: ['Comédia'] });
 const catalog = {
+  ratingScope: 'adult',
   titles: [movie, series, watched, unsubscribed, tooLow, otherGenre],
   totalCount: 40, eligibleCount: 30, drawGenres: ['Drama'], isFetchingCatalog: false,
 };
@@ -286,4 +287,28 @@ test('toques simultâneos no sorteio direto local publicam um único resultado',
   });
   assert.equal(hook.current.phase, 'resultado');
   assert.equal(hook.current.spinSession?.spinKey, 1);
+});
+
+test('trocar o limite fecha resultados anteriores e cancela o sorteio em andamento', async (t) => {
+  backend = true;
+  requests.length = 0;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  const initialScope = catalog.ratingScope;
+  t.after(() => { catalog.ratingScope = initialScope; });
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+  await act(() => hook.current.handleDrawPress());
+  await act(() => requests[0].resolve({ winner: movie, candidates: [movie], eligibleCount: 1 }));
+  assert.equal(hook.current.spinSession?.winner, movie);
+
+  await act(() => hook.current.handleDrawAnother());
+  catalog.ratingScope = 'restricted';
+  await hook.render();
+  assert.equal(hook.current.spinSession, null);
+  assert.equal(hook.current.drawModalVisible, false);
+  assert.equal(requests[1].signal?.aborted, true);
+
+  await act(() => requests[1].resolve({ winner: movie, candidates: [movie], eligibleCount: 1 }));
+  assert.equal(hook.current.spinSession, null);
 });

@@ -49,6 +49,8 @@ registerHookMocks({
     useAuth: () => ({ user: { id: 'alice' }, token: 'token', authReady: true, isPasswordRecovery: false }),
   },
   '@/hooks/useCatalog': catalogHooks,
+  '@/services/repositories/catalogRepo': { fetchCatalogTitlesByIds: async () => ({}) },
+  '@/hooks/useContentRating': { useContentRating: () => ({ effectiveRating: 18, ratingScope: 'adult' }) },
   '@/hooks/useMyList': {
     useMyList: () => ({
       storageReady: true, isSaved: () => true, findSavedTitle: () => undefined,

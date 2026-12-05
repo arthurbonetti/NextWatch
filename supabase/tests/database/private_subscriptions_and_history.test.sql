@@ -3,9 +3,9 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select plan(22);
 
-insert into auth.users (id) values
-  ('00000000-0000-4000-8000-000000000001'),
-  ('00000000-0000-4000-8000-000000000002');
+insert into auth.users (id, raw_user_meta_data) values
+  ('00000000-0000-4000-8000-000000000001', '{"birth_date":"2005-01-01"}'),
+  ('00000000-0000-4000-8000-000000000002', '{"birth_date":"2005-01-01"}');
 
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';

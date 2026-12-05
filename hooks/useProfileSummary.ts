@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useVisibleCatalogTitles } from '@/hooks/catalog/useVisibleCatalogTitles';
 import { useCatalog, useTitlesByIds } from '@/hooks/useCatalog';
 import { useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
@@ -104,9 +105,16 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
 
   const watchedCount = useMemo(() => new Set(progressTitleIds).size, [progressTitleIds]);
 
+  const historyIds = useMemo(() => history.map((entry) => entry.tmdbId), [history]);
+  const { unrestricted, visibleById } = useVisibleCatalogTitles(historyIds);
+  const visibleHistory = useMemo(
+    () => unrestricted ? history : history.filter((entry) => visibleById?.has(entry.tmdbId)),
+    [history, unrestricted, visibleById],
+  );
+
   const previewHistory = useMemo(
-    () => history.slice(0, previewHistoryLimit),
-    [history, previewHistoryLimit],
+    () => visibleHistory.slice(0, previewHistoryLimit),
+    [previewHistoryLimit, visibleHistory],
   );
 
   const previewHistoryIds = useMemo(
@@ -120,14 +128,14 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
   );
 
   const { resolveTitle: resolveBatchHistoryTitle } = useTitlesByIds(previewHistoryIds, {
-    enabled: Boolean(user && token && previewHistoryIds.length > 0),
+    enabled: Boolean(unrestricted && user && token && previewHistoryIds.length > 0),
     resolveKnown: resolveKnownHistoryTitle,
   });
 
   const resolveHistoryTitle = useCallback(
     (tmdbId: string): MediaTitle | undefined =>
-      resolveKnownHistoryTitle(tmdbId) ?? resolveBatchHistoryTitle(tmdbId),
-    [resolveBatchHistoryTitle, resolveKnownHistoryTitle],
+      visibleById?.get(tmdbId) ?? resolveKnownHistoryTitle(tmdbId) ?? resolveBatchHistoryTitle(tmdbId),
+    [resolveBatchHistoryTitle, resolveKnownHistoryTitle, visibleById],
   );
 
   return {
@@ -135,7 +143,7 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     activeSubscriptionsCount: activeSubscriptions.length,
     monthlyTotal,
     watchedCount,
-    historyCount: history.length,
+    historyCount: visibleHistory.length,
     previewHistory,
     resolveHistoryTitle,
     catalogCount: totalCount,

@@ -21,6 +21,7 @@ export type LoginCredentials = {
 };
 
 export type RegisterPayload = {
+  birthDate: string;
   name: string;
   email: string;
   password: string;

@@ -1,6 +1,7 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 
+import { useContentRating } from '@/hooks/useContentRating';
 import { queryKeys } from '@/services/queryKeys';
 import { fetchCatalogTitleById, fetchCatalogTitlesByIds } from '@/services/repositories/catalogRepo';
 import { hasCatalogBackend } from '@/services/tmdb/client';
@@ -9,12 +10,15 @@ import { loadTitleById } from '@/services/tmdb/titleLookup';
 import type { MediaTitle } from '@/types/media';
 
 import { EMPTY_STRINGS } from './emptyValues';
+import { useVisibleCatalogTitles } from './useVisibleCatalogTitles';
 
 export function useTitleById(titleId: string, enabled = true) {
-  return useQuery<MediaTitle | null>({
-    queryKey: queryKeys.titleById(titleId),
+  const { effectiveRating, ratingScope, isError: ratingError } = useContentRating();
+  const unrestricted = effectiveRating === 18;
+  const query = useQuery<MediaTitle | null>({
+    queryKey: unrestricted ? queryKeys.titleById(titleId) : ['visibleCatalogTitle', titleId, ratingScope],
     networkMode: 'always',
-    enabled: Boolean(enabled && titleId),
+    enabled: Boolean(enabled && titleId && ratingScope),
     staleTime: TMDB_CACHE_STALE_TIME,
     gcTime: TMDB_CACHE_GC_TIME,
     refetchOnWindowFocus: false,
@@ -22,10 +26,11 @@ export function useTitleById(titleId: string, enabled = true) {
     retry: 0,
     queryFn: async ({ signal }) => {
       const fromDb = await fetchCatalogTitleById(titleId, signal);
-      if (fromDb) return fromDb;
+      if (fromDb || !unrestricted) return fromDb;
       return loadTitleById(titleId, signal);
     },
   });
+  return { ...query, isPending: query.isPending && !ratingError };
 }
 
 export function useTitlesByIds(
@@ -37,8 +42,10 @@ export function useTitlesByIds(
 ) {
   const { enabled, resolveKnown } = options;
   const queryClient = useQueryClient();
+  const { unrestricted, visibleById } = useVisibleCatalogTitles(ids, enabled);
 
   const missingIds = useMemo(() => {
+    if (!unrestricted) return EMPTY_STRINGS;
     const seen = new Set<string>();
     const missing: string[] = [];
     for (const id of ids) {
@@ -54,7 +61,7 @@ export function useTitlesByIds(
       missing.push(id);
     }
     return missing;
-  }, [ids, queryClient, resolveKnown]);
+  }, [ids, queryClient, resolveKnown, unrestricted]);
 
   const sortedMissingKey = useMemo(() => [...missingIds].sort().join('|'), [missingIds]);
 
@@ -108,11 +115,13 @@ export function useTitlesByIds(
 
   const resolveTitle = useCallback(
     (id: string): MediaTitle | undefined =>
-      resolveKnown?.(id) ??
-      queryClient.getQueryData<MediaTitle>(queryKeys.titleById(id)) ??
-      queryClient.getQueryData<MediaTitle>(queryKeys.relatedTitle(id)) ??
-      fetchedById[id],
-    [fetchedById, queryClient, resolveKnown],
+      unrestricted
+        ? resolveKnown?.(id) ??
+          queryClient.getQueryData<MediaTitle>(queryKeys.titleById(id)) ??
+          queryClient.getQueryData<MediaTitle>(queryKeys.relatedTitle(id)) ??
+          fetchedById[id]
+        : visibleById?.get(id),
+    [fetchedById, queryClient, resolveKnown, unrestricted, visibleById],
   );
 
   return { resolveTitle };

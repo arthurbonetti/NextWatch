@@ -80,7 +80,7 @@ export async function verifySessionJwt(
   req: Request,
   supabaseUrl: string,
   adminClient: SupabaseClient | null,
-): Promise<{ userId: string } | null> {
+): Promise<{ userId: string; token: string } | null> {
   const expectedAuthIssuer = supabaseUrl ? `${supabaseUrl}/auth/v1` : '';
   if (!expectedAuthIssuer) return null;
 
@@ -114,7 +114,7 @@ export async function verifySessionJwt(
     if (!hasValidClaims(data.claims, expectedAuthIssuer)) {
       return null;
     }
-    return { userId: data.claims.sub };
+    return { userId: data.claims.sub, token };
   } catch {
     return null;
   }

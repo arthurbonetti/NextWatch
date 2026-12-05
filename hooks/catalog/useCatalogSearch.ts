@@ -1,8 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
+import { SUBSCRIPTION_PROVIDERS } from '@/constants/subscriptions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useContentRating } from '@/hooks/useContentRating';
 import { queryKeys } from '@/services/queryKeys';
+import { fetchCatalogPage } from '@/services/repositories/catalogRepo';
 import { searchCatalogTitles } from '@/services/tmdb/search';
 import type { CatalogSearchResult } from '@/services/tmdb/types';
 import type { MediaTitle } from '@/types/media';
@@ -11,7 +14,9 @@ import { EMPTY_TITLES } from './emptyValues';
 
 export function useCatalogSearch(rawQuery: string, debounceMs = 350) {
   const { token } = useAuth();
-  const hasAuthSession = Boolean(token);
+  const { effectiveRating, ratingScope } = useContentRating();
+  const hasAuthSession = Boolean(token && ratingScope);
+  const restricted = effectiveRating !== 18;
   const queryClient = useQueryClient();
 
   const [debouncedRaw, setDebouncedRaw] = useState('');
@@ -33,7 +38,10 @@ export function useCatalogSearch(rawQuery: string, debounceMs = 350) {
       ? debouncedRaw.trim().toLocaleLowerCase()
       : '';
   const isMatch = normalizedCurrent.length >= 2 && normalizedDebounced === normalizedCurrent;
-  const searchKey = queryKeys.catalogSearch(isMatch ? normalizedDebounced : '');
+  const search = isMatch ? normalizedDebounced : '';
+  const searchKey = restricted
+    ? queryKeys.restrictedCatalogSearch(search, ratingScope)
+    : queryKeys.catalogSearch(search);
 
   const { data, isPending, isFetching, isError, refetch } = useQuery<CatalogSearchResult>({
     queryKey: searchKey,
@@ -44,6 +52,14 @@ export function useCatalogSearch(rawQuery: string, debounceMs = 350) {
     refetchOnReconnect: false,
     retry: 0,
     queryFn: async ({ signal }) => {
+      if (restricted) {
+        const { titles } = await fetchCatalogPage({
+          providers: SUBSCRIPTION_PROVIDERS.map((provider) => provider.name),
+          search,
+          limit: 60,
+        }, signal);
+        return { titles, source: 'tmdb', coverage: 'complete' };
+      }
       const previous = queryClient.getQueryData<CatalogSearchResult>(searchKey);
       const result = await searchCatalogTitles(normalizedDebounced, signal, (titles) => {
         if (!signal.aborted && !previous?.titles.length) {

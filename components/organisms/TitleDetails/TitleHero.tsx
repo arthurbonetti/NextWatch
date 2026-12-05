@@ -14,6 +14,7 @@ import Animated, {
 
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
+import { ContentRatingBadge } from '@/components/atoms/ContentRatingBadge';
 import { TitleArtwork } from '@/components/atoms/TitleArtwork';
 import type { MediaTitle } from '@/types/media';
 import { Theme, withAlpha } from '@/constants/theme';
@@ -36,15 +37,6 @@ function isActiveSeriesStatus(label: string): boolean {
   return label === 'Em exibição';
 }
 
-const CERTIFICATION_COLORS: Record<string, string> = {
-  L: '#2e8b57',
-  '10': '#2574a9',
-  '12': '#d49b27',
-  '14': '#e58c34',
-  '16': '#c0392b',
-  '18': '#182230',
-};
-
 export function TitleHero({
   title,
   durationLabel,
@@ -60,10 +52,6 @@ export function TitleHero({
   const styles = useThemedStyles(createStyles);
   const reducedMotion = useReducedMotion();
   const posterReveal = useSharedValue(reducedMotion ? 1 : 0);
-
-  const getCertificationColor = (cert: string): string => {
-    return CERTIFICATION_COLORS[cert] ?? colors.heroBg;
-  };
 
   useEffect(() => {
     if (reducedMotion) {
@@ -197,17 +185,7 @@ export function TitleHero({
         <View style={styles.headlineColumn}>
           {(certification || statusLabel) && (
             <View style={styles.statusRow}>
-              {certification && (
-                <View
-                  style={[
-                    styles.certificationBadge,
-                    { backgroundColor: getCertificationColor(certification) },
-                  ]}>
-                  <AppText tipo="legenda" peso="forte" style={styles.certificationText}>
-                    {certification}
-                  </AppText>
-                </View>
-              )}
+              {certification && <ContentRatingBadge rating={certification} size={28} />}
               {statusLabel && (
                 <View
                   style={[
@@ -352,19 +330,6 @@ const createStyles = (theme: Theme) => ({
     alignItems: 'center' as const,
     flexWrap: 'wrap' as const,
     gap: 6,
-  },
-  certificationBadge: {
-    minWidth: 24,
-    height: 22,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  certificationText: {
-    color: theme.colors.textOnNavy,
-    fontSize: 11,
-    lineHeight: 14,
   },
   statusBadge: {
     flexDirection: 'row' as const,

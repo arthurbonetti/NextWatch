@@ -21,6 +21,7 @@ import {
   MAX_NAME_LENGTH,
   PASSWORD_RULES_SUMMARY,
 } from '@/types/auth';
+import { formatBirthDateInput, parseBirthDateInput } from '@/utils/contentRating';
 
 export default function RegisterScreen() {
   const { colors } = useTheme();
@@ -44,6 +45,9 @@ export default function RegisterScreen() {
     message: string;
   } | null>(null);
   const [name, setName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [birthDateError, setBirthDateError] = useState('');
+  const birthDateInputRef = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -82,17 +86,23 @@ export default function RegisterScreen() {
     const normalizedName = name.trim().slice(0, MAX_NAME_LENGTH);
     const normalizedEmail = email.trim();
     const validName = normalizedName.length >= 2;
+    const parsedBirthDate = parseBirthDateInput(birthDate);
     const validEmail = isValidEmail(normalizedEmail);
     const passwordValidationError = getPasswordValidationError(password);
     const validPassword = passwordValidationError === null;
     const passwordsMatch = password === confirmPassword;
 
     setNameError(validName ? '' : 'Informe seu nome (pelo menos 2 caracteres).');
+    setBirthDateError(parsedBirthDate ? '' : 'Informe uma data de nascimento válida (DD/MM/AAAA).');
     setEmailError(validEmail ? '' : 'Informe um e-mail válido.');
     setPasswordError(passwordValidationError ?? '');
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
     if (!validName) {
       nameInputRef.current?.focus();
+      return;
+    }
+    if (!parsedBirthDate) {
+      birthDateInputRef.current?.focus();
       return;
     }
     if (!validEmail) {
@@ -108,7 +118,7 @@ export default function RegisterScreen() {
       return;
     }
 
-    const result = await signUp(normalizedName, normalizedEmail, password);
+    const result = await signUp(normalizedName, normalizedEmail, password, parsedBirthDate);
     if (result === 'confirmation-pending') {
       setPendingEmail(normalizedEmail);
       setPassword('');
@@ -223,9 +233,27 @@ export default function RegisterScreen() {
                   autoComplete="name"
                   textContentType="name"
                   returnKeyType="next"
-                  onSubmitEditing={() => emailInputRef.current?.focus()}
+                  onSubmitEditing={() => birthDateInputRef.current?.focus()}
                   editable={!isLoading}
                   erro={nameError}
+                />
+                <AppInput
+                  ref={birthDateInputRef}
+                  rotulo="Data de nascimento"
+                  placeholder="DD/MM/AAAA"
+                  value={birthDate}
+                  onChangeText={(value) => {
+                    setBirthDate(formatBirthDateInput(value));
+                    setBirthDateError('');
+                    clearAuthError();
+                  }}
+                  keyboardType="number-pad"
+                  autoComplete="birthdate-full"
+                  maxLength={10}
+                  returnKeyType="next"
+                  onSubmitEditing={() => emailInputRef.current?.focus()}
+                  editable={!isLoading}
+                  erro={birthDateError}
                 />
                 <AppInput
                   ref={emailInputRef}

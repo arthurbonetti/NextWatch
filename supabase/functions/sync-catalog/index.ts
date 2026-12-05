@@ -7,6 +7,7 @@ import {
   PROVIDER_ALIASES,
   sanitizeTmdbPath,
 } from '../_shared/catalogMetadata.ts';
+import { getBrazilianContentRating } from '../_shared/contentRating.ts';
 import { constantTimeEqual, resolveSecretKey } from '../_shared/env.ts';
 import { isJsonObject, jsonResponse } from '../_shared/http.ts';
 
@@ -18,6 +19,8 @@ const REQUEST_CONCURRENCY = 10;
 const REQUEST_TIMEOUT_MS = 12_000;
 const WALL_BUDGET_MS = 110_000;
 const UPSERT_BATCH_SIZE = 500;
+const CONTENT_RATING_BATCH_SIZE = 200;
+const CONTENT_RATING_BUDGET_MS = 45_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type MediaEndpoint = 'movie' | 'tv';
@@ -301,6 +304,56 @@ async function pickTargetProvider(
   return available?.provider ?? null;
 }
 
+async function syncContentRatings(client: SupabaseClient): Promise<Response> {
+  const started = Date.now();
+  const checkedAt = new Date(started).toISOString();
+  const cutoff = new Date(started - 30 * DAY_MS).toISOString();
+  const { data: titles, error } = await client.from('catalog_titles')
+    .select('id,tmdb_id,endpoint')
+    .neq('services', '{}')
+    .or(`content_rating_checked_at.is.null,content_rating_checked_at.lt.${cutoff}`)
+    .order('content_rating_checked_at', { nullsFirst: true })
+    .order('popularity', { ascending: false })
+    .order('id')
+    .limit(CONTENT_RATING_BATCH_SIZE);
+  if (error) throw error;
+
+  let cursor = 0;
+  let checked = 0;
+  let failed = 0;
+  const worker = async () => {
+    while (cursor < titles.length && Date.now() - started < CONTENT_RATING_BUDGET_MS) {
+      const title = titles[cursor++]!;
+      await sleep(300);
+      const resource = title.endpoint === 'movie' ? 'release_dates' : 'content_ratings';
+      let rating: number | null = null;
+      try {
+        const response = await tmdbFetch<Parameters<typeof getBrazilianContentRating>[0]>(
+          `/${title.endpoint}/${title.tmdb_id}/${resource}`, {}, 0,
+        );
+        rating = getBrazilianContentRating(response);
+      } catch (error) {
+        if (!(error instanceof Error && error.message.endsWith('HTTP 404'))) {
+          failed++;
+          continue;
+        }
+      }
+
+      const { error: writeError } = await client.from('catalog_titles').update({
+        content_rating: rating,
+        content_rating_checked_at: checkedAt,
+      }).eq('id', title.id).or(`content_rating_checked_at.is.null,content_rating_checked_at.lt.${checkedAt}`);
+      if (writeError) {
+        failed++;
+      } else {
+        checked++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: REQUEST_CONCURRENCY }, () => worker()));
+  return jsonResponse({ mode: 'ratings', checked, failed }, failed && !checked ? 502 : 200);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed' }, 405);
@@ -333,6 +386,14 @@ Deno.serve(async (req: Request) => {
   }
 
   const rawMode = body.mode;
+  if (rawMode === 'ratings') {
+    try {
+      return await syncContentRatings(adminClient);
+    } catch (error) {
+      console.error('Falha ao sincronizar classificações do catálogo', error);
+      return jsonResponse({ error: 'Catalog ratings sync failed' }, 500);
+    }
+  }
   if (rawMode !== undefined && rawMode !== 'full' && rawMode !== 'recent') {
     return jsonResponse({ error: 'Invalid sync mode' }, 400);
   }

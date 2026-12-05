@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { resolveSecretKey } from '../_shared/env.ts';
 import { corsHeaders, isJsonObject, jsonResponse as sharedJsonResponse, readJsonBody } from '../_shared/http.ts';
 import { verifySessionJwt } from './auth.ts';
+import { filterTmdbTitles, getVisibleTmdbIds } from './contentRating.ts';
 import { getCatalogPayload, type ProxyResult } from './cache.ts';
 import { ALLOWED_ENDPOINT_REGEX, parseParams } from './params.ts';
 import { checkIngressQuota } from './quota.ts';
@@ -32,12 +33,7 @@ function jsonResponse(
 }
 
 function cachedPayloadResponse(result: ProxyResult): Response {
-  const { payloadText, statusCode, cacheState, expiresAtMs, retryAfter } = result;
-  const maxAgeSeconds = Math.max(1, Math.floor(((expiresAtMs ?? 0) - Date.now()) / 1000));
-  const cacheControl =
-    cacheState === 'BYPASS'
-      ? 'no-store'
-      : `public, max-age=${maxAgeSeconds}, stale-while-revalidate=3600`;
+  const { payloadText, statusCode, cacheState, retryAfter } = result;
   const body = [204, 205, 304].includes(statusCode) ? null : payloadText;
   return new Response(body, {
     status: statusCode,
@@ -45,7 +41,7 @@ function cachedPayloadResponse(result: ProxyResult): Response {
       ...corsHeaders,
       'Content-Type': 'application/json',
       'X-Cache': cacheState,
-      'Cache-Control': cacheControl,
+      'Cache-Control': 'private, no-store',
       ...(retryAfter ? { 'Retry-After': retryAfter } : {}),
     },
   });
@@ -110,6 +106,30 @@ Deno.serve(async (req: Request) => {
   if (!params) {
     return jsonResponse({ error: 'Invalid endpoint parameters' }, 400);
   }
+  const clientKey = req.headers.get('apikey')?.trim() || Deno.env.get('SUPABASE_ANON_KEY')?.trim();
+  if (!clientKey) return jsonResponse({ error: 'Catalog profile unavailable' }, 503);
+
+  const viewerClient = createClient(SUPABASE_URL, clientKey, { accessToken: async () => auth.token });
+  const detailRoute = /^\/(movie|tv)\/(\d+)(?:\/|$)/.exec(endpoint);
+  const mediaType = endpoint.startsWith('/watch/providers/')
+    ? null
+    : (endpoint.split('/').includes('movie') ? 'movie' : 'tv');
+  let unrestricted: boolean;
+  try {
+    const { data: rating, error } = await viewerClient.rpc('get_my_maximum_content_rating');
+    if (error) throw error;
+    if (typeof rating !== 'number') throw new Error('Missing content preferences');
+    unrestricted = rating === 18;
+    if (!unrestricted && mediaType && !/^\/(search|discover)\//.test(endpoint)) {
+      const id = Number(detailRoute?.[2]);
+      if (!detailRoute || !(await getVisibleTmdbIds(viewerClient, mediaType, [id])).has(id)) {
+        return jsonResponse({ error: 'Title not found' }, 404, { 'Cache-Control': 'no-store' });
+      }
+    }
+  } catch {
+    return jsonResponse({ error: 'Catalog profile unavailable' }, 503, { 'Cache-Control': 'no-store' });
+  }
+
   const upstreamUrl = new URL(`${TMDB_BASE_URL}${endpoint}`);
   upstreamUrl.search = params.toString();
 
@@ -122,5 +142,14 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  if (!unrestricted && mediaType && result.statusCode === 200 &&
+      (!detailRoute || params.has('append_to_response'))) {
+    try {
+      const payloadText = await filterTmdbTitles(viewerClient, mediaType, result.payloadText);
+      return cachedPayloadResponse({ ...result, payloadText });
+    } catch {
+      return jsonResponse({ error: 'Catalog profile unavailable' }, 503, { 'Cache-Control': 'no-store' });
+    }
+  }
   return cachedPayloadResponse(result);
 });

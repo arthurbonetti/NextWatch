@@ -21,6 +21,7 @@ import { WatchedTitleCard } from '@/components/organisms/WatchedTitleCard';
 import { Theme, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { useVisibleCatalogTitles } from '@/hooks/catalog/useVisibleCatalogTitles';
 import { useTitlesByIds, useTitlesDurations } from '@/hooks/useCatalog';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
@@ -54,7 +55,7 @@ export default function MyListScreen() {
   const styles = useThemedStyles(createStyles);
   const paddingBottom = useTabBarClearance();
   const { user, token } = useAuth();
-  const { savedTitles, storageReady, findSavedTitle, removeFromMyList, refreshMyList } = useMyList();
+  const { savedTitles: allSavedTitles, storageReady, findSavedTitle, removeFromMyList, refreshMyList } = useMyList();
   const { history, storageReady: historyReady, refreshDrawHistory } = useDrawHistory();
   const { progressTitleIds, progressByTitleId, progressReady, refreshProgressIds } =
     useWatchedProgressIds(user?.id ?? null, token);
@@ -94,7 +95,19 @@ export default function MyListScreen() {
     return map;
   }, [history]);
 
-  const watchedIds = progressTitleIds;
+  const listIds = useMemo(
+    () => [...allSavedTitles.map((item) => item.id), ...progressTitleIds],
+    [allSavedTitles, progressTitleIds],
+  );
+  const { unrestricted, visibleById } = useVisibleCatalogTitles(listIds);
+  const savedTitles = useMemo(
+    () => unrestricted ? allSavedTitles : allSavedTitles.filter((item) => visibleById?.has(item.id)),
+    [allSavedTitles, unrestricted, visibleById],
+  );
+  const watchedIds = useMemo(
+    () => unrestricted ? progressTitleIds : progressTitleIds.filter((id) => visibleById?.has(id)),
+    [progressTitleIds, unrestricted, visibleById],
+  );
 
   const windowedSavedTitles = useMemo(
     () =>
@@ -124,7 +137,7 @@ export default function MyListScreen() {
   const { getSummary } = useTitleRatingSummaries(activeRatingIds);
 
   const { resolveTitle: resolveWatchedTitle } = useTitlesByIds(windowedWatchedIds, {
-    enabled: activeTab === 'assistidos',
+    enabled: unrestricted && activeTab === 'assistidos',
     resolveKnown: findSavedTitle,
   });
 
@@ -218,7 +231,7 @@ export default function MyListScreen() {
 
   const renderWatchedItem = useCallback(
     ({ item: id, index }: { item: string; index: number }) => {
-      const resolved = resolveWatchedTitle(id);
+      const resolved = visibleById?.get(id) ?? resolveWatchedTitle(id);
       return (
         <FadeInBlock delay={Math.min(index + 1, 7) * 30}>
           <WatchedTitleCard
@@ -232,7 +245,7 @@ export default function MyListScreen() {
         </FadeInBlock>
       );
     },
-    [drawWatchedById, getSummary, openTitleById, progressByTitleId, resolveWatchedTitle],
+    [drawWatchedById, getSummary, openTitleById, progressByTitleId, resolveWatchedTitle, visibleById],
   );
 
   const tabBarNode = (

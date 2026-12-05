@@ -28,6 +28,8 @@ import {
   type RegisterPayload,
 } from '@/types/auth';
 
+import { getAge } from '@/utils/contentRating';
+
 export type AuthChangeEvent = Parameters<Parameters<SupabaseClient['auth']['onAuthStateChange']>[0]>[0];
 export type RegistrationResult =
   | { status: 'authenticated'; session: AuthSession }
@@ -161,12 +163,13 @@ export async function loginWithCredentials({ email, password }: LoginCredentials
   return signInInternal(normalizedEmail, password);
 }
 
-export async function registerAccount({ name, email, password }: RegisterPayload): Promise<RegistrationResult> {
+export async function registerAccount({ name, email, password, birthDate }: RegisterPayload): Promise<RegistrationResult> {
   const normalizedName = name.trim().slice(0, MAX_NAME_LENGTH);
   const normalizedEmail = email.trim().toLowerCase();
   if (normalizedName.length < MIN_NAME_LENGTH || !isValidEmail(normalizedEmail)) {
     throw new Error('Verifique o nome e o e-mail informados.');
   }
+  if (getAge(birthDate) === null) throw new Error('Informe uma data de nascimento válida.');
   const passwordError = getPasswordValidationError(password);
   if (passwordError) throw new Error(passwordError);
 
@@ -181,7 +184,7 @@ export async function registerAccount({ name, email, password }: RegisterPayload
     email: normalizedEmail,
     password,
     options: {
-      data: { name: normalizedName },
+      data: { name: normalizedName, birth_date: birthDate },
     },
   });
 

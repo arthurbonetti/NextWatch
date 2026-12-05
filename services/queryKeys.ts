@@ -1,5 +1,6 @@
 /** Factory centralizada de query keys do TanStack Query. */
 export const queryKeys = {
+  contentPreferences: (userId: string) => ['contentPreferences', userId] as const,
   profile: (userId: string | null) => ['profile', userId] as const,
   avatarSignedUrl: (userId: string | null, avatarPath: string | null) =>
     ['avatarSignedUrl', userId, avatarPath] as const,
@@ -13,10 +14,16 @@ export const queryKeys = {
   watchedProgressSummary: (userId: string | null) => ['watchedProgressSummary', userId] as const,
   watchedProgressSummaryGuest: () => ['watchedProgressSummary', 'guest'] as const,
   catalog: (providerKey: string) => ['catalog', providerKey] as const,
-  catalogSummary: (providerKey: string) => ['catalogSummary', providerKey] as const,
-  catalogPage: (providerKey: string, filtersKey: string) => ['catalogPage', providerKey, filtersKey] as const,
-  rouletteCount: (providerKey: string, filtersKey: string) => ['rouletteCount', providerKey, filtersKey] as const,
+  catalogSummary: (providerKey: string, ratingScope?: string) => ['catalogSummary', providerKey, ratingScope] as const,
+  dailyCatalogTitles: (providers: readonly string[], day: number, ratingScope?: string) =>
+    ['dailyCatalogTitles', providers, day, ratingScope] as const,
+  catalogPage: (providerKey: string, filtersKey: string, ratingScope?: string) =>
+    ['catalogPage', providerKey, filtersKey, ratingScope] as const,
+  rouletteCount: (providerKey: string, filtersKey: string, ratingScope?: string) =>
+    ['rouletteCount', providerKey, filtersKey, ratingScope] as const,
   catalogSearch: (normalizedQuery: string) => ['catalogSearch', normalizedQuery] as const,
+  restrictedCatalogSearch: (query: string, ratingScope?: string) => ['restrictedCatalogSearch', query, ratingScope] as const,
+  visibleCatalogTitles: (ids: readonly string[], ratingScope?: string) => ['visibleCatalogTitles', ids, ratingScope] as const,
   catalogTitlesBatch: (idsKey: string) => ['catalogTitlesBatch', idsKey] as const,
   titleById: (titleId: string) => ['titleById', titleId] as const,
   relatedTitle: (titleId: string) => ['relatedTitle', titleId] as const,

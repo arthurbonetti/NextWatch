@@ -21,6 +21,7 @@ import { ScreenHeader } from '@/components/organisms/ScreenHeader';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { useVisibleCatalogTitles } from '@/hooks/catalog/useVisibleCatalogTitles';
 import { useCatalog, useTitlesByIds } from '@/hooks/useCatalog';
 import { DrawAction, DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
@@ -36,7 +37,7 @@ export default function DrawHistoryScreen() {
   const { user, token, authReady, isPasswordRecovery } = useAuth();
   const { findTitle } = useCatalog();
   const { findSavedTitle } = useMyList();
-  const { history, storageReady, clearDrawHistory, refreshDrawHistory } = useDrawHistory();
+  const { history: allHistory, storageReady, clearDrawHistory, refreshDrawHistory } = useDrawHistory();
   const [filter, setFilter] = useState<HistoryFilter>('all');
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -50,6 +51,13 @@ export default function DrawHistoryScreen() {
     useCallback(() => {
       void refreshDrawHistory();
     }, [refreshDrawHistory]),
+  );
+
+  const historyIds = useMemo(() => allHistory.map((entry) => entry.tmdbId), [allHistory]);
+  const { unrestricted, visibleById } = useVisibleCatalogTitles(historyIds);
+  const history = useMemo(
+    () => unrestricted ? allHistory : allHistory.filter((entry) => visibleById?.has(entry.tmdbId)),
+    [allHistory, unrestricted, visibleById],
   );
 
   const counts = useMemo(() => {
@@ -91,13 +99,13 @@ export default function DrawHistoryScreen() {
   );
 
   const { resolveTitle: resolveBatchHistoryTitle } = useTitlesByIds(unresolvedHistoryIds, {
-    enabled: Boolean(user && token && unresolvedHistoryIds.length > 0),
+    enabled: Boolean(unrestricted && user && token && unresolvedHistoryIds.length > 0),
     resolveKnown: resolveKnownHistoryTitle,
   });
 
   const resolveHistoryTitle = useCallback(
-    (tmdbId: string) => resolveKnownHistoryTitle(tmdbId) ?? resolveBatchHistoryTitle(tmdbId),
-    [resolveBatchHistoryTitle, resolveKnownHistoryTitle],
+    (tmdbId: string) => visibleById?.get(tmdbId) ?? resolveKnownHistoryTitle(tmdbId) ?? resolveBatchHistoryTitle(tmdbId),
+    [resolveBatchHistoryTitle, resolveKnownHistoryTitle, visibleById],
   );
 
   const openTitleById = useCallback((tmdbId: string) => {
@@ -193,11 +201,13 @@ export default function DrawHistoryScreen() {
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
         ListHeaderComponent={
-          history.length > 0 ? (
+          allHistory.length > 0 ? (
             <FadeInBlock delay={0}>
               <View style={styles.summaryRow}>
                 <AppText tipo="legenda" tabular style={styles.summaryText}>
-                  {formatCount(history.length)} {history.length === 1 ? 'sorteio registrado' : 'sorteios registrados'}
+                  {history.length > 0
+                    ? `${formatCount(history.length)} ${history.length === 1 ? 'sorteio disponível' : 'sorteios disponíveis'}`
+                    : 'Nenhum sorteio disponível'}
                 </AppText>
                 <Pressable
                   style={({ pressed }) => [styles.deleteHistoryButton, pressed && styles.pressed]}

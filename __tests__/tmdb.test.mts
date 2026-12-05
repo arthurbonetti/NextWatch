@@ -617,6 +617,8 @@ test('proxy enforces authenticated JWT, coalesces cold cache, and applies user/g
   const bothCoalescedRequestsQueued = Promise.withResolvers<void>();
   const upstreamStarted = Promise.withResolvers<void>();
   const failUpstream = Promise.withResolvers<void>();
+  let maximumContentRating = 18;
+  const allowedCatalogIds = new Set<number>();
   let l2Reads = 0;
   let upstreamCalls = 0;
   const l2Store = new Map<string, { payload: unknown; status_code: number; expires_at: string }>();
@@ -626,6 +628,16 @@ test('proxy enforces authenticated JWT, coalesces cold cache, and applies user/g
     if (url.hostname === 'supabase.test') {
       if (url.pathname === '/auth/v1/.well-known/jwks.json') {
         return Response.json({ keys: [jwk] });
+      }
+      if (url.pathname === '/rest/v1/rpc/get_my_maximum_content_rating') {
+        assert.match(new Headers(init?.headers).get('Authorization') ?? '', /^Bearer ey/);
+        return Response.json(maximumContentRating);
+      }
+      if (url.pathname === '/rest/v1/catalog_titles') {
+        const requestedIds = url.searchParams.get('id') ?? '';
+        return Response.json([...allowedCatalogIds]
+          .filter((id) => requestedIds.split(/[(),]/).includes(`tmdb-movie-${id}`))
+          .map((tmdb_id) => ({ tmdb_id })));
       }
       if (url.pathname === '/rest/v1/rpc/consume_tmdb_proxy_quota') {
         if (failQuotaRpc) {
@@ -865,6 +877,23 @@ test('proxy enforces authenticated JWT, coalesces cold cache, and applies user/g
     nowMs += 60_000;
     const expiredNow = await search({ query: 'quota-1' }, quotaUserToken);
     assert.equal(expiredNow.status, 401);
+  });
+  await t.test('applies the viewer limit to cached search results and direct links', async () => {
+    sharedQuotaState.clear();
+    env.TMDB_PROXY_USER_LIMIT = '100';
+    maximumContentRating = 16;
+    const cachedSearch = await search({ query: 'teste', page: '1' });
+    assert.equal(cachedSearch.headers.get('X-Cache'), 'HIT-L1');
+    assert.equal(cachedSearch.headers.get('Cache-Control'), 'private, no-store');
+    assert.deepEqual(await cachedSearch.json(), { results: [] });
+
+    const blocked = await proxy(JSON.stringify({ endpoint: '/movie/2' }));
+    assert.equal(blocked.status, 404);
+    assert.equal(upstreamCalls, 5);
+
+    allowedCatalogIds.add(2);
+    const allowed = await search({ query: 'teste', page: '1' });
+    assert.deepEqual(await allowed.json(), { results: [{ id: 2 }] });
   });
 });
 

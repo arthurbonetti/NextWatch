@@ -31,7 +31,7 @@ const { registerAccount, resendSignupConfirmation } = await import('../services/
 
 test('registration handles confirmation and existing addresses without an automatic login', async (t) => {
   const user = { id: 'new-user', email: 'teste@example.com', user_metadata: { name: 'Teste' } };
-  const payload = { email: ' Teste@Example.com ', name: ' Teste ', password: 'NextWatch123' };
+  const payload = { email: ' Teste@Example.com ', name: ' Teste ', birthDate: '2000-02-29', password: 'NextWatch123' };
   const signInWithPassword = t.mock.fn();
   const responses = [
     { data: { user, session: null }, error: null },
@@ -42,6 +42,9 @@ test('registration handles confirmation and existing addresses without an automa
   const signUp = t.mock.fn(async (_credentials: unknown) => responses.shift());
   Object.assign(supabase.auth, { signInWithPassword, signUp });
 
+  await assert.rejects(registerAccount({ ...payload, birthDate: '2001-02-29' }), /data de nascimento válida/);
+  assert.equal(signUp.mock.callCount(), 0);
+
   assert.deepEqual(await registerAccount(payload), { status: 'confirmation-pending', userId: user.id });
   assert.deepEqual(await registerAccount(payload), { status: 'confirmation-pending' });
   assert.deepEqual(await registerAccount(payload), { status: 'confirmation-pending' });
@@ -50,7 +53,7 @@ test('registration handles confirmation and existing addresses without an automa
   if (result.status === 'authenticated') assert.equal(result.session.accessToken, 'test-session');
   assert.equal(signInWithPassword.mock.callCount(), 0);
   assert.deepEqual(signUp.mock.calls[0].arguments[0], {
-    email: user.email, password: payload.password, options: { data: { name: 'Teste' } },
+    email: user.email, password: payload.password, options: { data: { name: 'Teste', birth_date: payload.birthDate } },
   });
 });
 

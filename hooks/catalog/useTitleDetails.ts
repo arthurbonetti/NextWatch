@@ -8,6 +8,9 @@ import { loadRichTitleDetails } from '@/services/tmdb/titleDetails';
 import { loadTitleDuration, loadTitleTrailerUrl } from '@/services/tmdb/titleMetadata';
 import type { EpisodeSummary, MediaTitle, RichTitleDetails, SeasonSummary } from '@/types/media';
 
+import { EMPTY_TITLES } from './emptyValues';
+import { useVisibleCatalogTitles } from './useVisibleCatalogTitles';
+
 const EMPTY_EPISODES: EpisodeSummary[] = [];
 
 export function useTitleDetails(title: MediaTitle | undefined) {
@@ -29,12 +32,23 @@ export function useTitleDetails(title: MediaTitle | undefined) {
         : Promise.resolve(null),
   });
 
+  const similarTitles = query.data?.similarTitles ?? EMPTY_TITLES;
+  const similarIds = useMemo(() => similarTitles.map((item) => item.id), [similarTitles]);
+  const { unrestricted, visibleById } = useVisibleCatalogTitles(similarIds);
+  const details = useMemo(() => {
+    if (!query.data || unrestricted) return query.data ?? null;
+    return {
+      ...query.data,
+      similarTitles: similarTitles.filter((item) => visibleById?.has(item.id)),
+    };
+  }, [query.data, similarTitles, unrestricted, visibleById]);
+
   const cachedDuration = title
     ? (queryClient.getQueryData<string>(queryKeys.titleDuration(title.id)) ?? title.duration)
     : '';
 
   return {
-    details: query.data ?? null,
+    details,
     cachedDuration,
     isLoading: query.isLoading || (query.isFetching && query.data === undefined),
     error:

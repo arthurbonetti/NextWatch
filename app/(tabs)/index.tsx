@@ -1,9 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
-  AppState,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -33,6 +32,7 @@ import { Theme, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitleQuickDetails } from '@/hooks/useCatalog';
+import { useDailyTitles } from '@/hooks/useDailyTitles';
 import { usePersonalRating } from '@/hooks/usePersonalRating';
 import { useRouletteFlow } from '@/hooks/useRouletteFlow';
 import { useSeriesProgress } from '@/hooks/useSeriesProgress';
@@ -41,7 +41,6 @@ import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { useTitleRatingSummary } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { formatCurrency } from '@/utils/format';
-import { getLocalDayNumber, selectDailyTitles } from '@/utils/dailyTitles';
 import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 
 export default function HomeScreen() {
@@ -122,27 +121,7 @@ export default function HomeScreen() {
     const nextWatched = !selectedProgress.isTitleMarkedWatched;
     selectedProgress.setTitleWatched(nextWatched);
   };
-  const [today, setToday] = useState(() => getLocalDayNumber(new Date()));
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const updateDay = () => {
-      clearTimeout(timer);
-      const now = new Date();
-      setToday(getLocalDayNumber(now));
-      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      timer = setTimeout(updateDay, midnight.getTime() - now.getTime() + 100);
-    };
-    updateDay();
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') updateDay();
-    });
-    return () => {
-      subscription.remove();
-      clearTimeout(timer);
-    };
-  }, []);
-
-  const todayTitles = useMemo(() => selectDailyTitles(availableTitles, today), [availableTitles, today]);
+  const todayTitles = useDailyTitles(activeServiceSet, availableTitles);
   const hasCatalog = activeSubscriptions.length > 0 && availableCount > 0;
   const isInitialCatalogLoading = subscriptionsLoading ||
     (activeSubscriptions.length > 0 && (catalogStatus === 'loading' || isFetchingCatalog));

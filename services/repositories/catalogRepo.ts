@@ -267,6 +267,30 @@ export async function fetchCatalogPage(
   };
 }
 
+export async function fetchDailyCatalogTitles(
+  providers: readonly string[],
+  day: number,
+  signal?: AbortSignal,
+): Promise<MediaTitle[]> {
+  if (signal?.aborted) throw createAbortError();
+  if (providers.length === 0) return [];
+
+  const client = getConfiguredSupabaseClient();
+  if (!client) throw new Error('Catálogo indisponível sem conexão ao Supabase.');
+
+  const { data, error } = await attachAbortSignal(
+    client.rpc('get_daily_catalog_titles', { p_providers: [...providers], p_day: day })
+      .select(CATALOG_SELECT_COLUMNS),
+    signal,
+  );
+  if (signal?.aborted) throw createAbortError();
+  if (error || !Array.isArray(data)) {
+    throw new Error('Não foi possível carregar as sugestões do dia.');
+  }
+
+  return (data as CatalogTitleRow[]).map(mapCatalogRowToMediaTitle);
+}
+
 export async function fetchRouletteCandidateCount(
   params: RouletteQueryParams,
   signal?: AbortSignal,
