@@ -43,6 +43,7 @@ export default function SubscriptionsScreen() {
   }, []);
 
   const activeSubscriptions = useMemo(() => subscriptions.filter((subscription) => subscription.active), [subscriptions]);
+  const sortedSubscriptions = [...activeSubscriptions, ...subscriptions.filter((subscription) => !subscription.active)];
   const monthlyTotal = useMemo(
     () =>
       activeSubscriptions.reduce(
@@ -272,7 +273,7 @@ export default function SubscriptionsScreen() {
               </View>
             </FadeInBlock>
 
-            {subscriptions.map((subscription, index) => {
+            {sortedSubscriptions.map((subscription, index) => {
               const hasPrice = Number.isFinite(subscription.monthlyPrice) && subscription.monthlyPrice > 0;
               const hasBillingDay =
                 Number.isInteger(subscription.billingDay) &&
