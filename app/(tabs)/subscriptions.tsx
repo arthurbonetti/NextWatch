@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -36,11 +36,17 @@ export default function SubscriptionsScreen() {
   const [deletingSubscription, setDeletingSubscription] = useState<Subscription | null>(null);
   const [showAnnualCost, setShowAnnualCost] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const isScrolled = event.nativeEvent.contentOffset.y > 6;
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
+
+  const handleTitlePress = () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    void refreshSubscriptions();
+  };
 
   const activeSubscriptions = useMemo(() => subscriptions.filter((subscription) => subscription.active), [subscriptions]);
   const sortedSubscriptions = [...activeSubscriptions, ...subscriptions.filter((subscription) => !subscription.active)];
@@ -58,7 +64,7 @@ export default function SubscriptionsScreen() {
   if (!source) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <ScreenHeader title="Assinaturas" />
+        <ScreenHeader title="Assinaturas" onTitlePress={handleTitlePress} />
         <View style={styles.container} accessibilityLiveRegion="polite">
           {isLoading ? (
             <EmptyStateCard
@@ -134,6 +140,7 @@ export default function SubscriptionsScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Assinaturas"
+        onTitlePress={handleTitlePress}
         scrolled={scrolled}
         rightSlot={
           subscriptions.length > 0 ? (
@@ -149,6 +156,7 @@ export default function SubscriptionsScreen() {
         }
       />
       <ScrollView
+        ref={scrollRef}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[styles.container, { paddingBottom }]}

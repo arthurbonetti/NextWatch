@@ -172,11 +172,14 @@ export function useExploreCatalog() {
   const handlePullRefresh = useCallback(async () => {
     setPullRefreshing(true);
     try {
-      await refreshCatalog();
+      await Promise.all([
+        refreshCatalog(),
+        hasAuthSession && ratingScope && remoteSearchMatched ? retrySearch() : undefined,
+      ]);
     } finally {
       setPullRefreshing(false);
     }
-  }, [refreshCatalog]);
+  }, [hasAuthSession, ratingScope, refreshCatalog, remoteSearchMatched, retrySearch]);
 
   const handleSearchChange = useCallback((nextSearch: string) => {
     setSearch(nextSearch);

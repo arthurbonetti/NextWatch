@@ -15,7 +15,6 @@ import type { MediaTitle } from '@/types/media';
 
 const DEFAULT_PREVIEW_HISTORY_LIMIT = 3;
 const MIN_MANUAL_REFRESH_DURATION_MS = 650;
-const FOCUS_REFRESH_MIN_INTERVAL_MS = 3000;
 
 type UseProfileSummaryOptions = {
   previewHistoryLimit?: number;
@@ -86,11 +85,11 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
     }
   }, [isRefreshingCatalog, refreshCatalog]);
 
-  const refreshSummary = useCallback(() => {
+  const refreshSummary = useCallback((minIntervalMs?: number) => {
     void refreshProfile();
-    void refreshMyList({ minIntervalMs: FOCUS_REFRESH_MIN_INTERVAL_MS });
-    void refreshDrawHistory({ minIntervalMs: FOCUS_REFRESH_MIN_INTERVAL_MS });
-    void refreshProgressIds({ minIntervalMs: FOCUS_REFRESH_MIN_INTERVAL_MS });
+    void refreshMyList({ minIntervalMs });
+    void refreshDrawHistory({ minIntervalMs });
+    void refreshProgressIds({ minIntervalMs });
   }, [refreshDrawHistory, refreshMyList, refreshProfile, refreshProgressIds]);
 
   const activeSubscriptions = useMemo(

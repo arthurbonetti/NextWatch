@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   FlatList,
   NativeScrollEvent,
@@ -57,11 +57,18 @@ export default function ExploreScreen() {
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const listRef = useRef<FlatList<MediaTitle>>(null);
 
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const isScrolled = event.nativeEvent.contentOffset.y > 6;
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
+
+  const handleTitlePress = () => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    void explore.handlePullRefresh();
+    void refreshMyList();
+  };
 
   const openTitle = useCallback(
     (title: MediaTitle) => router.push({ pathname: '/title/[id]', params: { id: title.id } }),
@@ -195,10 +202,12 @@ export default function ExploreScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Explorar"
+        onTitlePress={handleTitlePress}
         bottomSlot={stickyControls}
         scrolled={scrolled}
       />
       <FlatList
+        ref={listRef}
         data={explore.results}
         keyExtractor={keyExtractor}
         renderItem={renderTitleItem}

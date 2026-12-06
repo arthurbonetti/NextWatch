@@ -33,7 +33,6 @@ function getServiceInitials(name: string, symbol?: string): string {
   return name.trim().slice(0, 2).toUpperCase() || '?';
 }
 
-// Logo do streaming (TMDB) com moldura hairline padrão para separar logos claros/escuros da superfície.
 export const ServiceLogo = memo(function ServiceLogo({ name, size }: ServiceLogoProps) {
   const styles = useThemedStyles(createStyles);
   const [loadedLogoPath, setLoadedLogoPath] = useState<string | null>(null);
@@ -145,9 +144,6 @@ export const ServiceLogoList = memo(function ServiceLogoList({
 const createStyles = (theme: Theme) => ({
   frame: {
     overflow: 'hidden' as const,
-    borderWidth: 1,
-    borderColor: theme.colors.logoBorder,
-    backgroundColor: theme.colors.bgSurface,
   },
   fallback: {
     ...StyleSheet.absoluteFill,

@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -77,6 +77,7 @@ export default function HomeScreen() {
   const [detailsRatingTitle, setDetailsRatingTitle] = useState<MediaTitle | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   const activeWinnerId = roulette.spinSession?.winner.id ?? '';
   const winnerRatingSummary = useTitleRatingSummary(activeWinnerId);
@@ -102,6 +103,12 @@ export default function HomeScreen() {
     const isScrolled = event.nativeEvent.contentOffset.y > 6;
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
+
+  const handleTitlePress = () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    void refreshCatalog();
+    void refreshProgressIds();
+  };
 
   const openDetails = (title: MediaTitle) => {
     setSelectedTitle(title);
@@ -136,7 +143,13 @@ export default function HomeScreen() {
       <View style={[styles.stickyTopbar, scrolled && styles.stickyTopbarScrolled]}>
         <View style={styles.topbar}>
           <NextWatchLogo size={38} />
-          <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
+          <Pressable
+            onPress={handleTitlePress}
+            accessibilityRole="button"
+            accessibilityHint="Volta ao topo e atualiza a tela"
+            style={({ pressed }) => [styles.brandButton, pressed && styles.pressed]}>
+            <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
+          </Pressable>
         </View>
         {scrolled && (
           <LinearGradient
@@ -148,6 +161,7 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[styles.container, { paddingBottom }]}
@@ -535,6 +549,7 @@ const createStyles = (theme: Theme) => ({
   },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, minHeight: theme.touchTarget.min + 22, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 },
+  brandButton: { minHeight: theme.touchTarget.min, justifyContent: 'center' as const },
   brandTitle: { color: theme.colors.textPrimary, fontSize: 17, lineHeight: 22, letterSpacing: 2.1 },
   pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
   statusCard: { marginBottom: 22 },

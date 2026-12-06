@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { LayoutChangeEvent, Pressable, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, ScrollView, View } from 'react-native';
 import Animated, {
   useAnimatedReaction,
   useAnimatedScrollHandler,
@@ -60,6 +60,7 @@ export default function ProfileTabScreen() {
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const [scrolled, setScrolled] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
   const scrollY = useSharedValue(0);
   const avatarTriggerStart = useSharedValue(-1);
   const avatarTriggerEnd = useSharedValue(-1);
@@ -122,9 +123,15 @@ export default function ProfileTabScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      refreshSummary();
+      refreshSummary(3000);
     }, [refreshSummary]),
   );
+
+  const handleTitlePress = () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    refreshSummary();
+    void handleRefreshCatalog();
+  };
 
   const handleSignOut = async () => {
     try {
@@ -152,6 +159,7 @@ export default function ProfileTabScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Perfil"
+        onTitlePress={handleTitlePress}
         scrolled={scrolled}
         rightSlot={
           <HeaderAvatar
@@ -167,6 +175,7 @@ export default function ProfileTabScreen() {
         }
       />
       <Animated.ScrollView
+        ref={scrollRef}
         onScroll={scrollHandler}
         scrollEventThrottle={16}
         contentContainerStyle={[styles.container, { paddingBottom }]}

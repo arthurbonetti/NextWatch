@@ -75,15 +75,27 @@ export default function MyListScreen() {
   const [scrolled, setScrolled] = useState(false);
   const [filaVisibleRange, setFilaVisibleRange] = useState<VisibleIndexRange | null>(null);
   const [watchedVisibleRange, setWatchedVisibleRange] = useState<VisibleIndexRange | null>(null);
+  const filaListRef = useRef<FlatList<MediaTitle>>(null);
+  const watchedListRef = useRef<FlatList<string>>(null);
   const scrollOffsetByTabRef = useRef<Record<ListsTab, number>>({ fila: 0, assistidos: 0 });
+
+  const refreshLists = useCallback((minIntervalMs?: number) => {
+    void refreshMyList({ minIntervalMs });
+    void refreshProgressIds({ minIntervalMs });
+    void refreshDrawHistory({ minIntervalMs });
+  }, [refreshDrawHistory, refreshMyList, refreshProgressIds]);
 
   useFocusEffect(
     useCallback(() => {
-      void refreshMyList({ minIntervalMs: 3000 });
-      void refreshProgressIds({ minIntervalMs: 3000 });
-      void refreshDrawHistory({ minIntervalMs: 3000 });
-    }, [refreshDrawHistory, refreshMyList, refreshProgressIds]),
+      refreshLists(3000);
+    }, [refreshLists]),
   );
+
+  const handleTitlePress = () => {
+    const activeList = activeTab === 'fila' ? filaListRef : watchedListRef;
+    activeList.current?.scrollToOffset({ offset: 0, animated: true });
+    refreshLists();
+  };
 
   const drawWatchedById = useMemo(() => {
     const map = new Map<string, DrawHistoryEntry>();
@@ -148,16 +160,14 @@ export default function MyListScreen() {
   const handleFilaScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetY = event.nativeEvent.contentOffset.y;
     scrollOffsetByTabRef.current.fila = offsetY;
-    const isScrolled = offsetY > 6;
-    setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
-  }, []);
+    if (activeTab === 'fila') setScrolled(offsetY > 6);
+  }, [activeTab]);
 
   const handleWatchedScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetY = event.nativeEvent.contentOffset.y;
     scrollOffsetByTabRef.current.assistidos = offsetY;
-    const isScrolled = offsetY > 6;
-    setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
-  }, []);
+    if (activeTab === 'assistidos') setScrolled(offsetY > 6);
+  }, [activeTab]);
 
   const handleFilaViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<MediaTitle>[] }) => {
@@ -304,12 +314,14 @@ export default function MyListScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Listas"
+        onTitlePress={handleTitlePress}
         bottomSlot={tabBarNode}
         scrolled={scrolled}
       />
 
       <View style={[styles.listPane, activeTab !== 'fila' && styles.hiddenPane]}>
         <FlatList
+          ref={filaListRef}
           data={savedTitles}
           keyExtractor={keyExtractorTitle}
           renderItem={renderFilaItem}
@@ -351,6 +363,7 @@ export default function MyListScreen() {
       {visitedTabs.assistidos && (
         <View style={[styles.listPane, activeTab !== 'assistidos' && styles.hiddenPane]}>
           <FlatList
+            ref={watchedListRef}
             data={watchedIds}
             keyExtractor={keyExtractorId}
             renderItem={renderWatchedItem}

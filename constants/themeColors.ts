@@ -60,7 +60,6 @@ export type ThemeColors = {
   avatarBg: string;
   avatarBorder: string;
   avatarText: string;
-  logoBorder: string;
 
   // Badges semânticos e textos auxiliares
   badgeNeutralBg: string;
@@ -178,7 +177,6 @@ export const lightColors: ThemeColors = {
   avatarBg: '#182230',
   avatarBorder: '#E8E2D5',
   avatarText: '#F3B43F',
-  logoBorder: 'rgba(24, 34, 48, 0.08)',
 
   badgeNeutralBg: '#EAE5DB',
   badgeNeutralBorder: '#D4CDC0',
@@ -294,7 +292,6 @@ export const darkColors: ThemeColors = {
   avatarBg: '#212A38',
   avatarBorder: '#2E3B4E',
   avatarText: '#F2AE30',
-  logoBorder: 'rgba(255, 255, 255, 0.10)',
 
   badgeNeutralBg: '#253041',
   badgeNeutralBorder: '#344257',

@@ -336,10 +336,11 @@ export function useProfile() {
     [mutation],
   );
 
+  const { refetch } = query;
   const refreshProfile = useCallback(async () => {
     if (!userId) return;
-    await query.refetch();
-  }, [query, userId]);
+    await refetch();
+  }, [refetch, userId]);
 
   const refreshAvatarUrl = useCallback(async () => {
     if (!userId || !customAvatarPath) return;
