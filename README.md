@@ -198,6 +198,15 @@ npm run start:tunnel  # Inicia via túnel Expo para dispositivos em redes distin
 
 O projeto possui os perfis `preview` (APK de distribuição interna) e `production` (AAB para publicação) configurados em [eas.json](./eas.json).
 
+Para uma build local de release com Gradle, gere primeiro o projeto nativo com `npx expo prebuild --platform android` e configure as variáveis `NEXTWATCH_KEYSTORE` (caminho absoluto), `NEXTWATCH_STORE_PASSWORD`, `NEXTWATCH_KEY_ALIAS` e `NEXTWATCH_KEY_PASSWORD` com uma chave de assinatura própria. Então execute:
+
+```bash
+cd android
+./gradlew :app:assembleRelease -I ../scripts/android-release-signing.gradle
+```
+
+O APK será criado em `android/app/build/outputs/apk/release/NextWatch.apk`. Guarde a chave e suas senhas em local seguro: futuras atualizações instaláveis sobre esta versão precisam da mesma assinatura. Sem o script de assinatura acima, o projeto Android gerado usa a chave de debug padrão.
+
 1. Autentique-se na CLI da Expo:
    ```bash
    npx eas-cli@latest login

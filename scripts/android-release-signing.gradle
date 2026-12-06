@@ -1,0 +1,17 @@
+gradle.beforeProject { project ->
+    if (project.path != ':app') return
+
+    project.afterEvaluate {
+        def required = ['NEXTWATCH_KEYSTORE', 'NEXTWATCH_STORE_PASSWORD', 'NEXTWATCH_KEY_ALIAS', 'NEXTWATCH_KEY_PASSWORD']
+        def missing = required.findAll { !System.getenv(it) }
+        if (missing) throw new GradleException("Variáveis de assinatura ausentes: ${missing.join(', ')}")
+
+        project.android.signingConfigs.create('nextWatchRelease') {
+            storeFile project.file(System.getenv('NEXTWATCH_KEYSTORE'))
+            storePassword System.getenv('NEXTWATCH_STORE_PASSWORD')
+            keyAlias System.getenv('NEXTWATCH_KEY_ALIAS')
+            keyPassword System.getenv('NEXTWATCH_KEY_PASSWORD')
+        }
+        project.android.buildTypes.release.signingConfig = project.android.signingConfigs.nextWatchRelease
+    }
+}

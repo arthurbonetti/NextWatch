@@ -49,6 +49,7 @@
       "expo-font",
       "expo-image",
       "./plugins/withLocalNotificationEntitlements.js",
+      "./plugins/withAndroidApkName.js",
       "expo-notifications",
       [
         "expo-secure-store",
