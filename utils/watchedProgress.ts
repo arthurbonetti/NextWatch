@@ -85,7 +85,9 @@ export function isMovieCompleted(progressMap: SeriesProgressMap | undefined): bo
 export function isSeriesCompleted(
   progressMap: SeriesProgressMap | undefined,
   seasons: readonly SeasonEpisodeSummary[],
+  options?: { isOngoing?: boolean | null },
 ): boolean {
+  if (options?.isOngoing === true) return false;
   const regularSeasons = seasons.filter((s) => s.seasonNumber > 0 && s.episodeCount > 0);
   if (regularSeasons.length === 0 || !progressMap) return false;
   return regularSeasons.every(
@@ -256,17 +258,19 @@ export function summarizeWatchedProgress(input: {
   isSerial: boolean;
   progressMap?: SeriesProgressMap;
   totalEpisodes?: number | null;
+  isOngoing?: boolean | null;
 }): WatchedProgressSummary {
   if (!input.isSerial) {
     return { label: 'Assistido', percent: 100, completed: true };
   }
 
+  const ongoing = input.isOngoing === true;
   const watched = countWatchedSeriesEpisodes(input.progressMap);
   if (watched === 0) {
     if (isTitleMarkedWatched(input.progressMap)) {
-      return { label: 'Assistido', percent: null, completed: true };
+      return { label: 'Assistido', percent: null, completed: !ongoing };
     }
-    return { label: 'Assistido pela Roleta', percent: null, completed: true };
+    return { label: 'Assistido pela Roleta', percent: null, completed: !ongoing };
   }
 
   if (typeof input.totalEpisodes === 'number' && input.totalEpisodes > 0) {
@@ -275,7 +279,7 @@ export function summarizeWatchedProgress(input: {
     return {
       label: `${clamped}/${input.totalEpisodes} ep.`,
       percent,
-      completed: percent >= 100,
+      completed: percent >= 100 && !ongoing,
     };
   }
 

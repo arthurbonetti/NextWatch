@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSerialTitle } from '@/constants/catalog';
 import { queryKeys } from '@/services/queryKeys';
 import { TMDB_CACHE_GC_TIME, TMDB_CACHE_STALE_TIME } from '@/services/tmdb/constants';
-import { resolveTmdbEndpointAndId } from '@/services/tmdb/mappers';
-import { loadTitleDuration } from '@/services/tmdb/titleMetadata';
+import { resolveTmdbEndpointAndId, type TvProgressMetadata } from '@/services/tmdb/mappers';
+import { loadTitleDuration, loadTitleSeriesMetadata } from '@/services/tmdb/titleMetadata';
 import type { MediaTitle } from '@/types/media';
 
 function hasStaleAnimeSeasonDuration(title: MediaTitle): boolean {
@@ -135,19 +135,24 @@ export function useTitlesDurations(titles: readonly MediaTitle[]) {
   return { getDuration };
 }
 
-export function useTitleTotalEpisodes(title: MediaTitle | undefined, enabled: boolean) {
-  const queryClient = useQueryClient();
-  const cachedTotal = title
-    ? (queryClient.getQueryData<number>(queryKeys.titleTotalEpisodes(title.id)) ?? null)
-    : null;
-  useQuery<string>({
-    queryKey: queryKeys.titleDuration(title?.id ?? ''),
-    enabled: Boolean(title && enabled && cachedTotal === null),
+export function useTitleSeriesMetadata(
+  titleId: string | undefined,
+  enabled: boolean,
+): TvProgressMetadata | null {
+  const target = titleId ? resolveTmdbEndpointAndId(titleId) : null;
+  const query = useQuery<TvProgressMetadata | null>({
+    queryKey: queryKeys.titleSeriesMetadata(titleId ?? ''),
+    enabled: Boolean(enabled && titleId && target?.endpoint === 'tv'),
     staleTime: TMDB_CACHE_STALE_TIME,
+    gcTime: TMDB_CACHE_GC_TIME,
     refetchOnWindowFocus: false,
-    retry: 0,
-    queryFn: ({ signal }) => title ? loadTitleDuration(title, signal) : Promise.resolve(''),
+    retry: 1,
+    queryFn: ({ signal }) => (titleId ? loadTitleSeriesMetadata(titleId, signal) : Promise.resolve(null)),
   });
 
-  return cachedTotal;
+  return query.data ?? null;
+}
+
+export function useTitleTotalEpisodes(title: MediaTitle | undefined, enabled: boolean) {
+  return useTitleSeriesMetadata(title?.id, enabled)?.totalEpisodes ?? null;
 }

@@ -8,7 +8,7 @@ import { TitleArtwork } from '@/components/atoms/TitleArtwork';
 import { isSerialTitle } from '@/constants/catalog';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
-import { useTitleTotalEpisodes } from '@/hooks/useCatalog';
+import { useTitleSeriesMetadata } from '@/hooks/useCatalog';
 import type { DrawHistoryEntry } from '@/types/drawHistory';
 import type { MediaTitle } from '@/types/media';
 import { areWatchedTitleCardPropsEqual } from '@/utils/cardMemo';
@@ -51,9 +51,11 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
       (drawEntry?.kind === 'Anime' && !id.startsWith('tmdb-movie-')) ||
       id.startsWith('tmdb-tv-');
 
-  const totalEpisodes = useTitleTotalEpisodes(title, isSerial);
+  const seriesMetadata = useTitleSeriesMetadata(title?.id ?? id, isSerial);
+  const totalEpisodes = seriesMetadata?.totalEpisodes ?? null;
+  const isOngoing = seriesMetadata?.isOngoing ?? null;
 
-  const summary = summarizeWatchedProgress({ isSerial, progressMap, totalEpisodes });
+  const summary = summarizeWatchedProgress({ isSerial, progressMap, totalEpisodes, isOngoing });
   const watchedEpisodesCount = countWatchedSeriesEpisodes(progressMap);
   const isFromRoulette = Boolean(drawEntry && drawEntry.acao === 'assistiu');
   const displayTitle = title?.title ?? drawEntry?.title ?? 'Título indisponível';

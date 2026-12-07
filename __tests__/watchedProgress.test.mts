@@ -68,6 +68,48 @@ test('summarizeWatchedProgress formats movies, anime movies, partial/complete se
     summarizeWatchedProgress({ isSerial: true, progressMap: undefined, totalEpisodes: 12 }),
     { label: 'Assistido pela Roleta', percent: null, completed: true },
   );
+
+  // Série/anime em exibição (isOngoing: true) com todos os episódios disponíveis assistidos permanece em andamento.
+  assert.deepEqual(
+    summarizeWatchedProgress({
+      isSerial: true,
+      progressMap: { '1': Array.from({ length: 85 }, (_, i) => i + 1) },
+      totalEpisodes: 85,
+      isOngoing: true,
+    }),
+    { label: '85/85 ep.', percent: 100, completed: false },
+  );
+
+  // Série/anime finalizado (isOngoing: false) com todos os episódios assistidos é marcado como concluído.
+  assert.deepEqual(
+    summarizeWatchedProgress({
+      isSerial: true,
+      progressMap: { '1': Array.from({ length: 151 }, (_, i) => i + 1) },
+      totalEpisodes: 151,
+      isOngoing: false,
+    }),
+    { label: '151/151 ep.', percent: 100, completed: true },
+  );
+
+  // Marcação direta ou via roleta em obra em exibição não marca como concluída.
+  assert.deepEqual(
+    summarizeWatchedProgress({
+      isSerial: true,
+      progressMap: { '0': [1] },
+      totalEpisodes: 12,
+      isOngoing: true,
+    }),
+    { label: 'Assistido', percent: null, completed: false },
+  );
+  assert.deepEqual(
+    summarizeWatchedProgress({
+      isSerial: true,
+      progressMap: undefined,
+      totalEpisodes: 12,
+      isOngoing: true,
+    }),
+    { label: 'Assistido pela Roleta', percent: null, completed: false },
+  );
 });
 
 test('applyEpisodeToggle, applySeasonToggle, isMovieCompleted, and isSeriesCompleted track completion accurately', () => {
@@ -86,6 +128,8 @@ test('applyEpisodeToggle, applySeasonToggle, isMovieCompleted, and isSeriesCompl
   assert.equal(isSeriesCompleted(tvMap, seasons), false);
   tvMap = applyEpisodeToggle(tvMap, 2, 2);
   assert.equal(isSeriesCompleted(tvMap, seasons), true);
+  assert.equal(isSeriesCompleted(tvMap, seasons, { isOngoing: false }), true);
+  assert.equal(isSeriesCompleted(tvMap, seasons, { isOngoing: true }), false);
   tvMap = applySeasonToggle(tvMap, 2, 2);
   assert.equal(isSeriesCompleted(tvMap, seasons), false);
 });

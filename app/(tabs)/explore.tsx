@@ -29,6 +29,7 @@ import { FONT_FAMILIES } from '@/constants/typography';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useExploreCatalog } from '@/hooks/useExploreCatalog';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
+import { useTabRepress } from '@/hooks/useTabRepress';
 import { useMyList } from '@/hooks/useMyList';
 import { useTitleRatingSummaries } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
@@ -64,11 +65,11 @@ export default function ExploreScreen() {
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
 
-  const handleTitlePress = () => {
+  useTabRepress(() => {
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
     void explore.handlePullRefresh();
     void refreshMyList();
-  };
+  });
 
   const openTitle = useCallback(
     (title: MediaTitle) => router.push({ pathname: '/title/[id]', params: { id: title.id } }),
@@ -202,7 +203,6 @@ export default function ExploreScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Explorar"
-        onTitlePress={handleTitlePress}
         bottomSlot={stickyControls}
         scrolled={scrolled}
       />

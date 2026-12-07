@@ -24,6 +24,7 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useVisibleCatalogTitles } from '@/hooks/catalog/useVisibleCatalogTitles';
 import { useTitlesByIds, useTitlesDurations } from '@/hooks/useCatalog';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
+import { useTabRepress } from '@/hooks/useTabRepress';
 import { DrawHistoryEntry, useDrawHistory } from '@/hooks/useDrawHistory';
 import { useMyList } from '@/hooks/useMyList';
 import {
@@ -91,11 +92,11 @@ export default function MyListScreen() {
     }, [refreshLists]),
   );
 
-  const handleTitlePress = () => {
+  useTabRepress(() => {
     const activeList = activeTab === 'fila' ? filaListRef : watchedListRef;
     activeList.current?.scrollToOffset({ offset: 0, animated: true });
     refreshLists();
-  };
+  });
 
   const drawWatchedById = useMemo(() => {
     const map = new Map<string, DrawHistoryEntry>();
@@ -314,7 +315,6 @@ export default function MyListScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Listas"
-        onTitlePress={handleTitlePress}
         bottomSlot={tabBarNode}
         scrolled={scrolled}
       />

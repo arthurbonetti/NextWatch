@@ -21,6 +21,7 @@ export type ModalFocusRef = RefObject<FocusTarget | null>;
 type ModalPortalProps = {
   children: ReactNode;
   dialogLabel: string;
+  interactive?: boolean;
   onBackPress?: () => void;
   initialFocusRef?: ModalFocusRef;
   returnFocusRef?: ModalFocusRef;
@@ -68,6 +69,7 @@ export function ModalPortalProvider({ children }: PropsWithChildren) {
       if (
         current.node === entry.node &&
         current.dialogLabel === entry.dialogLabel &&
+        current.interactive === entry.interactive &&
         current.onBackPress === entry.onBackPress &&
         current.initialFocusRef === entry.initialFocusRef &&
         current.returnFocusRef === entry.returnFocusRef
@@ -86,7 +88,7 @@ export function ModalPortalProvider({ children }: PropsWithChildren) {
   }, []);
 
   const actions = useMemo<PortalActions>(() => ({ upsert, remove }), [remove, upsert]);
-  const modalOpen = entries.length > 0;
+  const modalOpen = entries.some((entry) => entry.interactive !== false);
 
   return (
     <PortalActionsContext.Provider value={actions}>
@@ -111,19 +113,20 @@ function ModalPortalHost({
 }) {
   const hostRef = useRef<View>(null);
   const previousEntriesRef = useRef<PortalEntry[]>([]);
-  const topEntry = entries.at(-1);
-  const topId = topEntry?.id;
-  const topOnBackPress = topEntry?.onBackPress;
+  const activeEntry = [...entries].reverse().find((entry) => entry.interactive !== false);
+  const activeId = activeEntry?.id;
+  const activeOnBackPress = activeEntry?.onBackPress;
 
   useLayoutEffect(() => {
     const previousEntries = previousEntriesRef.current;
-    const previousTopId = previousEntries.at(-1)?.id;
+    const previousActiveId = [...previousEntries].reverse().find((entry) => entry.interactive !== false)?.id;
     previousEntriesRef.current = entries;
 
     if (isWeb) {
       const background = backgroundRef.current as unknown as HTMLElement | null;
       const host = hostRef.current as unknown as HTMLElement | null;
-      const activeLayer = host?.lastElementChild as HTMLElement | null | undefined;
+      const activeIndex = activeId ? entries.findIndex(({ id }) => id === activeId) : -1;
+      const activeLayer = activeIndex >= 0 ? (host?.children[activeIndex] as HTMLElement | null | undefined) : null;
       if (background) background.inert = Boolean(activeLayer);
       if (host) {
         for (const layer of Array.from(host.children) as HTMLElement[]) {
@@ -131,10 +134,10 @@ function ModalPortalHost({
         }
       }
 
-      if (topId === previousTopId && (!activeLayer || activeLayer.contains(document.activeElement))) return;
+      if (activeId === previousActiveId && (!activeLayer || activeLayer.contains(document.activeElement))) return;
 
       for (const entry of previousEntries.slice().reverse()) {
-        if (entries.some(({ id }) => id === entry.id)) continue;
+        if (entries.some(({ id, interactive }) => id === entry.id && interactive !== false)) continue;
         const target = (entry.returnFocusRef?.current as unknown as HTMLElement | null) ?? entry.previousFocus;
         if (target?.isConnected && (activeLayer ?? background)?.contains(target)) {
           target.focus({ preventScroll: true });
@@ -144,7 +147,7 @@ function ModalPortalHost({
 
       if (activeLayer) {
         const stops = getTabStops(activeLayer);
-        const target = (topEntry?.initialFocusRef?.current as unknown as HTMLElement | null)
+        const target = (activeEntry?.initialFocusRef?.current as unknown as HTMLElement | null)
           ?? stops.find((stop) => stop.matches('input, [aria-checked="true"]'))
           ?? stops[0]
           ?? activeLayer;
@@ -154,29 +157,30 @@ function ModalPortalHost({
       return;
     }
 
-    if (topId === previousTopId) return;
-    const previousTop = previousEntries.at(-1);
-    const closedTop = previousTop && !entries.some(({ id }) => id === previousTop.id);
-    const target = (closedTop ? previousTop.returnFocusRef?.current : null)
-      ?? topEntry?.initialFocusRef?.current;
+    if (activeId === previousActiveId) return;
+    const previousActive = [...previousEntries].reverse().find((entry) => entry.interactive !== false);
+    const closedActive = previousActive && !entries.some(({ id, interactive }) => id === previousActive.id && interactive !== false);
+    const target = (closedActive ? previousActive.returnFocusRef?.current : null)
+      ?? activeEntry?.initialFocusRef?.current;
     if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
-  }, [backgroundRef, entries, topEntry, topId]);
+  }, [activeEntry, activeId, backgroundRef, entries]);
 
   useEffect(() => {
-    if (!topId) return;
+    if (!activeId) return;
 
     if (isWeb) {
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.defaultPrevented) return;
         if (event.key === 'Escape') {
           event.preventDefault();
-          topOnBackPress?.();
+          activeOnBackPress?.();
           return;
         }
         if (event.key !== 'Tab') return;
 
         const host = hostRef.current as unknown as HTMLElement | null;
-        const layer = host?.lastElementChild as HTMLElement | null;
+        const activeIndex = entries.findIndex(({ id }) => id === activeId);
+        const layer = activeIndex >= 0 ? (host?.children[activeIndex] as HTMLElement | null) : null;
         if (!layer) return;
 
         const stops = getTabStops(layer);
@@ -195,18 +199,18 @@ function ModalPortalHost({
     }
 
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      topOnBackPress?.();
+      activeOnBackPress?.();
       return true;
     });
     return () => subscription.remove();
-  }, [topId, topOnBackPress]);
+  }, [activeId, activeOnBackPress, entries]);
 
-  if (!topEntry) return null;
+  if (entries.length === 0) return null;
 
   return (
     <View ref={hostRef} style={styles.host}>
       {entries.map((entry) => {
-        const active = entry.id === topId;
+        const active = entry.id === activeId;
         return (
           <View
             key={entry.id}
@@ -230,6 +234,7 @@ function ModalPortalHost({
 export function ModalPortal({
   children,
   dialogLabel,
+  interactive = true,
   onBackPress,
   initialFocusRef,
   returnFocusRef,
@@ -244,12 +249,13 @@ export function ModalPortal({
       id: portalId,
       node: children,
       dialogLabel,
+      interactive,
       onBackPress,
       initialFocusRef,
       returnFocusRef,
       previousFocus: isWeb && activeElement instanceof HTMLElement ? activeElement : undefined,
     });
-  }, [actions, children, dialogLabel, initialFocusRef, onBackPress, portalId, returnFocusRef]);
+  }, [actions, children, dialogLabel, initialFocusRef, interactive, onBackPress, portalId, returnFocusRef]);
 
   useEffect(() => {
     if (!actions) return;

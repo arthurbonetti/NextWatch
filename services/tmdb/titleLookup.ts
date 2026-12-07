@@ -14,7 +14,7 @@ import {
   resolveTvDuration,
 } from './mappers';
 import { extractProvidersFromDetails } from './providers';
-import { cacheTvTotalEpisodes } from './titleMetadata';
+import { cacheTvProgressMetadata } from './titleMetadata';
 import { CatalogBackendNotConfiguredError, CatalogRequestError, type TmdbMediaDetails } from './types';
 
 export function findCachedRelatedTitle(id: string): MediaTitle | undefined {
@@ -58,7 +58,7 @@ export async function loadTitleById(titleId: string, signal?: AbortSignal): Prom
       }
     } else {
       const regularSeasons = extractRegularTmdbSeasons(details);
-      cacheTvTotalEpisodes(titleId, details, regularSeasons);
+      cacheTvProgressMetadata(titleId, details, regularSeasons);
       const preferEpisodes =
         staticMatch?.kind === 'Anime' ||
         isAnimeTvDetails({ ...details, genre_ids: genreIds }, providers);

@@ -16,7 +16,7 @@ import {
   resolveTvDuration,
 } from './mappers';
 import { extractProvidersFromDetails } from './providers';
-import { cacheTvTotalEpisodes, fetchTitleTrailerUrl } from './titleMetadata';
+import { cacheTvProgressMetadata, fetchTitleTrailerUrl } from './titleMetadata';
 import type { TmdbMediaDetails } from './types';
 
 export function getCachedRichTitleDetails(titleId: string): RichTitleDetails | null {
@@ -56,7 +56,7 @@ export async function loadRichTitleDetails(
         duration = formatMovieRuntime(details.runtime);
       }
     } else {
-      cacheTvTotalEpisodes(title.id, details, regularSeasons);
+      cacheTvProgressMetadata(title.id, details, regularSeasons);
       const fallbackServices = title.services ?? (title.service ? [title.service] : null);
       const preferEpisodes =
         title.kind === 'Anime' ||

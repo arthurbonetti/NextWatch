@@ -19,6 +19,7 @@ import { useRenewalReminders } from '@/contexts/RenewalRemindersContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
+import { useTabRepress } from '@/hooks/useTabRepress';
 import { formatCurrency } from '@/utils/format';
 
 export default function SubscriptionsScreen() {
@@ -43,10 +44,10 @@ export default function SubscriptionsScreen() {
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
 
-  const handleTitlePress = () => {
+  useTabRepress(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     void refreshSubscriptions();
-  };
+  });
 
   const activeSubscriptions = useMemo(() => subscriptions.filter((subscription) => subscription.active), [subscriptions]);
   const sortedSubscriptions = [...activeSubscriptions, ...subscriptions.filter((subscription) => !subscription.active)];
@@ -64,7 +65,7 @@ export default function SubscriptionsScreen() {
   if (!source) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <ScreenHeader title="Assinaturas" onTitlePress={handleTitlePress} />
+        <ScreenHeader title="Assinaturas" />
         <View style={styles.container} accessibilityLiveRegion="polite">
           {isLoading ? (
             <EmptyStateCard
@@ -140,7 +141,6 @@ export default function SubscriptionsScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Assinaturas"
-        onTitlePress={handleTitlePress}
         scrolled={scrolled}
         rightSlot={
           subscriptions.length > 0 ? (

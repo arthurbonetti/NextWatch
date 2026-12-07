@@ -36,12 +36,15 @@ export {
   formatMovieRuntime,
   formatSeasonsCount,
   isAnimeTvDetails,
+  isTvSeriesOngoing,
   mapMedia,
   normalizeBrCertification,
   pickYoutubeTrailerKey,
   resolveTmdbEndpointAndId,
   resolveTvDuration,
+  resolveTvProgressMetadata,
   resolveTvTotalEpisodes,
+  type TvProgressMetadata,
 } from './mappers';
 export {
   extractProvidersFromDetails,
@@ -63,12 +66,15 @@ export {
 export { fetchRichTitleDetails, getCachedRichTitleDetails, loadRichTitleDetails } from './titleDetails';
 export { fetchTitleById, findCachedRelatedTitle, loadTitleById } from './titleLookup';
 export {
+  cacheTvProgressMetadata,
   fetchTitleDuration,
   fetchTitleTrailerUrl,
   getCachedTitleDuration,
+  getCachedTitleSeriesMetadata,
   getCachedTitleTotalEpisodes,
   getCachedTitleTrailerUrl,
   loadTitleDuration,
+  loadTitleSeriesMetadata,
   loadTitleTrailerUrl,
 } from './titleMetadata';
 export {

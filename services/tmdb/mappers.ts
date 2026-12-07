@@ -41,6 +41,21 @@ export function extractRegularTmdbSeasons(
     .sort((a, b) => (a.season_number ?? 0) - (b.season_number ?? 0));
 }
 
+export type TvProgressMetadata = {
+  totalEpisodes: number | null;
+  isOngoing: boolean | null;
+  status: string | null;
+};
+
+const ONGOING_TV_STATUSES = new Set([
+  'Returning Series',
+  'In Production',
+  'Planned',
+  'Pilot',
+]);
+
+const FINISHED_TV_STATUSES = new Set(['Ended', 'Canceled']);
+
 export function resolveTvTotalEpisodes(
   details: Pick<TmdbMediaDetails, 'seasons' | 'number_of_episodes'>,
   regularSeasons = extractRegularTmdbSeasons(details),
@@ -48,6 +63,41 @@ export function resolveTvTotalEpisodes(
   const fromSeasons = regularSeasons.reduce((acc, s) => acc + Math.max(0, s.episode_count ?? 0), 0);
   const total = fromSeasons > 0 ? fromSeasons : (details.number_of_episodes ?? 0);
   return total > 0 ? total : null;
+}
+
+/** Determina se a série/anime ainda está em exibição ou receberá novos episódios. */
+export function isTvSeriesOngoing(
+  details: Pick<TmdbMediaDetails, 'status' | 'in_production' | 'next_episode_to_air'>,
+): boolean | null {
+  if (details.next_episode_to_air != null) {
+    return true;
+  }
+  const status = details.status?.trim() || null;
+  if (status && ONGOING_TV_STATUSES.has(status)) {
+    return true;
+  }
+  if (status && FINISHED_TV_STATUSES.has(status)) {
+    return false;
+  }
+  if (typeof details.in_production === 'boolean') {
+    return details.in_production;
+  }
+  return null;
+}
+
+/** Resolve metadados de progresso de série/anime (total de episódios e status de exibição). */
+export function resolveTvProgressMetadata(
+  details: Pick<
+    TmdbMediaDetails,
+    'seasons' | 'number_of_episodes' | 'status' | 'in_production' | 'next_episode_to_air'
+  >,
+  regularSeasons = extractRegularTmdbSeasons(details),
+): TvProgressMetadata {
+  return {
+    totalEpisodes: resolveTvTotalEpisodes(details, regularSeasons),
+    isOngoing: isTvSeriesOngoing(details),
+    status: details.status?.trim() || null,
+  };
 }
 
 export function isAnimeMedia(

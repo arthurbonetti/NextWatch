@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '@/components/atoms/AppText';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
-import { UserAvatar } from '@/components/atoms/UserAvatar';
+import { PROFILE_AVATAR_BORDER_WIDTH, PROFILE_AVATAR_SIZE, UserAvatar } from '@/components/atoms/UserAvatar';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { AvatarPickerSection } from '@/components/organisms/Profile/AvatarPickerSection';
 import { PasswordChangeSection } from '@/components/organisms/Profile/PasswordChangeSection';
@@ -326,12 +326,12 @@ export default function EditProfileScreen() {
               topSlot={
                 <View style={styles.avatarHeaderSection}>
                   <UserAvatar
-                    size={88}
+                    size={PROFILE_AVATAR_SIZE}
                     name={name || currentProfileName}
                     avatarType={avatarType}
                     avatarPreset={avatarPreset}
                     avatarUrl={previewAvatarUrl}
-                    borderWidth={3}
+                    borderWidth={PROFILE_AVATAR_BORDER_WIDTH}
                     borderColor={activePreset?.accentColor ?? colors.avatarBorder}
                   />
                   <Pressable

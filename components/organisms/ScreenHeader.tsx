@@ -1,7 +1,7 @@
 import { Href } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ReactNode } from 'react';
-import { Pressable, StyleProp, View, ViewStyle } from 'react-native';
+import { StyleProp, View, ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/atoms/AppText';
 import { BackButton } from '@/components/atoms/BackButton';
@@ -11,7 +11,6 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 type ScreenHeaderProps = {
   eyebrow?: string;
   title: string;
-  onTitlePress?: () => void;
   showBack?: boolean;
   onBackPress?: () => void;
   fallbackHref?: Href;
@@ -30,7 +29,6 @@ type ScreenHeaderProps = {
 export function ScreenHeader({
   eyebrow,
   title,
-  onTitlePress,
   showBack = false,
   onBackPress,
   fallbackHref = '/(tabs)',
@@ -42,11 +40,6 @@ export function ScreenHeader({
 }: ScreenHeaderProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const titleText = (
-    <AppText headingLevel={onTitlePress ? undefined : 1} tipo="titulo" peso="forte" numberOfLines={1} style={styles.title}>
-      {title}
-    </AppText>
-  );
 
   return (
     <View style={[styles.outer, scrolled && styles.outerScrolled, style]}>
@@ -55,24 +48,15 @@ export function ScreenHeader({
           {showBack && (
             <BackButton onPress={onBackPress} fallbackHref={fallbackHref} />
           )}
-          <View
-            style={styles.copy}
-            accessibilityRole={onTitlePress ? 'header' : undefined}
-            aria-level={onTitlePress ? 1 : undefined}>
+          <View style={styles.copy}>
             {Boolean(eyebrow) && (
               <AppText tipo="legenda" peso="forte" numberOfLines={1} style={styles.eyebrow}>
                 {eyebrow}
               </AppText>
             )}
-            {onTitlePress ? (
-              <Pressable
-                onPress={onTitlePress}
-                accessibilityRole="button"
-                accessibilityHint="Volta ao topo e atualiza a tela"
-                style={({ pressed }) => [styles.titleButton, pressed && styles.titlePressed]}>
-                {titleText}
-              </Pressable>
-            ) : titleText}
+            <AppText headingLevel={1} tipo="titulo" peso="forte" numberOfLines={1} style={styles.title}>
+              {title}
+            </AppText>
           </View>
           {rightSlot ? (
             <View style={[styles.rightSlot, rightSlotAlign === 'start' && styles.rightSlotStart]}>
@@ -126,15 +110,6 @@ const createStyles = (theme: Theme) => ({
   copy: {
     flex: 1,
     minWidth: 0,
-  },
-  titleButton: {
-    alignSelf: 'flex-start' as const,
-    maxWidth: '100%' as const,
-    minHeight: theme.touchTarget.min,
-    justifyContent: 'center' as const,
-  },
-  titlePressed: {
-    opacity: 0.7,
   },
   eyebrow: {
     color: theme.colors.accentLink,

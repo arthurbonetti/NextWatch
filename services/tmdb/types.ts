@@ -71,6 +71,12 @@ export type TmdbMediaDetails = Partial<TmdbMediaResult> & {
   runtime?: number | null;
   episode_run_time?: number[] | null;
   last_episode_to_air?: { runtime?: number | null } | null;
+  in_production?: boolean | null;
+  next_episode_to_air?: {
+    air_date?: string | null;
+    episode_number?: number | null;
+    season_number?: number | null;
+  } | null;
   status?: string | null;
   vote_count?: number | null;
   number_of_seasons?: number | null;

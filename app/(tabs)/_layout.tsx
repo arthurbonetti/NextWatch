@@ -120,6 +120,7 @@ function TabBar({ state, descriptors, navigation, insets }: TabBarProps) {
               accessibilityRole="tab"
               aria-selected={focused}
               accessibilityLabel={options.tabBarAccessibilityLabel ?? item.title}
+              accessibilityHint={focused ? 'Volta ao topo e atualiza a tela' : undefined}
               style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}>
               <View style={styles.iconPlate}>
                 {focused && <View style={styles.iconPlateActive} />}

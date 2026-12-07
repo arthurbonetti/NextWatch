@@ -22,6 +22,12 @@ import { ModalSheetScrollView, SheetScrollContext } from './SheetScrollContext';
 import { createStyles } from './styles';
 import { type ModalShellVariant, useModalSheetGesture } from './useModalSheetGesture';
 
+const SETTLED_BACKDROP_STYLE: ViewStyle = { opacity: 1 };
+const SETTLED_CARD_STYLE: ViewStyle = {
+  opacity: 1,
+  transform: [{ translateY: 0 }, { scale: 1 }],
+};
+
 type AnimatedModalShellProps = {
   visible: boolean;
   onClose: () => void;
@@ -103,6 +109,7 @@ export function AnimatedModalShell({
 
   const {
     rendered,
+    useSettledStaticStyle,
     effectiveExpanded,
     effectiveToggleExpand,
     layoutTransition,
@@ -187,6 +194,7 @@ export function AnimatedModalShell({
             ],
         contentContainerStyle,
         motionStyle,
+        useSettledStaticStyle && SETTLED_CARD_STYLE,
       ]}>
       <SheetScrollContext.Provider value={sheetScrollContextValue}>
         {sheetGestureOnHandle && handleNode ? (
@@ -247,11 +255,18 @@ export function AnimatedModalShell({
   return (
     <ModalPortal
       dialogLabel={dialogLabel}
+      interactive={visible}
       initialFocusRef={initialFocusRef}
       returnFocusRef={returnFocusRef}
       onBackPress={visible ? (onRequestClose ?? onClose) : undefined}>
       <View style={[styles.root, { pointerEvents: visible ? 'auto' : 'none' }]}>
-        <Animated.View style={[styles.backdropContainer, backdropStyle, { pointerEvents: 'none' }]}>
+        <Animated.View
+          style={[
+            styles.backdropContainer,
+            backdropStyle,
+            useSettledStaticStyle && SETTLED_BACKDROP_STYLE,
+            { pointerEvents: 'none' },
+          ]}>
           {Platform.OS !== 'android' && (
             <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
           )}

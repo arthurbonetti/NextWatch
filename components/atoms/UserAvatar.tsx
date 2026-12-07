@@ -14,6 +14,8 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 
 export const HEADER_AVATAR_SIZE = 44;
 export const HEADER_AVATAR_BORDER_WIDTH = 2;
+export const PROFILE_AVATAR_SIZE = 104;
+export const PROFILE_AVATAR_BORDER_WIDTH = 3;
 
 type UserAvatarProps = {
   name?: string | null;

@@ -16,7 +16,7 @@ import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { HeaderAvatar } from '@/components/atoms/HeaderAvatar';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
-import { UserAvatar } from '@/components/atoms/UserAvatar';
+import { PROFILE_AVATAR_BORDER_WIDTH, PROFILE_AVATAR_SIZE, UserAvatar } from '@/components/atoms/UserAvatar';
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
@@ -29,6 +29,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useProfileSummary } from '@/hooks/useProfileSummary';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
+import { useTabRepress } from '@/hooks/useTabRepress';
 import { formatCount } from '@/utils/format';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
@@ -128,11 +129,11 @@ export default function ProfileTabScreen() {
     }, [refreshSummary]),
   );
 
-  const handleTitlePress = () => {
+  useTabRepress(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     refreshSummary();
     void handleRefreshCatalog();
-  };
+  });
 
   const handleSignOut = async () => {
     try {
@@ -160,7 +161,6 @@ export default function ProfileTabScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Perfil"
-        onTitlePress={handleTitlePress}
         scrolled={scrolled}
         rightSlot={
           <HeaderAvatar
@@ -185,7 +185,8 @@ export default function ProfileTabScreen() {
           <View style={styles.profileCard} onLayout={handleProfileCardLayout}>
             <View style={styles.avatarWrap}>
               <UserAvatar
-                size={78}
+                size={PROFILE_AVATAR_SIZE}
+                borderWidth={PROFILE_AVATAR_BORDER_WIDTH}
                 name={profile?.name ?? user?.name}
                 avatarType={profile?.avatarType}
                 avatarPreset={profile?.avatarPreset}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { Gesture, PointerType, State } from 'react-native-gesture-handler';
 import {
   cancelAnimation,
@@ -98,10 +98,23 @@ export function useModalSheetGesture({
   const [internalExpanded, setInternalExpanded] = useState(false);
 
   const [rendered, setRendered] = useState(visible);
+  const [settledVariant, setSettledVariant] = useState<ModalShellVariant | null>(
+    visible && reducedMotion ? variant : null,
+  );
+  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
+
   if (visible && !rendered) {
     setRendered(true);
   } else if (!visible && rendered && reducedMotion) {
     setRendered(false);
+  }
+  if (!visible && settledVariant !== null) {
+    setSettledVariant(null);
+  } else if (visible && reducedMotion && settledVariant !== variant) {
+    setSettledVariant(variant);
+  }
+  if (!visible && isDraggingSheet) {
+    setIsDraggingSheet(false);
   }
   if (!visible && internalExpanded) {
     setInternalExpanded(false);
@@ -124,6 +137,7 @@ export function useModalSheetGesture({
   );
   const dismissedBySwipe = useSharedValue(false);
   const hasDragged = useSharedValue(false);
+  const didStartDrag = useSharedValue(false);
   const suppressNextWebClick = useSharedValue(false);
   const scrollOffsetY = useSharedValue(0);
   const scrollLayoutHeight = useSharedValue(0);
@@ -150,6 +164,9 @@ export function useModalSheetGesture({
 
   const wasVisibleRef = useRef(false);
   const prevVariantRef = useRef(variant);
+  const variantRef = useRef(variant);
+  const windowHeightRef = useRef(windowHeight);
+  const enterTokenRef = useRef(0);
   const closeTokenRef = useRef(0);
   const isVisibleRef = useRef(visible);
   const onCloseRef = useRef(onClose);
@@ -161,10 +178,12 @@ export function useModalSheetGesture({
 
   useEffect(() => {
     isVisibleRef.current = visible;
+    variantRef.current = variant;
+    windowHeightRef.current = windowHeight;
     onCloseRef.current = onClose;
     onSheetDismissRef.current = onSheetDismiss;
     swipeExpandChangeRef.current = effectiveSwipeExpandChange;
-  }, [effectiveSwipeExpandChange, onClose, onSheetDismiss, visible]);
+  }, [effectiveSwipeExpandChange, onClose, onSheetDismiss, variant, visible, windowHeight]);
 
   useEffect(() => {
     if (swipeDismissCount > handledDismissCountRef.current) {
@@ -181,9 +200,18 @@ export function useModalSheetGesture({
     }
   }, [swipeExpandRequest]);
 
+  const handleEnterComplete = useCallback((token: number, completedVariant: ModalShellVariant) => {
+    if (token !== enterTokenRef.current || !isVisibleRef.current) return;
+    setSettledVariant(completedVariant);
+  }, []);
+
   const handleExitComplete = useCallback((token: number) => {
     if (token !== closeTokenRef.current || isVisibleRef.current) return;
     setRendered(false);
+  }, []);
+
+  const setDraggingSheet = useCallback((dragging: boolean) => {
+    setIsDraggingSheet(dragging);
   }, []);
 
   const handleSwipeDismiss = useCallback(() => {
@@ -202,11 +230,15 @@ export function useModalSheetGesture({
     }
     if (!rendered) return;
 
+    let enterTimer: ReturnType<typeof setTimeout> | null = null;
+    let exitTimer: ReturnType<typeof setTimeout> | null = null;
+
     if (visible) {
       const justOpened = !wasVisibleRef.current;
       const variantChanged = prevVariantRef.current !== variant;
       wasVisibleRef.current = true;
       prevVariantRef.current = variant;
+      const enterToken = ++enterTokenRef.current;
       closeTokenRef.current += 1;
       dismissedBySwipe.set(false);
       hasDragged.set(false);
@@ -221,10 +253,12 @@ export function useModalSheetGesture({
         cardScale.set(1);
         cardOpacity.set(1);
         translateY.set(0);
+        handleEnterComplete(enterToken, variant);
         return;
       }
 
       if (justOpened) {
+        const enterDuration = variant === 'sheet' ? SHEET_ENTER_MS : CENTER_ENTER_MS;
         backdropOpacity.set(0);
         backdropOpacity.set(
           withTiming(1, { duration: THEME.motion.backdropFadeMs, easing: Easing.out(Easing.cubic) }),
@@ -235,31 +269,68 @@ export function useModalSheetGesture({
           cardOpacity.set(0);
           translateY.set(SHEET_ENTER_OFFSET);
           cardOpacity.set(withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) }));
-          translateY.set(withTiming(0, { duration: SHEET_ENTER_MS, easing: Easing.out(Easing.cubic) }));
+          translateY.set(
+            withTiming(0, { duration: SHEET_ENTER_MS, easing: Easing.out(Easing.cubic) }, (finished) => {
+              if (finished) {
+                scheduleOnRN(handleEnterComplete, enterToken, 'sheet');
+              }
+            }),
+          );
         } else {
           translateY.set(CENTER_ENTER_OFFSET);
           cardScale.set(0.92);
           cardOpacity.set(0);
           translateY.set(withTiming(0, { duration: CENTER_ENTER_MS, easing: Easing.out(Easing.cubic) }));
-          cardScale.set(withTiming(1, { duration: CENTER_ENTER_MS, easing: Easing.out(Easing.cubic) }));
+          cardScale.set(
+            withTiming(1, { duration: CENTER_ENTER_MS, easing: Easing.out(Easing.cubic) }, (finished) => {
+              if (finished) {
+                scheduleOnRN(handleEnterComplete, enterToken, 'center');
+              }
+            }),
+          );
           cardOpacity.set(
             withTiming(1, { duration: THEME.motion.backdropFadeMs, easing: Easing.out(Easing.cubic) }),
           );
         }
-        return;
+
+        enterTimer = setTimeout(() => {
+          handleEnterComplete(enterToken, variant);
+        }, enterDuration + 60);
+        return () => {
+          if (enterTimer) clearTimeout(enterTimer);
+        };
       }
 
       if (variantChanged) {
         translateY.set(0);
         cardOpacity.set(1);
         cardScale.set(0.96);
-        cardScale.set(withTiming(1, { duration: CENTER_ENTER_MS, easing: Easing.out(Easing.cubic) }));
+        cardScale.set(
+          withTiming(1, { duration: CENTER_ENTER_MS, easing: Easing.out(Easing.cubic) }, (finished) => {
+            if (finished) {
+              scheduleOnRN(handleEnterComplete, enterToken, variant);
+            }
+          }),
+        );
+        enterTimer = setTimeout(() => {
+          handleEnterComplete(enterToken, variant);
+        }, CENTER_ENTER_MS + 60);
+        return () => {
+          if (enterTimer) clearTimeout(enterTimer);
+        };
       }
+
+      backdropOpacity.set(1);
+      cardOpacity.set(1);
+      cardScale.set(1);
+      translateY.set(0);
+      handleEnterComplete(enterToken, variant);
       return;
     }
 
     wasVisibleRef.current = false;
     prevVariantRef.current = variant;
+    enterTokenRef.current += 1;
 
     if (reducedMotion) {
       return;
@@ -276,7 +347,12 @@ export function useModalSheetGesture({
           }
         }),
       );
-      return;
+      exitTimer = setTimeout(() => {
+        handleExitComplete(token);
+      }, 80);
+      return () => {
+        if (exitTimer) clearTimeout(exitTimer);
+      };
     }
 
     const exitDuration = THEME.motion.modalExitMs;
@@ -289,7 +365,7 @@ export function useModalSheetGesture({
     backdropOpacity.set(withTiming(0, { duration: exitDuration, easing: Easing.in(Easing.cubic) }));
 
     if (variant === 'sheet') {
-      const exitOffset = Math.max(140, Math.round(windowHeight * 0.28));
+      const exitOffset = Math.max(140, Math.round(windowHeightRef.current * 0.28));
       translateY.set(withTiming(exitOffset, { duration: exitDuration, easing: Easing.in(Easing.cubic) }));
       cardOpacity.set(
         withTiming(0, { duration: exitDuration, easing: Easing.in(Easing.cubic) }, (finished) => {
@@ -309,11 +385,19 @@ export function useModalSheetGesture({
         }),
       );
     }
+
+    exitTimer = setTimeout(() => {
+      handleExitComplete(token);
+    }, exitDuration + 80);
+    return () => {
+      if (exitTimer) clearTimeout(exitTimer);
+    };
   }, [
     backdropOpacity,
     cardOpacity,
     cardScale,
     dismissedBySwipe,
+    handleEnterComplete,
     handleExitComplete,
     hasDragged,
     reducedMotion,
@@ -321,7 +405,39 @@ export function useModalSheetGesture({
     translateY,
     variant,
     visible,
-    windowHeight,
+  ]);
+
+  useEffect(() => {
+    if (IS_WEB || !rendered) return;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      if (isVisibleRef.current) {
+        hasDragged.set(false);
+        didStartDrag.set(false);
+        setIsDraggingSheet(false);
+        cancelAnimation(backdropOpacity);
+        cancelAnimation(cardOpacity);
+        cancelAnimation(cardScale);
+        cancelAnimation(translateY);
+        backdropOpacity.set(1);
+        cardOpacity.set(1);
+        cardScale.set(1);
+        translateY.set(0);
+        setSettledVariant(variantRef.current);
+      } else {
+        handleExitComplete(closeTokenRef.current);
+      }
+    });
+    return () => subscription.remove();
+  }, [
+    backdropOpacity,
+    cardOpacity,
+    cardScale,
+    didStartDrag,
+    handleExitComplete,
+    hasDragged,
+    rendered,
+    translateY,
   ]);
 
   const sheetGestureOnCard = variant === 'sheet' && enableSheetDrag && dragEntireSheet;
@@ -402,6 +518,8 @@ export function useModalSheetGesture({
         .onStart(() => {
           'worklet';
           if (dismissedBySwipe.get()) return;
+          didStartDrag.set(true);
+          scheduleOnRN(setDraggingSheet, true);
           cancelAnimation(translateY);
           cancelAnimation(backdropOpacity);
           if (IS_WEB) {
@@ -502,6 +620,10 @@ export function useModalSheetGesture({
           if (IS_WEB) {
             touchStartedInScroll.set(false);
           }
+          if (didStartDrag.get()) {
+            didStartDrag.set(false);
+            scheduleOnRN(setDraggingSheet, false);
+          }
           if (hasDragged.get() && !dismissedBySwipe.get()) {
             hasDragged.set(false);
             backdropOpacity.set(withTiming(1, { duration: 120 }));
@@ -510,6 +632,7 @@ export function useModalSheetGesture({
         }),
     [
       backdropOpacity,
+      didStartDrag,
       dismissedBySwipe,
       dragEntireSheet,
       effectiveExpandedSV,
@@ -520,6 +643,7 @@ export function useModalSheetGesture({
       scrollContentHeight,
       scrollLayoutHeight,
       scrollOffsetY,
+      setDraggingSheet,
       sheetDragEnabled,
       suppressNextWebClick,
       touchStartX,
@@ -564,8 +688,11 @@ export function useModalSheetGesture({
       ? LinearTransition.duration(SHEET_LAYOUT_MS).easing(Easing.out(Easing.cubic))
       : undefined;
 
+  const useSettledStaticStyle = visible && settledVariant === variant && !isDraggingSheet;
+
   return {
     rendered,
+    useSettledStaticStyle,
     effectiveExpanded,
     effectiveToggleExpand,
     layoutTransition,

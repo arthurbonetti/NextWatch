@@ -38,6 +38,7 @@ import { useRouletteFlow } from '@/hooks/useRouletteFlow';
 import { useSeriesProgress } from '@/hooks/useSeriesProgress';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
+import { useTabRepress } from '@/hooks/useTabRepress';
 import { useTitleRatingSummary } from '@/hooks/useTitleRatingSummary';
 import type { MediaTitle } from '@/types/media';
 import { formatCurrency } from '@/utils/format';
@@ -104,11 +105,11 @@ export default function HomeScreen() {
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
 
-  const handleTitlePress = () => {
+  useTabRepress(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     void refreshCatalog();
     void refreshProgressIds();
-  };
+  });
 
   const openDetails = (title: MediaTitle) => {
     setSelectedTitle(title);
@@ -143,13 +144,7 @@ export default function HomeScreen() {
       <View style={[styles.stickyTopbar, scrolled && styles.stickyTopbarScrolled]}>
         <View style={styles.topbar}>
           <NextWatchLogo size={38} />
-          <Pressable
-            onPress={handleTitlePress}
-            accessibilityRole="button"
-            accessibilityHint="Volta ao topo e atualiza a tela"
-            style={({ pressed }) => [styles.brandButton, pressed && styles.pressed]}>
-            <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
-          </Pressable>
+          <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
         </View>
         {scrolled && (
           <LinearGradient
@@ -549,7 +544,6 @@ const createStyles = (theme: Theme) => ({
   },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, minHeight: theme.touchTarget.min + 22, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 },
-  brandButton: { minHeight: theme.touchTarget.min, justifyContent: 'center' as const },
   brandTitle: { color: theme.colors.textPrimary, fontSize: 17, lineHeight: 22, letterSpacing: 2.1 },
   pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
   statusCard: { marginBottom: 22 },

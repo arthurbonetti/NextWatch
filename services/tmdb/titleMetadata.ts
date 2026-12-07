@@ -11,9 +11,27 @@ import {
   pickYoutubeTrailerKey,
   resolveTmdbEndpointAndId,
   resolveTvDuration,
+  resolveTvProgressMetadata,
   resolveTvTotalEpisodes,
+  type TvProgressMetadata,
 } from './mappers';
 import { CatalogRequestError, type TmdbMediaDetails, type TmdbVideosResponse } from './types';
+
+export function cacheTvProgressMetadata(
+  titleId: string,
+  details: Pick<
+    TmdbMediaDetails,
+    'seasons' | 'number_of_episodes' | 'status' | 'in_production' | 'next_episode_to_air'
+  >,
+  regularSeasons = extractRegularTmdbSeasons(details),
+): TvProgressMetadata {
+  const metadata = resolveTvProgressMetadata(details, regularSeasons);
+  queryClient.setQueryData<TvProgressMetadata>(queryKeys.titleSeriesMetadata(titleId), metadata);
+  if (metadata.totalEpisodes !== null) {
+    queryClient.setQueryData<number>(queryKeys.titleTotalEpisodes(titleId), metadata.totalEpisodes);
+  }
+  return metadata;
+}
 
 export function cacheTvTotalEpisodes(
   titleId: string,
@@ -29,7 +47,41 @@ export function cacheTvTotalEpisodes(
 }
 
 export function getCachedTitleTotalEpisodes(titleId: string): number | null {
-  return queryClient.getQueryData<number>(queryKeys.titleTotalEpisodes(titleId)) ?? null;
+  return (
+    queryClient.getQueryData<number>(queryKeys.titleTotalEpisodes(titleId)) ??
+    queryClient.getQueryData<TvProgressMetadata>(queryKeys.titleSeriesMetadata(titleId))?.totalEpisodes ??
+    null
+  );
+}
+
+export function getCachedTitleSeriesMetadata(titleId: string): TvProgressMetadata | null {
+  return queryClient.getQueryData<TvProgressMetadata>(queryKeys.titleSeriesMetadata(titleId)) ?? null;
+}
+
+export async function loadTitleSeriesMetadata(
+  titleId: string,
+  signal?: AbortSignal,
+): Promise<TvProgressMetadata | null> {
+  const target = resolveTmdbEndpointAndId(titleId);
+  if (!target || target.endpoint !== 'tv' || !hasCatalogBackend()) {
+    return null;
+  }
+
+  try {
+    const details = await request<TmdbMediaDetails>(
+      `/tv/${target.tmdbId}`,
+      { language: 'pt-BR' },
+      { signal },
+    );
+    const regularSeasons = extractRegularTmdbSeasons(details);
+    return cacheTvProgressMetadata(titleId, details, regularSeasons);
+  } catch (error) {
+    if (signal?.aborted || isAbortError(error)) throw createAbortError();
+    if (error instanceof CatalogRequestError && error.status === 404 && error.fromUpstream) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export function getCachedTitleDuration(title: MediaTitle): string {
@@ -55,7 +107,7 @@ export async function loadTitleDuration(title: MediaTitle, signal?: AbortSignal)
       }
     } else {
       const regularSeasons = extractRegularTmdbSeasons(details);
-      cacheTvTotalEpisodes(title.id, details, regularSeasons);
+      cacheTvProgressMetadata(title.id, details, regularSeasons);
       const titleServices = title.services ?? (title.service ? [title.service] : null);
       const preferEpisodes =
         title.kind === 'Anime' || isAnimeTvDetails(details, titleServices);

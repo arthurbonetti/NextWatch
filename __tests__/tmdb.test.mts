@@ -50,10 +50,14 @@ const {
   fetchAllCatalogForProviders,
   fetchTitleById,
   fetchTvSeasonEpisodes,
+  getCachedTitleSeriesMetadata,
+  getCachedTitleTotalEpisodes,
   getCachedTvSeasonEpisodes,
+  isTvSeriesOngoing,
   loadRichTitleDetails,
   loadTitleById,
   loadTitleDuration,
+  loadTitleSeriesMetadata,
   raceWithAbort,
   request,
   resolveTvDuration,
@@ -1059,4 +1063,94 @@ test('non-movie animes display total episodes instead of seasons while series an
   });
   assert.equal(richAnime?.duration, '500 episódios');
   assert.equal(queryClient.getQueryData<string>(queryKeys.titleDuration('tmdb-tv-9001')), '500 episódios');
+});
+
+test('isTvSeriesOngoing classifies TMDB statuses, in_production, and next_episode_to_air accurately', () => {
+  assert.equal(isTvSeriesOngoing({ status: 'Returning Series' }), true);
+  assert.equal(isTvSeriesOngoing({ status: 'In Production' }), true);
+  assert.equal(isTvSeriesOngoing({ status: 'Planned' }), true);
+  assert.equal(isTvSeriesOngoing({ status: 'Pilot' }), true);
+  assert.equal(isTvSeriesOngoing({ status: 'Ended' }), false);
+  assert.equal(isTvSeriesOngoing({ status: 'Canceled' }), false);
+  assert.equal(
+    isTvSeriesOngoing({
+      status: 'Ended',
+      next_episode_to_air: { air_date: '2026-12-20', episode_number: 1, season_number: 4 },
+    }),
+    true,
+  );
+  assert.equal(isTvSeriesOngoing({ status: null, in_production: true }), true);
+  assert.equal(isTvSeriesOngoing({ status: null, in_production: false }), false);
+  assert.equal(isTvSeriesOngoing({ status: null, in_production: null, next_episode_to_air: null }), null);
+});
+
+test('loadTitleSeriesMetadata caches totalEpisodes and isOngoing under titleSeriesMetadata and titleTotalEpisodes', async (t) => {
+  const { queryClient } = await import('../services/queryClient.ts');
+  const { queryKeys } = await import('../services/queryKeys.ts');
+  queryClient.clear();
+  t.after(() => queryClient.clear());
+
+  t.mock.method(globalThis, 'fetch', async (_input: string | URL | Request, init?: RequestInit) => {
+    const { endpoint } = readProxyCall(init);
+    if (endpoint === '/tv/5920') {
+      return Response.json({
+        id: 5920,
+        name: 'O Mentalista',
+        status: 'Ended',
+        in_production: false,
+        number_of_episodes: 151,
+        seasons: [
+          { season_number: 0, episode_count: 3 },
+          { season_number: 1, episode_count: 23 },
+          { season_number: 2, episode_count: 23 },
+          { season_number: 3, episode_count: 24 },
+          { season_number: 4, episode_count: 24 },
+          { season_number: 5, episode_count: 22 },
+          { season_number: 6, episode_count: 22 },
+          { season_number: 7, episode_count: 13 },
+        ],
+      });
+    }
+    if (endpoint === '/tv/65942') {
+      return Response.json({
+        id: 65942,
+        name: 'Re:Zero',
+        status: 'Returning Series',
+        in_production: true,
+        number_of_episodes: 85,
+        seasons: [
+          { season_number: 1, episode_count: 25 },
+          { season_number: 2, episode_count: 25 },
+          { season_number: 3, episode_count: 35 },
+        ],
+      });
+    }
+    throw new Error(`Unexpected endpoint: ${endpoint}`);
+  });
+
+  const finished = await loadTitleSeriesMetadata('tmdb-tv-5920');
+  assert.deepEqual(finished, {
+    totalEpisodes: 151,
+    isOngoing: false,
+    status: 'Ended',
+  });
+  assert.deepEqual(getCachedTitleSeriesMetadata('tmdb-tv-5920'), finished);
+  assert.equal(getCachedTitleTotalEpisodes('tmdb-tv-5920'), 151);
+  assert.deepEqual(
+    queryClient.getQueryData(queryKeys.titleSeriesMetadata('tmdb-tv-5920')),
+    finished,
+  );
+  assert.equal(queryClient.getQueryData(queryKeys.titleTotalEpisodes('tmdb-tv-5920')), 151);
+
+  const ongoing = await loadTitleSeriesMetadata('tmdb-tv-65942');
+  assert.deepEqual(ongoing, {
+    totalEpisodes: 85,
+    isOngoing: true,
+    status: 'Returning Series',
+  });
+  assert.deepEqual(getCachedTitleSeriesMetadata('tmdb-tv-65942'), ongoing);
+  assert.equal(getCachedTitleTotalEpisodes('tmdb-tv-65942'), 85);
+
+  // Filmes nunca disparam busca de metadados de série.
+  assert.equal(await loadTitleSeriesMetadata('tmdb-movie-278'), null);
 });

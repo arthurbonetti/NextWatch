@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -17,6 +17,12 @@ import { AppText } from '@/components/atoms/AppText';
 import { ModalPortal } from '@/components/atoms/ModalPortal';
 import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+
+const SETTLED_INLINE_BACKDROP_STYLE: ViewStyle = { opacity: 1 };
+const SETTLED_INLINE_CARD_STYLE: ViewStyle = {
+  opacity: 1,
+  transform: [{ translateY: 0 }, { scale: 1 }],
+};
 
 type ConfirmDialogProps = {
   visible: boolean;
@@ -91,22 +97,34 @@ export function ConfirmDialog({
 
   const shouldShowInline = inline && visible;
   const [inlineRendered, setInlineRendered] = useState(shouldShowInline);
+  const [inlineSettledOpen, setInlineSettledOpen] = useState(shouldShowInline && reducedMotion);
   if (shouldShowInline && !inlineRendered) {
     setInlineRendered(true);
   } else if (!shouldShowInline && inlineRendered && reducedMotion) {
     setInlineRendered(false);
+  }
+  if (!shouldShowInline && inlineSettledOpen) {
+    setInlineSettledOpen(false);
+  } else if (shouldShowInline && reducedMotion && !inlineSettledOpen) {
+    setInlineSettledOpen(true);
   }
 
   const inlineBackdropOpacity = useSharedValue(0);
   const inlineCardOpacity = useSharedValue(reducedMotion ? 1 : 0);
   const inlineScale = useSharedValue(reducedMotion ? 1 : 0.92);
   const inlineTranslateY = useSharedValue(reducedMotion ? 0 : 12);
+  const inlineEnterTokenRef = useRef(0);
   const inlineTokenRef = useRef(0);
   const isInlineVisibleRef = useRef(inline && visible);
 
   useEffect(() => {
     isInlineVisibleRef.current = inline && visible;
   }, [inline, visible]);
+
+  const handleInlineEnterComplete = useCallback((token: number) => {
+    if (token !== inlineEnterTokenRef.current || !isInlineVisibleRef.current) return;
+    setInlineSettledOpen(true);
+  }, []);
 
   const handleInlineExitComplete = useCallback((token: number) => {
     if (token !== inlineTokenRef.current || isInlineVisibleRef.current) return;
@@ -116,18 +134,23 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!inline || !inlineRendered) return;
 
+    let enterTimer: ReturnType<typeof setTimeout> | null = null;
+    let exitTimer: ReturnType<typeof setTimeout> | null = null;
+
     cancelAnimation(inlineBackdropOpacity);
     cancelAnimation(inlineCardOpacity);
     cancelAnimation(inlineScale);
     cancelAnimation(inlineTranslateY);
 
     if (visible) {
+      const enterToken = ++inlineEnterTokenRef.current;
       inlineTokenRef.current += 1;
       if (reducedMotion) {
         inlineBackdropOpacity.set(1);
         inlineCardOpacity.set(1);
         inlineScale.set(1);
         inlineTranslateY.set(0);
+        handleInlineEnterComplete(enterToken);
         return;
       }
 
@@ -143,10 +166,22 @@ export function ConfirmDialog({
         withTiming(1, { duration: THEME.motion.backdropFadeMs, easing: Easing.out(Easing.cubic) }),
       );
       inlineScale.set(withSpring(1, THEME.motion.centerEnterSpring));
-      inlineTranslateY.set(withSpring(0, THEME.motion.centerEnterSpring));
-      return;
+      inlineTranslateY.set(
+        withSpring(0, THEME.motion.centerEnterSpring, (finished) => {
+          if (finished) {
+            scheduleOnRN(handleInlineEnterComplete, enterToken);
+          }
+        }),
+      );
+      enterTimer = setTimeout(() => {
+        handleInlineEnterComplete(enterToken);
+      }, 320);
+      return () => {
+        if (enterTimer) clearTimeout(enterTimer);
+      };
     }
 
+    inlineEnterTokenRef.current += 1;
     if (reducedMotion) {
       return;
     }
@@ -166,7 +201,14 @@ export function ConfirmDialog({
         }
       }),
     );
+    exitTimer = setTimeout(() => {
+      handleInlineExitComplete(token);
+    }, exitDuration + 80);
+    return () => {
+      if (exitTimer) clearTimeout(exitTimer);
+    };
   }, [
+    handleInlineEnterComplete,
     handleInlineExitComplete,
     inline,
     inlineBackdropOpacity,
@@ -176,6 +218,35 @@ export function ConfirmDialog({
     inlineTranslateY,
     reducedMotion,
     visible,
+  ]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !inline || !inlineRendered) return;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      if (isInlineVisibleRef.current) {
+        cancelAnimation(inlineBackdropOpacity);
+        cancelAnimation(inlineCardOpacity);
+        cancelAnimation(inlineScale);
+        cancelAnimation(inlineTranslateY);
+        inlineBackdropOpacity.set(1);
+        inlineCardOpacity.set(1);
+        inlineScale.set(1);
+        inlineTranslateY.set(0);
+        setInlineSettledOpen(true);
+      } else {
+        handleInlineExitComplete(inlineTokenRef.current);
+      }
+    });
+    return () => subscription.remove();
+  }, [
+    handleInlineExitComplete,
+    inline,
+    inlineBackdropOpacity,
+    inlineCardOpacity,
+    inlineRendered,
+    inlineScale,
+    inlineTranslateY,
   ]);
 
   const inlineBackdropStyle = useAnimatedStyle(() => ({
@@ -259,17 +330,31 @@ export function ConfirmDialog({
 
   if (inline) {
     if (!inlineRendered) return null;
+    const useSettledInlineStyle = visible && inlineSettledOpen;
     return (
-      <ModalPortal dialogLabel={activeCopy.title} onBackPress={visible ? onCancel : undefined}>
+      <ModalPortal
+        dialogLabel={activeCopy.title}
+        interactive={visible}
+        onBackPress={visible ? onCancel : undefined}>
         <Animated.View
-          style={[styles.inlineBackdrop, inlineBackdropStyle, { pointerEvents: visible ? 'auto' : 'none' }]}>
+          style={[
+            styles.inlineBackdrop,
+            inlineBackdropStyle,
+            useSettledInlineStyle && SETTLED_INLINE_BACKDROP_STYLE,
+            { pointerEvents: visible ? 'auto' : 'none' },
+          ]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={onCancel}
             accessibilityRole="button"
             accessibilityLabel={activeCopy.cancelAccessibilityLabel}
           />
-          <Animated.View style={[styles.inlineCardWrap, inlineEntranceStyle]}>
+          <Animated.View
+            style={[
+              styles.inlineCardWrap,
+              inlineEntranceStyle,
+              useSettledInlineStyle && SETTLED_INLINE_CARD_STYLE,
+            ]}>
             {cardBody}
           </Animated.View>
         </Animated.View>
