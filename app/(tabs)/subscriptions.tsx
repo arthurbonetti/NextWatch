@@ -229,10 +229,14 @@ export default function SubscriptionsScreen() {
                     </AppText>
                   </View>
                 </View>
-                <AppText tipo="destaque" familia="sans" peso="forte" tabular style={styles.totalValue}>
-                  <AppText tipo="subtitulo" familia="sans" peso="semiforte" style={styles.totalCurrency}>R$ </AppText>
-                  {monthlyTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </AppText>
+                <View style={styles.totalValueRow}>
+                  <AppText tipo="subtitulo" familia="sans" peso="semiforte" style={styles.totalCurrency}>
+                    R$
+                  </AppText>
+                  <AppText tipo="destaque" familia="sans" peso="forte" tabular style={styles.totalValue}>
+                    {monthlyTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </AppText>
+                </View>
                 <View style={styles.totalFooter}>
                   {activeSubscriptions.length > 0 ? (
                     <>
@@ -304,9 +308,18 @@ export default function SubscriptionsScreen() {
                         <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>
                           {subscription.provider}
                         </AppText>
-                        {hasBillingDay && (
+                        {(subscription.planName || hasBillingDay) && (
                           <AppText tipo="legenda" tabular style={styles.billingText} numberOfLines={1}>
-                            Cobrança dia {subscription.billingDay}
+                            {[
+                              subscription.priceMode === 'plan' && subscription.planName
+                                ? `Plano ${subscription.planName}`
+                                : subscription.priceMode === 'custom'
+                                  ? 'Valor personalizado'
+                                  : null,
+                              hasBillingDay ? `Cobrança dia ${subscription.billingDay}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </AppText>
                         )}
                       </View>
@@ -374,6 +387,9 @@ export default function SubscriptionsScreen() {
                 </AppText>
                 <AppText tipo="legenda" tabular style={styles.actionSheetSubtitle}>
                   {[
+                    actionSubscription.priceMode === 'plan' && actionSubscription.planName
+                      ? `Plano ${actionSubscription.planName}`
+                      : null,
                     Number.isFinite(actionSubscription.monthlyPrice) && actionSubscription.monthlyPrice > 0
                       ? `${formatCurrency(actionSubscription.monthlyPrice)}/mês`
                       : null,
@@ -471,8 +487,9 @@ const createStyles = (theme: Theme) => ({
   activeBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: withAlpha(darkColors.successText, 0.18) },
   activeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: darkColors.successText },
   activeText: { color: darkColors.successText, fontSize: 11 },
-  totalValue: { color: theme.colors.textOnNavy, fontSize: 32, lineHeight: 38, marginTop: 12, marginBottom: 12 },
-  totalCurrency: { color: withAlpha(theme.colors.textOnNavy, 0.75), fontSize: 19, lineHeight: 26 },
+  totalValueRow: { flexDirection: 'row' as const, alignItems: 'baseline' as const, gap: 6, marginTop: 12, marginBottom: 12 },
+  totalValue: { color: theme.colors.textOnNavy, fontSize: 32, lineHeight: 44, includeFontPadding: false },
+  totalCurrency: { color: withAlpha(theme.colors.textOnNavy, 0.75), fontSize: 19, lineHeight: 26, includeFontPadding: false },
   totalFooter: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, borderTopWidth: 1, borderTopColor: theme.colors.cardBorderOverlay, paddingTop: 12 },
   totalHint: { color: theme.colors.textOnNavyMuted, fontSize: 12 },
   costLink: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 4, paddingVertical: 2 },

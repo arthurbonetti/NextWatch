@@ -1,4 +1,4 @@
-import type { Subscription } from '@/types/subscription';
+import type { StreamingPlan, Subscription } from '@/types/subscription';
 import {
   classifySupabaseError,
   getConfiguredSupabaseClient,
@@ -7,22 +7,82 @@ import {
 } from '@/services/supabase';
 
 const TABLE_NAME = 'user_subscriptions';
+const PLANS_TABLE_NAME = 'streaming_plans';
 export const MAX_MONTHLY_PRICE = 10000;
+
+type DbStreamingPlanRow = {
+  id: string;
+  provider: string;
+  name: string;
+  billing_cycle: string;
+  monthly_price: number | string;
+  is_default: boolean;
+  is_active: boolean;
+  sort_order: number;
+  last_verified_at: string | null;
+  updated_at: string;
+};
+
+type DbJoinedPlan = {
+  id?: string;
+  name?: string;
+  monthly_price?: number | string;
+  is_active?: boolean;
+};
 
 type DbSubscriptionRow = {
   user_id: string;
   subscription_id: string;
   provider: string;
-  monthly_price: number;
+  plan_id: string | null;
+  price_mode: string;
+  monthly_price: number | string;
   billing_day: number;
   active: boolean;
   renewal_alert: boolean;
   alert_days: number;
+  streaming_plans?: DbJoinedPlan | DbJoinedPlan[] | null;
 };
+
+export function isStreamingPlan(value: unknown): value is StreamingPlan {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<StreamingPlan>;
+  return (
+    typeof item.id === 'string' &&
+    item.id.length > 0 &&
+    item.id.length <= 64 &&
+    typeof item.provider === 'string' &&
+    item.provider.length > 0 &&
+    item.provider.length <= 64 &&
+    typeof item.name === 'string' &&
+    item.name.trim().length > 0 &&
+    (item.billingCycle === 'monthly' || item.billingCycle === 'annual') &&
+    typeof item.monthlyPrice === 'number' &&
+    Number.isFinite(item.monthlyPrice) &&
+    item.monthlyPrice > 0 &&
+    item.monthlyPrice <= MAX_MONTHLY_PRICE &&
+    typeof item.isDefault === 'boolean' &&
+    typeof item.sortOrder === 'number' &&
+    Number.isFinite(item.sortOrder)
+  );
+}
 
 export function isSubscription(value: unknown): value is Subscription {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<Subscription>;
+  const validPlanId =
+    item.planId === undefined ||
+    item.planId === null ||
+    (typeof item.planId === 'string' && item.planId.length > 0 && item.planId.length <= 64);
+  const validPlanName =
+    item.planName === undefined ||
+    item.planName === null ||
+    (typeof item.planName === 'string' && item.planName.length <= 80);
+  const validPriceMode =
+    item.priceMode === undefined ||
+    item.priceMode === 'plan' ||
+    item.priceMode === 'custom';
+
   return (
     typeof item.id === 'string' &&
     item.id.length > 0 &&
@@ -30,6 +90,9 @@ export function isSubscription(value: unknown): value is Subscription {
     typeof item.provider === 'string' &&
     item.provider.length > 0 &&
     item.provider.length <= 64 &&
+    validPlanId &&
+    validPlanName &&
+    validPriceMode &&
     typeof item.monthlyPrice === 'number' &&
     Number.isFinite(item.monthlyPrice) &&
     item.monthlyPrice > 0 &&
@@ -44,11 +107,44 @@ export function isSubscription(value: unknown): value is Subscription {
   );
 }
 
+function mapRowToStreamingPlan(row: Partial<DbStreamingPlanRow>): StreamingPlan | null {
+  const price = Number(row.monthly_price);
+  const mapped: StreamingPlan = {
+    id: String(row.id ?? '').slice(0, 64),
+    provider: String(row.provider ?? '').slice(0, 64),
+    name: String(row.name ?? '').trim().slice(0, 80),
+    billingCycle: row.billing_cycle === 'annual' ? 'annual' : 'monthly',
+    monthlyPrice: Number.isFinite(price) ? Math.min(MAX_MONTHLY_PRICE, Math.max(0.01, Number(price.toFixed(2)))) : 0,
+    isDefault: Boolean(row.is_default),
+    sortOrder: Number.isFinite(Number(row.sort_order)) ? Math.trunc(Number(row.sort_order)) : 0,
+    lastVerifiedAt: typeof row.last_verified_at === 'string' ? row.last_verified_at : null,
+    updatedAt: typeof row.updated_at === 'string' ? row.updated_at : new Date(0).toISOString(),
+  };
+  return isStreamingPlan(mapped) ? mapped : null;
+}
+
 function mapRowToSubscription(row: Partial<DbSubscriptionRow>): Subscription | null {
+  const planId = typeof row.plan_id === 'string' && row.plan_id.trim() ? row.plan_id.trim().slice(0, 64) : null;
+  const priceMode = row.price_mode === 'plan' && planId ? 'plan' : 'custom';
+  const joinedPlanRaw = Array.isArray(row.streaming_plans) ? row.streaming_plans[0] : row.streaming_plans;
+  const joinedPlanPrice = joinedPlanRaw ? Number(joinedPlanRaw.monthly_price) : Number.NaN;
+  const rowPrice = Number(row.monthly_price);
+  const effectivePrice =
+    priceMode === 'plan' && Number.isFinite(joinedPlanPrice) && joinedPlanPrice > 0
+      ? joinedPlanPrice
+      : rowPrice;
+  const planName =
+    joinedPlanRaw && typeof joinedPlanRaw.name === 'string' && joinedPlanRaw.name.trim()
+      ? joinedPlanRaw.name.trim().slice(0, 80)
+      : null;
+
   const mapped: Subscription = {
     id: String(row.subscription_id ?? '').slice(0, 128),
     provider: String(row.provider ?? '').slice(0, 64),
-    monthlyPrice: Math.min(MAX_MONTHLY_PRICE, Math.max(0.01, Number(row.monthly_price) || 0)),
+    planId,
+    planName,
+    priceMode,
+    monthlyPrice: Math.min(MAX_MONTHLY_PRICE, Math.max(0.01, Number(effectivePrice) || 0)),
     billingDay: Math.min(31, Math.max(1, Math.trunc(Number(row.billing_day) || 1))),
     active: Boolean(row.active),
     renewalAlert: Boolean(row.renewal_alert),
@@ -57,13 +153,37 @@ function mapRowToSubscription(row: Partial<DbSubscriptionRow>): Subscription | n
   return isSubscription(mapped) ? mapped : null;
 }
 
+export async function fetchStreamingPlans(signal?: AbortSignal): Promise<StreamingPlan[]> {
+  const client = getConfiguredSupabaseClient();
+  if (!client) throw new Error('Catálogo de planos indisponível.');
+
+  let query = client
+    .from(PLANS_TABLE_NAME)
+    .select('id, provider, name, billing_cycle, monthly_price, is_default, sort_order, last_verified_at, updated_at')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true });
+
+  if (signal) {
+    query = query.abortSignal(signal);
+  }
+
+  const { data, error } = await query;
+  if (error || !Array.isArray(data)) {
+    throw new Error('Não foi possível carregar os planos dos streamings.');
+  }
+
+  return (data as Partial<DbStreamingPlanRow>[])
+    .map(mapRowToStreamingPlan)
+    .filter((item): item is StreamingPlan => item !== null);
+}
+
 export async function fetchSubscriptions(userId: string, signal: AbortSignal): Promise<Subscription[]> {
   const client = getConfiguredSupabaseClient();
   if (!userId || !client) throw new Error('Serviço de assinaturas indisponível.');
 
   const { data, error } = await client
     .from(TABLE_NAME)
-    .select('*')
+    .select('*, streaming_plans(id, name, monthly_price, is_active)')
     .eq('user_id', userId)
     .abortSignal(signal);
 
@@ -80,6 +200,9 @@ export async function upsertSubscription(
 ): Promise<SupabaseOutcome> {
   if (!userId) return 'retry';
 
+  const planId = sub.planId ?? null;
+  const priceMode = sub.priceMode ?? (planId ? 'plan' : 'custom');
+
   return withSupabaseClient<SupabaseOutcome>('retry', async (client) => {
     const { error, status } = await client
       .from(TABLE_NAME)
@@ -87,6 +210,8 @@ export async function upsertSubscription(
         user_id: userId,
         subscription_id: sub.id,
         provider: sub.provider,
+        plan_id: planId,
+        price_mode: priceMode,
         monthly_price: sub.monthlyPrice,
         billing_day: sub.billingDay,
         active: sub.active,

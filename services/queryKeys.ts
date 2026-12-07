@@ -5,6 +5,7 @@ export const queryKeys = {
   avatarSignedUrl: (userId: string | null, avatarPath: string | null) =>
     ['avatarSignedUrl', userId, avatarPath] as const,
   subscriptions: (userId: string | null) => ['subscriptions', userId] as const,
+  streamingPlans: () => ['streamingPlans'] as const,
   myList: (userId: string | null) => ['myList', userId] as const,
   drawHistory: (userId: string | null) => ['drawHistory', userId] as const,
   seriesProgress: (userId: string | null, titleId: string) => ['seriesProgress', userId, titleId] as const,

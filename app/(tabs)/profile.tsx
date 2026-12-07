@@ -22,6 +22,7 @@ import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
+import { ContentRatingSection } from '@/components/organisms/Profile/ContentRatingSection';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
 import { Theme, ThemeMode } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
@@ -44,7 +45,7 @@ export default function ProfileTabScreen() {
   const { colors, themeMode, resolvedMode, setThemeMode } = useTheme();
   const styles = useThemedStyles(createStyles);
   const paddingBottom = useTabBarClearance();
-  const { user, signOut } = useAuth();
+  const { user, isConnected, signOut } = useAuth();
   const {
     profile,
     historyCount,
@@ -270,6 +271,12 @@ export default function ProfileTabScreen() {
           </View>
         </FadeInBlock>
 
+        <FadeInBlock delay={55}>
+          <View style={styles.contentRatingWrap}>
+            <ContentRatingSection isConnected={isConnected} />
+          </View>
+        </FadeInBlock>
+
         <FadeInBlock delay={70}>
           <View style={styles.historySection}>
             <View style={styles.historyHeader}>
@@ -466,8 +473,11 @@ const createStyles = (theme: Theme) => ({
     borderColor: theme.colors.borderSubtle,
     borderRadius: 16,
     padding: 14,
-    marginBottom: 8,
+    marginBottom: 12,
     gap: 12,
+  },
+  contentRatingWrap: {
+    marginBottom: 8,
   },
   appearanceHeader: {
     flexDirection: 'row' as const,

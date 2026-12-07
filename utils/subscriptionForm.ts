@@ -1,14 +1,23 @@
-import { SUBSCRIPTION_PROVIDER_NAMES, type Subscription } from '../types/subscription.ts';
+import {
+  SUBSCRIPTION_PROVIDER_NAMES,
+  type Subscription,
+  type SubscriptionPriceMode,
+} from '../types/subscription.ts';
 
 export const MAX_SUBSCRIPTION_PRICE = 9999.99;
 export const RENEWAL_ALERT_DAY_OPTIONS = [1, 3, 7] as const;
 export const ALLOWED_PROVIDER_NAMES: ReadonlySet<string> = new Set(SUBSCRIPTION_PROVIDER_NAMES);
+export const PLAN_ID_REGEX = /^[a-z0-9-]{1,64}$/;
 
-export type SubscriptionFormField = 'provider' | 'monthlyPrice' | 'billingDay';
+export type SubscriptionFormField = 'provider' | 'planId' | 'monthlyPrice' | 'billingDay';
 
 export type BuildValidatedSubscriptionInput = {
   id?: string;
   provider: string;
+  planId?: string | null;
+  planName?: string | null;
+  priceMode?: SubscriptionPriceMode;
+  planMonthlyPrice?: number;
   monthlyPriceInput: string;
   billingDayInput: string;
   active?: boolean;
@@ -73,7 +82,7 @@ export function parseMonthlyPriceInput(raw: string): number {
 }
 
 /**
- * Valida provedor, valor mensal e dia de cobrança, retornando um objeto Subscription pronto para salvar.
+ * Valida provedor, plano/valor mensal e dia de cobrança, retornando um objeto Subscription pronto para salvar.
  */
 export function buildValidatedSubscription(
   input: BuildValidatedSubscriptionInput,
@@ -86,13 +95,48 @@ export function buildValidatedSubscription(
     };
   }
 
-  const parsedPrice = parseMonthlyPriceInput(input.monthlyPriceInput);
-  if (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > MAX_SUBSCRIPTION_PRICE) {
+  const normalizedPlanId = typeof input.planId === 'string' && input.planId.trim() ? input.planId.trim() : null;
+  const priceMode: SubscriptionPriceMode = input.priceMode ?? (normalizedPlanId ? 'plan' : 'custom');
+
+  if (normalizedPlanId !== null && !PLAN_ID_REGEX.test(normalizedPlanId)) {
     return {
       ok: false,
-      field: 'monthlyPrice',
-      error: 'Informe um valor mensal válido (entre R$ 0,01 e R$ 9.999,99).',
+      field: 'planId',
+      error: 'Selecione um plano válido.',
     };
+  }
+
+  let resolvedPrice: number;
+  if (priceMode === 'plan') {
+    if (!normalizedPlanId) {
+      return {
+        ok: false,
+        field: 'planId',
+        error: 'Selecione um plano do streaming ou informe um valor personalizado.',
+      };
+    }
+    const candidatePrice =
+      typeof input.planMonthlyPrice === 'number' && Number.isFinite(input.planMonthlyPrice)
+        ? input.planMonthlyPrice
+        : parseMonthlyPriceInput(input.monthlyPriceInput);
+    if (!Number.isFinite(candidatePrice) || candidatePrice <= 0 || candidatePrice > MAX_SUBSCRIPTION_PRICE) {
+      return {
+        ok: false,
+        field: 'planId',
+        error: 'Não foi possível validar o valor do plano selecionado.',
+      };
+    }
+    resolvedPrice = candidatePrice;
+  } else {
+    const parsedPrice = parseMonthlyPriceInput(input.monthlyPriceInput);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > MAX_SUBSCRIPTION_PRICE) {
+      return {
+        ok: false,
+        field: 'monthlyPrice',
+        error: 'Informe um valor mensal válido (entre R$ 0,01 e R$ 9.999,99).',
+      };
+    }
+    resolvedPrice = parsedPrice;
   }
 
   const trimmedDay = input.billingDayInput.trim();
@@ -105,12 +149,20 @@ export function buildValidatedSubscription(
     };
   }
 
+  const normalizedPlanName =
+    priceMode === 'plan' && typeof input.planName === 'string' && input.planName.trim()
+      ? input.planName.trim()
+      : null;
+
   return {
     ok: true,
     subscription: {
       id: input.id ?? generateSubscriptionId(input.provider),
       provider: input.provider,
-      monthlyPrice: Number(parsedPrice.toFixed(2)),
+      ...(normalizedPlanId ? { planId: normalizedPlanId } : { planId: null }),
+      ...(normalizedPlanName ? { planName: normalizedPlanName } : { planName: null }),
+      priceMode,
+      monthlyPrice: Number(resolvedPrice.toFixed(2)),
       billingDay: parsedDay,
       active: input.active ?? true,
       renewalAlert: input.renewalAlert,

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import type { Subscription } from '@/types/subscription';
 import { useAuth } from '@/contexts/AuthContext';
+import { useStreamingPlans } from '@/hooks/useStreamingPlans';
 import { getSessionQueryCacheVersion } from '@/services/queryClient';
 import { queryKeys } from '@/services/queryKeys';
 import {
@@ -46,6 +47,7 @@ export function useSubscriptions() {
   const storageKey = userId ? getSubscriptionsStorageKey(userId) : null;
   const queryClient = useQueryClient();
   const queryKey = useMemo(() => queryKeys.subscriptions(userId), [userId]);
+  const { plansById, isLivePlans, refreshPlans } = useStreamingPlans();
 
   useSyncExternalStore(subscribeLocalCache, getLocalCacheVersion, getLocalCacheVersion);
   const localEntry = userId ? getLocalSubscriptionsCache(userId) : undefined;
@@ -74,6 +76,26 @@ export function useSubscriptions() {
     },
   });
   const availableData = data ?? localData;
+
+  const resolvedSubscriptions = useMemo(() => {
+    const raw = availableData?.subscriptions;
+    if (!raw) return EMPTY_SUBSCRIPTIONS;
+
+    return raw.map((sub) => {
+      const mode = sub.priceMode ?? (sub.planId ? 'plan' : 'custom');
+      if (mode !== 'plan' || !sub.planId) return sub;
+
+      const plan = plansById.get(sub.planId);
+      if (!plan || plan.provider !== sub.provider) return sub;
+
+      return {
+        ...sub,
+        planName: plan.name,
+        priceMode: 'plan' as const,
+        monthlyPrice: isLivePlans ? plan.monthlyPrice : sub.monthlyPrice,
+      };
+    });
+  }, [availableData?.subscriptions, isLivePlans, plansById]);
 
   const { mutate, mutateAsync, error: mutationError, data: mutationOutcome } =
     useMutation<MutationOutcome, Error, ReturnType<typeof prepareSubscriptionChange>>({
@@ -137,8 +159,13 @@ export function useSubscriptions() {
     await mutateAsync(prepareSubscriptionChange({ type: 'save', subscription }));
   }, [mutateAsync, userId]);
 
+  const refreshSubscriptions = useCallback(async () => {
+    const [, subsResult] = await Promise.all([refreshPlans(), refetch()]);
+    return subsResult;
+  }, [refetch, refreshPlans]);
+
   return {
-    subscriptions: availableData?.subscriptions ?? EMPTY_SUBSCRIPTIONS,
+    subscriptions: resolvedSubscriptions,
     storageReady: !userId || Boolean(availableData) || isError,
     source: availableData?.source ?? null,
     isFetching,
@@ -149,7 +176,7 @@ export function useSubscriptions() {
       : availableData?.source === 'local' && (mutationOutcome === 'offline' || mutationOutcome === 'retry')
         ? 'A alteração foi salva neste aparelho. O servidor ainda não confirmou a atualização.'
         : null),
-    refreshSubscriptions: refetch,
+    refreshSubscriptions,
     saveSubscription,
     toggleSubscription: (id: string) => mutate(prepareSubscriptionChange({ type: 'toggle', id })),
     removeSubscription: (id: string) => mutate(prepareSubscriptionChange({ type: 'remove', id })),

@@ -20,7 +20,6 @@ import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { AvatarPickerSection } from '@/components/organisms/Profile/AvatarPickerSection';
 import { PasswordChangeSection } from '@/components/organisms/Profile/PasswordChangeSection';
-import { ContentRatingSection } from '@/components/organisms/Profile/ContentRatingSection';
 import { ProfileDetailsForm } from '@/components/organisms/Profile/ProfileDetailsForm';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
 import { getAvatarPresetById, type AvatarPresetId, type AvatarType } from '@/constants/avatars';
@@ -384,10 +383,6 @@ export default function EditProfileScreen() {
                 void handleSaveProfile();
               }}
             />
-          </FadeInBlock>
-
-          <FadeInBlock delay={55}>
-            <ContentRatingSection isConnected={isConnected} />
           </FadeInBlock>
 
           <FadeInBlock delay={70}>

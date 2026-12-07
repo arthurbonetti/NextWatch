@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 
 import type {
   ProviderDeepLinkConfig,
+  StreamingPlan,
   SubscriptionProvider,
 } from '@/types/subscription';
 
@@ -47,3 +48,66 @@ export const PROVIDER_DEEP_LINKS: Record<string, ProviderDeepLinkConfig> = {
     buildWebUrl: (q) => (q ? `https://www.crunchyroll.com/search?q=${q}` : 'https://www.crunchyroll.com'),
   },
 };
+
+const SEEDED_AT = '2026-12-07T00:00:00.000Z';
+
+function seedPlan(
+  id: string,
+  provider: string,
+  name: string,
+  monthlyPrice: number,
+  sortOrder: number,
+  options?: { billingCycle?: 'monthly' | 'annual'; isDefault?: boolean },
+): StreamingPlan {
+  return {
+    id,
+    provider,
+    name,
+    billingCycle: options?.billingCycle ?? 'monthly',
+    monthlyPrice,
+    isDefault: options?.isDefault ?? false,
+    sortOrder,
+    lastVerifiedAt: null,
+    updatedAt: SEEDED_AT,
+  };
+}
+
+export const FALLBACK_STREAMING_PLANS: StreamingPlan[] = [
+  seedPlan('netflix-padrao-anuncios', 'Netflix', 'Padrão com anúncios', 25.9, 1),
+  seedPlan('netflix-padrao', 'Netflix', 'Padrão', 51.9, 2, { isDefault: true }),
+  seedPlan('netflix-premium', 'Netflix', 'Premium', 71.9, 3),
+
+  seedPlan('disney-padrao-anuncios', 'Disney+', 'Padrão com Anúncios', 29.9, 1),
+  seedPlan('disney-padrao', 'Disney+', 'Padrão', 49.9, 2, { isDefault: true }),
+  seedPlan('disney-premium', 'Disney+', 'Premium', 69.9, 3),
+
+  seedPlan('max-basico-anuncios', 'Max', 'Básico com Anúncios', 29.9, 1),
+  seedPlan('max-standard', 'Max', 'Standard', 44.9, 2, { isDefault: true }),
+  seedPlan('max-platinum', 'Max', 'Platinum', 55.9, 3),
+  seedPlan('max-basico-anuncios-anual', 'Max', 'Básico com Anúncios Anual (12x)', 22.9, 4, { billingCycle: 'annual' }),
+  seedPlan('max-standard-anual', 'Max', 'Standard Anual (12x)', 34.9, 5, { billingCycle: 'annual' }),
+  seedPlan('max-platinum-anual', 'Max', 'Platinum Anual (12x)', 44.9, 6, { billingCycle: 'annual' }),
+
+  seedPlan('prime-mensal', 'Prime Video', 'Amazon Prime Mensal', 19.9, 1, { isDefault: true }),
+  seedPlan('prime-anual', 'Prime Video', 'Amazon Prime Anual (12x)', 13.9, 2, { billingCycle: 'annual' }),
+
+  seedPlan('apple-tv-mensal', 'Apple TV+', 'Mensal', 34.9, 1, { isDefault: true }),
+  seedPlan('apple-one-individual', 'Apple TV+', 'Apple One Individual', 47.9, 2),
+  seedPlan('apple-one-familiar', 'Apple TV+', 'Apple One Familiar', 64.9, 3),
+
+  seedPlan('globoplay-padrao-anuncios', 'Globoplay', 'Padrão com Anúncios', 29.9, 1, { isDefault: true }),
+  seedPlan('globoplay-padrao-anual', 'Globoplay', 'Padrão Anual (12x)', 19.9, 2, { billingCycle: 'annual' }),
+  seedPlan('globoplay-premium', 'Globoplay', 'Premium', 39.9, 3),
+  seedPlan('globoplay-premium-anual', 'Globoplay', 'Premium Anual (12x)', 24.9, 4, { billingCycle: 'annual' }),
+
+  seedPlan('crunchyroll-fan', 'Crunchyroll', 'Fan', 19.9, 1, { isDefault: true }),
+  seedPlan('crunchyroll-mega-fan', 'Crunchyroll', 'Mega Fan', 24.9, 2),
+];
+
+export function getDefaultPlanForProvider(
+  provider: string,
+  plans: readonly StreamingPlan[] = FALLBACK_STREAMING_PLANS,
+): StreamingPlan | undefined {
+  const providerPlans = plans.filter((plan) => plan.provider === provider);
+  return providerPlans.find((plan) => plan.isDefault) ?? providerPlans[0];
+}

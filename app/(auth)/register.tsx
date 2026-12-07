@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppButton } from '@/components/atoms/AppButton';
 import { AppInput } from '@/components/atoms/AppInput';
 import { AppText } from '@/components/atoms/AppText';
+import { BirthDatePicker, type BirthDatePickerHandle } from '@/components/atoms/BirthDatePicker';
 import { PasswordInput } from '@/components/atoms/PasswordInput';
 import { AuthBrandHeader } from '@/components/organisms/AuthBrandHeader';
 import { AuthStatusBanners, StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
@@ -21,7 +22,7 @@ import {
   MAX_NAME_LENGTH,
   PASSWORD_RULES_SUMMARY,
 } from '@/types/auth';
-import { formatBirthDateInput, parseBirthDateInput } from '@/utils/contentRating';
+import { getAge } from '@/utils/contentRating';
 
 export default function RegisterScreen() {
   const { colors } = useTheme();
@@ -47,7 +48,7 @@ export default function RegisterScreen() {
   const [name, setName] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [birthDateError, setBirthDateError] = useState('');
-  const birthDateInputRef = useRef<TextInput>(null);
+  const birthDateFieldRef = useRef<BirthDatePickerHandle>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -86,14 +87,20 @@ export default function RegisterScreen() {
     const normalizedName = name.trim().slice(0, MAX_NAME_LENGTH);
     const normalizedEmail = email.trim();
     const validName = normalizedName.length >= 2;
-    const parsedBirthDate = parseBirthDateInput(birthDate);
+    const validBirthDate = getAge(birthDate) !== null;
     const validEmail = isValidEmail(normalizedEmail);
     const passwordValidationError = getPasswordValidationError(password);
     const validPassword = passwordValidationError === null;
     const passwordsMatch = password === confirmPassword;
 
     setNameError(validName ? '' : 'Informe seu nome (pelo menos 2 caracteres).');
-    setBirthDateError(parsedBirthDate ? '' : 'Informe uma data de nascimento válida (DD/MM/AAAA).');
+    setBirthDateError(
+      validBirthDate
+        ? ''
+        : birthDate
+          ? 'Selecione uma data de nascimento válida.'
+          : 'Selecione sua data de nascimento.',
+    );
     setEmailError(validEmail ? '' : 'Informe um e-mail válido.');
     setPasswordError(passwordValidationError ?? '');
     setConfirmPasswordError(passwordsMatch ? '' : 'As senhas não coincidem.');
@@ -101,8 +108,8 @@ export default function RegisterScreen() {
       nameInputRef.current?.focus();
       return;
     }
-    if (!parsedBirthDate) {
-      birthDateInputRef.current?.focus();
+    if (!validBirthDate) {
+      birthDateFieldRef.current?.focus();
       return;
     }
     if (!validEmail) {
@@ -118,7 +125,7 @@ export default function RegisterScreen() {
       return;
     }
 
-    const result = await signUp(normalizedName, normalizedEmail, password, parsedBirthDate);
+    const result = await signUp(normalizedName, normalizedEmail, password, birthDate);
     if (result === 'confirmation-pending') {
       setPendingEmail(normalizedEmail);
       setPassword('');
@@ -233,26 +240,21 @@ export default function RegisterScreen() {
                   autoComplete="name"
                   textContentType="name"
                   returnKeyType="next"
-                  onSubmitEditing={() => birthDateInputRef.current?.focus()}
+                  onSubmitEditing={() => birthDateFieldRef.current?.open()}
                   editable={!isLoading}
                   erro={nameError}
                 />
-                <AppInput
-                  ref={birthDateInputRef}
+                <BirthDatePicker
+                  ref={birthDateFieldRef}
                   rotulo="Data de nascimento"
-                  placeholder="DD/MM/AAAA"
+                  placeholder="Selecionar data"
                   value={birthDate}
-                  onChangeText={(value) => {
-                    setBirthDate(formatBirthDateInput(value));
+                  onChange={(value) => {
+                    setBirthDate(value);
                     setBirthDateError('');
                     clearAuthError();
                   }}
-                  keyboardType="number-pad"
-                  autoComplete="birthdate-full"
-                  maxLength={10}
-                  returnKeyType="next"
-                  onSubmitEditing={() => emailInputRef.current?.focus()}
-                  editable={!isLoading}
+                  disabled={isLoading}
                   erro={birthDateError}
                 />
                 <AppInput

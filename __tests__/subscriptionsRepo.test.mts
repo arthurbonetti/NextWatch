@@ -29,7 +29,11 @@ registerHooks({
 });
 
 const { client } = await import(supabaseStub);
-const { fetchSubscriptions, upsertSubscription } = await import('../services/repositories/subscriptionsRepo.ts');
+const {
+  fetchStreamingPlans,
+  fetchSubscriptions,
+  upsertSubscription,
+} = await import('../services/repositories/subscriptionsRepo.ts');
 
 test('subscriptions distinguish a confirmed empty account from a failed read', async () => {
   const signal = new AbortController().signal;
@@ -66,9 +70,89 @@ test('the renewal preference keeps its lead time when a subscription is paused',
     renewalAlert: true, alertDays: 7, active: false,
   });
   assert.deepEqual(upsert.mock.calls[0].arguments[0], {
-    user_id: 'test-user', subscription_id: 'sub-1', provider: 'Max', monthly_price: 39.9, billing_day: 10,
+    user_id: 'test-user', subscription_id: 'sub-1', provider: 'Max',
+    plan_id: null, price_mode: 'custom', monthly_price: 39.9, billing_day: 10,
     renewal_alert: true, alert_days: 7, active: false,
   });
+
+  await upsertSubscription('test-user', {
+    id: 'sub-2', provider: 'Netflix', planId: 'netflix-padrao', planName: 'Padrão',
+    priceMode: 'plan', monthlyPrice: 51.9, billingDay: 15,
+    renewalAlert: false, alertDays: 3, active: true,
+  });
+  assert.deepEqual(upsert.mock.calls[1].arguments[0], {
+    user_id: 'test-user', subscription_id: 'sub-2', provider: 'Netflix',
+    plan_id: 'netflix-padrao', price_mode: 'plan', monthly_price: 51.9, billing_day: 15,
+    renewal_alert: false, alert_days: 3, active: true,
+  });
+});
+
+test('fetchSubscriptions resolves updated plan price from joined streaming_plans and fetchStreamingPlans maps rows', async () => {
+  const signal = new AbortController().signal;
+  client.from = (table: string) => {
+    if (table === 'streaming_plans') {
+      return {
+        select: () => ({
+          eq: () => ({
+            order: () => ({
+              abortSignal: () => Promise.resolve({
+                data: [
+                  {
+                    id: 'netflix-padrao',
+                    provider: 'Netflix',
+                    name: 'Padrão',
+                    billing_cycle: 'monthly',
+                    monthly_price: '54.90',
+                    is_default: true,
+                    is_active: true,
+                    sort_order: 2,
+                    last_verified_at: '2026-12-07T06:15:00Z',
+                    updated_at: '2026-12-07T06:15:00Z',
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      };
+    }
+    return {
+      select: () => ({
+        eq: () => ({
+          abortSignal: () => Promise.resolve({
+            data: [
+              {
+                user_id: 'test-user',
+                subscription_id: 'netflix-1',
+                provider: 'Netflix',
+                plan_id: 'netflix-padrao',
+                price_mode: 'plan',
+                monthly_price: 51.9,
+                billing_day: 10,
+                active: true,
+                renewal_alert: false,
+                alert_days: 3,
+                streaming_plans: { id: 'netflix-padrao', name: 'Padrão', monthly_price: 54.9, is_active: true },
+              },
+            ],
+            error: null,
+          }),
+        }),
+      }),
+    };
+  };
+
+  const plans = await fetchStreamingPlans(signal);
+  assert.equal(plans.length, 1);
+  assert.equal(plans[0].monthlyPrice, 54.9);
+
+  const subs = await fetchSubscriptions('test-user', signal);
+  assert.equal(subs.length, 1);
+  assert.equal(subs[0].planId, 'netflix-padrao');
+  assert.equal(subs[0].planName, 'Padrão');
+  assert.equal(subs[0].priceMode, 'plan');
+  assert.equal(subs[0].monthlyPrice, 54.9);
 });
 
 test('subscription storage reads legacy entries and keeps synchronous snapshots during hydration', async () => {

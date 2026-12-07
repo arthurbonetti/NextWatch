@@ -129,3 +129,49 @@ test('buildValidatedSubscription rejects invalid provider, price, or billing day
   assert.equal(outOfRangeDay.ok, false);
   if (!outOfRangeDay.ok) assert.equal(outOfRangeDay.field, 'billingDay');
 });
+
+test('buildValidatedSubscription supports automatic plan mode and validates planId', () => {
+  const planResult = buildValidatedSubscription({
+    provider: 'Netflix',
+    planId: 'netflix-padrao',
+    planName: 'Padrão',
+    priceMode: 'plan',
+    planMonthlyPrice: 51.9,
+    monthlyPriceInput: '',
+    billingDayInput: '18',
+    renewalAlert: true,
+    alertDays: 3,
+  });
+  assert.equal(planResult.ok, true);
+  if (planResult.ok) {
+    assert.equal(planResult.subscription.planId, 'netflix-padrao');
+    assert.equal(planResult.subscription.planName, 'Padrão');
+    assert.equal(planResult.subscription.priceMode, 'plan');
+    assert.equal(planResult.subscription.monthlyPrice, 51.9);
+  }
+
+  const missingPlan = buildValidatedSubscription({
+    provider: 'Netflix',
+    planId: null,
+    priceMode: 'plan',
+    monthlyPriceInput: '51,90',
+    billingDayInput: '18',
+    renewalAlert: false,
+    alertDays: 3,
+  });
+  assert.equal(missingPlan.ok, false);
+  if (!missingPlan.ok) assert.equal(missingPlan.field, 'planId');
+
+  const invalidPlanId = buildValidatedSubscription({
+    provider: 'Netflix',
+    planId: 'Invalid Plan!',
+    priceMode: 'plan',
+    planMonthlyPrice: 51.9,
+    monthlyPriceInput: '',
+    billingDayInput: '18',
+    renewalAlert: false,
+    alertDays: 3,
+  });
+  assert.equal(invalidPlanId.ok, false);
+  if (!invalidPlanId.ok) assert.equal(invalidPlanId.field, 'planId');
+});

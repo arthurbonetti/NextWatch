@@ -10,9 +10,28 @@ export const SUBSCRIPTION_PROVIDER_NAMES = [
 
 export type SubscriptionProviderName = (typeof SUBSCRIPTION_PROVIDER_NAMES)[number];
 
+export type StreamingPlanBillingCycle = 'monthly' | 'annual';
+
+export type StreamingPlan = {
+  id: string;
+  provider: string;
+  name: string;
+  billingCycle: StreamingPlanBillingCycle;
+  monthlyPrice: number;
+  isDefault: boolean;
+  sortOrder: number;
+  lastVerifiedAt: string | null;
+  updatedAt: string;
+};
+
+export type SubscriptionPriceMode = 'plan' | 'custom';
+
 export type Subscription = {
   id: string;
   provider: string;
+  planId?: string | null;
+  planName?: string | null;
+  priceMode?: SubscriptionPriceMode;
   monthlyPrice: number;
   billingDay: number;
   active: boolean;

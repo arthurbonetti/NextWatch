@@ -48,6 +48,7 @@
       ],
       "expo-font",
       "expo-image",
+      "@react-native-community/datetimepicker",
       "./plugins/withLocalNotificationEntitlements.js",
       "./plugins/withAndroidApkName.js",
       "expo-notifications",
