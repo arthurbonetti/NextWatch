@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming 
 import { AppText } from '@/components/atoms/AppText';
 import { BookmarkIcon } from '@/components/atoms/BookmarkIcon';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { useTheme } from '@/contexts/ThemeContext';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
 
@@ -84,7 +84,7 @@ export function TitleCardActions({
           accessibilityRole="button"
           accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}
           accessibilityLabel={openLabel}>
-          {!hasMultipleWatchOptions && primaryProvider && <ServiceLogo name={primaryProvider} size={22} />}
+          {!hasMultipleWatchOptions && primaryProvider && <ServiceLogo name={primaryProvider} size={SERVICE_LOGO_SIZES.control} />}
           <AppText
             peso="forte"
             numberOfLines={2}
@@ -129,7 +129,7 @@ export function TitleCardActions({
                     onPress={() => onOpenProvider(option.provider)}
                     accessibilityRole="button"
                     accessibilityLabel={`Abrir ${option.provider}`}>
-                    <ServiceLogo name={option.provider} size={28} />
+                    <ServiceLogo name={option.provider} size={SERVICE_LOGO_SIZES.row} />
                     <View style={styles.streamingOptionCopy}>
                       <AppText tipo="legenda" peso="forte" style={styles.streamingOptionName}>
                         Abrir {option.provider}

@@ -60,7 +60,7 @@ export function ProfileDetailsForm({
       />
 
       <View style={styles.readOnlyField}>
-        <AppText tipo="legenda" peso="semiforte" style={styles.readOnlyLabel}>
+        <AppText tipo="legenda" peso="medio" style={styles.readOnlyLabel}>
           E-mail
         </AppText>
         <View style={styles.readOnlyBox}>

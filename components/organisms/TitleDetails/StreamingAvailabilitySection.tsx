@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/atoms/AppText';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import type { Subscription } from '@/types/subscription';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
@@ -65,7 +65,7 @@ export function StreamingAvailabilitySection({
         accessibilityRole="button"
         accessibilityLabel={`Abrir ${serviceName}, ${isSubscribed ? 'você assina' : 'não assino'}`}>
         <View style={!isSubscribed ? styles.dimmedLogo : undefined}>
-          <ServiceLogo name={serviceName} size={34} />
+          <ServiceLogo name={serviceName} size={SERVICE_LOGO_SIZES.row} />
         </View>
 
         <View style={styles.chipTextCol}>

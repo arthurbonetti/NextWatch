@@ -143,7 +143,7 @@ export function BirthDatePicker({
     <View style={styles.wrapper}>
       {rotulo ? (
         <View style={styles.labelRow}>
-          <AppText nativeID={labelId} tipo="legenda" peso="semiforte" style={styles.rotulo}>
+          <AppText nativeID={labelId} tipo="legenda" peso="medio" style={styles.rotulo}>
             {rotulo}
           </AppText>
         </View>
@@ -293,7 +293,7 @@ const createStyles = (theme: Theme) => ({
   valueText: {
     flex: 1,
     minWidth: 0,
-    fontFamily: FONT_FAMILIES.sans.regular,
+    fontFamily: FONT_FAMILIES.regular,
     fontSize: 16,
     lineHeight: 22,
     color: theme.colors.textPrimary,

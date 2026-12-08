@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { AnimatedModalShell, ModalSheetScrollView } from '@/components/organisms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { SwitchToggle } from '@/components/atoms/SwitchToggle';
 import { SUBSCRIPTION_PROVIDERS, getDefaultPlanForProvider } from '@/constants/subscriptions';
 import { Theme, withAlpha } from '@/constants/theme';
@@ -233,7 +233,7 @@ export function SubscriptionEditorModal({
         keyboardShouldPersistTaps="handled"
         bounces={false}>
         <View style={styles.header}>
-          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
+          <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.title}>
             {initialSubscription ? 'Editar assinatura' : 'Adicionar streaming'}
           </AppText>
         </View>
@@ -276,7 +276,7 @@ export function SubscriptionEditorModal({
                 accessibilityRole="radio"
                 accessibilityLabel={item.name}
                 aria-checked={selected}>
-                <ServiceLogo name={item.name} size={24} />
+                <ServiceLogo name={item.name} size={SERVICE_LOGO_SIZES.control} />
                 <AppText tipo="legenda" peso="forte" style={[styles.providerName, selected && styles.providerNameSelected]}>
                   {item.name}
                 </AppText>
@@ -700,7 +700,7 @@ const createStyles = (theme: Theme) => ({
   inputWrapFocused: { borderColor: theme.colors.borderFocused, backgroundColor: theme.colors.bgSurface },
   inputWrapError: { borderColor: theme.colors.dangerText, backgroundColor: theme.colors.dangerIconBg },
   currency: { color: theme.colors.accentLink, marginRight: 7 },
-  input: { flex: 1, color: theme.colors.textPrimary, fontFamily: theme.fonts.sans.semibold, fontSize: 16, lineHeight: 22, fontVariant: ['tabular-nums' as const], paddingVertical: 9 },
+  input: { flex: 1, color: theme.colors.textPrimary, fontFamily: theme.fonts.medium, fontSize: 16, lineHeight: 22, fontVariant: ['tabular-nums' as const], paddingVertical: 9 },
   daySuffix: { color: theme.colors.textMuted, fontSize: theme.fontSizes.caption },
   alertCard: { borderRadius: theme.radius.xl, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurfaceAlt, padding: 13, marginBottom: 17 },
   alertHeader: { flexDirection: 'row' as const, alignItems: 'center' as const },

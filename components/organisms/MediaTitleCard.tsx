@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import { AppIcon, type MaterialIconName } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { BookmarkIcon } from '@/components/atoms/BookmarkIcon';
-import { ServiceLogoList } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { TitleArtwork } from '@/components/atoms/TitleArtwork';
 import { formatAverageRating, getConfirmedTitleServices } from '@/constants/catalog';
 import { Theme } from '@/constants/theme';
@@ -87,7 +87,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
           </Animated.View>
         </View>
         <View style={styles.resultCopy}>
-          <AppText familia="editorial" peso="forte" style={styles.resultTitle} numberOfLines={2}>
+          <AppText peso="forte" style={styles.resultTitle} numberOfLines={2}>
             {title.title}
           </AppText>
           <AppText tipo="legenda" tabular style={styles.resultMeta} numberOfLines={1}>
@@ -95,7 +95,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
           </AppText>
           {(confirmedServices.length > 0 || averageRating !== '—' || (showUserRating && hasCommunityRatings)) && (
             <View style={styles.serviceLine}>
-              <ServiceLogoList services={confirmedServices} size={20} maxVisible={3} gap={5} overflowGap={4} />
+              <ServiceLogoList services={confirmedServices} size={SERVICE_LOGO_SIZES.badge} maxVisible={3} gap={5} overflowGap={4} />
               {averageRating !== '—' && (
                 <View style={styles.ratingBadge} accessibilityLabel={`Nota ${averageRating} de 10`}>
                   <MaterialIcons name="star" size={12} color={colors.accentLink} />

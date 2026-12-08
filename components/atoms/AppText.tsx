@@ -3,9 +3,9 @@ import { StyleSheet, Text, TextProps } from 'react-native';
 
 import { Theme } from '@/constants/theme';
 import {
-  FONT_FAMILIES,
+  resolveFontFamily,
   TABULAR_NUMS_STYLE,
-  TextFamily,
+  titleTypography,
   TextRole,
   TextWeight,
 } from '@/constants/typography';
@@ -14,34 +14,15 @@ import { useThemedStyles } from '@/contexts/ThemeContext';
 type AppTextProps = TextProps & {
   tipo?: TextRole;
   peso?: TextWeight;
-  familia?: TextFamily;
   tabular?: boolean;
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   ref?: Ref<Text>;
   tabIndex?: -1 | 0;
 };
 
-function resolveFontFamily(family: TextFamily, peso: TextWeight): string {
-  if (family === 'editorial') {
-    return peso === 'forte' ? FONT_FAMILIES.display.bold : FONT_FAMILIES.display.semibold;
-  }
-
-  switch (peso) {
-    case 'forte':
-      return FONT_FAMILIES.sans.bold;
-    case 'semiforte':
-      return FONT_FAMILIES.sans.semibold;
-    case 'medio':
-      return FONT_FAMILIES.sans.medium;
-    default:
-      return FONT_FAMILIES.sans.regular;
-  }
-}
-
 export function AppText({
   tipo = 'texto',
   peso = 'normal',
-  familia,
   tabular = false,
   headingLevel,
   ref,
@@ -50,8 +31,8 @@ export function AppText({
   ...props
 }: AppTextProps) {
   const styles = useThemedStyles(createStyles);
-  const resolvedFamily: TextFamily = familia ?? (tipo === 'destaque' || tipo === 'titulo' ? 'editorial' : 'sans');
-  const fontFamily = resolveFontFamily(resolvedFamily, peso);
+  // Cada alias seleciona um arquivo estático da Satoshi com o peso correspondente.
+  const fontFamily = resolveFontFamily(peso);
 
   return (
     <Text
@@ -76,13 +57,9 @@ const textStyle = StyleSheet.create({
   destaque: {
     fontSize: 32,
     lineHeight: 37,
-    letterSpacing: -0.6,
+    letterSpacing: 32 * -0.02,
   },
-  titulo: {
-    fontSize: 26,
-    lineHeight: 31,
-    letterSpacing: -0.45,
-  },
+  titulo: titleTypography(26),
   subtitulo: {
     fontSize: 18,
     lineHeight: 24,

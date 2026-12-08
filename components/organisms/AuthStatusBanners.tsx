@@ -76,7 +76,7 @@ export function StatusFeedbackBanner({
       ) : (
         <AppText
           tipo="legenda"
-          peso={tone === 'warning' ? 'normal' : 'semiforte'}
+          peso={tone === 'warning' ? 'normal' : 'medio'}
           style={[styles.feedbackText, textToneStyle]}>
           {message}
         </AppText>

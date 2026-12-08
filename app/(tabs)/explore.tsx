@@ -18,7 +18,7 @@ import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { FilterCountBadge } from '@/components/atoms/FilterCountBadge';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ExploreFiltersModal } from '@/components/organisms/ExploreFiltersModal';
@@ -250,7 +250,7 @@ export default function ExploreScreen() {
                       style={({ pressed }) => [styles.activeFilterChip, pressed && styles.pressed]}
                       accessibilityRole="button"
                       accessibilityLabel={`Remover filtro ${chip.label}`}>
-                      {chip.service && <ServiceLogo name={chip.service} size={14} />}
+                      {chip.service && <ServiceLogo name={chip.service} size={SERVICE_LOGO_SIZES.chip} />}
                       <AppText tipo="legenda" peso="forte" style={styles.activeFilterChipText}>
                         {chip.label}
                       </AppText>
@@ -443,7 +443,7 @@ const createStyles = (theme: Theme) => ({
   searchInput: {
     flex: 1,
     color: theme.colors.textPrimary,
-    fontFamily: FONT_FAMILIES.sans.regular,
+    fontFamily: FONT_FAMILIES.regular,
     fontSize: 16,
     lineHeight: 22,
     paddingVertical: 10,

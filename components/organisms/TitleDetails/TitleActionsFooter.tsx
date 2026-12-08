@@ -5,7 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { AppText } from '@/components/atoms/AppText';
 import { BookmarkIcon } from '@/components/atoms/BookmarkIcon';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 
@@ -76,7 +76,7 @@ export function TitleActionsFooter({
                   style={({ pressed }) => [styles.drawerServiceChip, pressed && styles.pressed]}
                   accessibilityRole="button"
                   accessibilityLabel={`Abrir ${serviceName}`}>
-                  <ServiceLogo name={serviceName} size={22} />
+                  <ServiceLogo name={serviceName} size={SERVICE_LOGO_SIZES.control} />
                   <AppText tipo="legenda" peso="forte" style={styles.drawerServiceName}>
                     Abrir {serviceName}
                   </AppText>
@@ -121,7 +121,7 @@ export function TitleActionsFooter({
           accessibilityLabel={openLabel}
           accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}>
           {!hasMultipleWatchOptions && primaryWatchService ? (
-            <ServiceLogo name={primaryWatchService} size={22} />
+            <ServiceLogo name={primaryWatchService} size={SERVICE_LOGO_SIZES.control} />
           ) : (
             <MaterialIcons name={hasMultipleWatchOptions ? 'live-tv' : 'search'} size={21} color={colors.textOnAccent} />
           )}

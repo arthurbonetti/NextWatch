@@ -80,7 +80,7 @@ export function ExploreFiltersModal({
       expandableSheet
       backdropAccessibilityLabel="Fechar filtros">
       <View style={styles.sheetHeader}>
-        <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.sheetTitle}>
+        <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sheetTitle}>
           Filtros e ordenação
         </AppText>
         <View style={styles.sheetHeaderActions}>
@@ -228,7 +228,7 @@ export function ExploreFiltersModal({
       </View>
 
       {resultsCount === 0 && (
-        <AppText tipo="legenda" peso="semiforte" style={styles.emptyResultsHint} accessibilityLiveRegion="polite">
+        <AppText tipo="legenda" peso="medio" style={styles.emptyResultsHint} accessibilityLiveRegion="polite">
           Nenhum título encontrado com esses filtros.
         </AppText>
       )}

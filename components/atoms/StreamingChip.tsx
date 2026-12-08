@@ -10,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { AppText } from '@/components/atoms/AppText';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { triggerSelectionHaptic } from '@/utils/haptics';
@@ -98,7 +98,7 @@ export function StreamingChip({
       aria-selected={checkable ? undefined : selected}
       style={styles.pressable}>
       <Animated.View style={[styles.chip, containerAnimatedStyle]}>
-        <ServiceLogo name={provider} size={22} />
+        <ServiceLogo name={provider} size={SERVICE_LOGO_SIZES.control} />
         <AppText
           tipo="legenda"
           peso="forte"

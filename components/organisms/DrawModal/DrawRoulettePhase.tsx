@@ -285,7 +285,7 @@ export function DrawRoulettePhase({
 
       <View style={styles.content}>
         <View style={styles.topText}>
-          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.headline}>
+          <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.headline}>
             Girando a roleta…
           </AppText>
         </View>
@@ -309,7 +309,7 @@ export function DrawRoulettePhase({
         </View>
 
         <View style={styles.bottomCopy}>
-          <AppText tipo="legenda" peso="semiforte" tabular style={styles.supportText}>
+          <AppText tipo="legenda" peso="medio" tabular style={styles.supportText}>
             Escolhendo entre {formatCount(eligibleCount)} {eligibleCount === 1 ? 'título' : 'títulos'}…
           </AppText>
           <View style={styles.skipRow}>

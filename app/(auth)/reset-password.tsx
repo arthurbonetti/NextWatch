@@ -174,7 +174,7 @@ export default function ResetPasswordScreen() {
                         accessible={false}
                         importantForAccessibility="no"
                       />
-                      <AppText tipo="legenda" peso="semiforte" style={[styles.feedbackText, styles.errorText]}>
+                      <AppText tipo="legenda" peso="medio" style={[styles.feedbackText, styles.errorText]}>
                         {submitError}
                       </AppText>
                     </View>

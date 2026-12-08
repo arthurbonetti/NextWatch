@@ -1,9 +1,3 @@
-import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
-import { Fraunces_700Bold } from '@expo-google-fonts/fraunces/700Bold';
-import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
-import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
-import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
-import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { FontDisplay, useFonts } from 'expo-font';
@@ -17,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
 
 import { ModalPortalProvider } from '@/components/atoms/ModalPortal';
+import { FONT_FAMILIES, FONT_NAMES } from '@/constants/typography';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { RenewalRemindersProvider } from '@/contexts/RenewalRemindersContext';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
@@ -36,12 +31,10 @@ if (Platform.OS !== 'web') {
 
 const APP_FONTS = {
   ...MaterialIcons.font,
-  Fraunces_600SemiBold: { uri: Fraunces_600SemiBold, display: FontDisplay.SWAP },
-  Fraunces_700Bold: { uri: Fraunces_700Bold, display: FontDisplay.SWAP },
-  PlusJakartaSans_400Regular: { uri: PlusJakartaSans_400Regular, display: FontDisplay.SWAP },
-  PlusJakartaSans_500Medium: { uri: PlusJakartaSans_500Medium, display: FontDisplay.SWAP },
-  PlusJakartaSans_600SemiBold: { uri: PlusJakartaSans_600SemiBold, display: FontDisplay.SWAP },
-  PlusJakartaSans_700Bold: { uri: PlusJakartaSans_700Bold, display: FontDisplay.SWAP },
+  [FONT_NAMES.regular]: { uri: require('@/assets/fonts/Satoshi-Regular.ttf'), display: FontDisplay.SWAP },
+  [FONT_NAMES.medium]: { uri: require('@/assets/fonts/Satoshi-Medium.ttf'), display: FontDisplay.SWAP },
+  [FONT_NAMES.bold]: { uri: require('@/assets/fonts/Satoshi-Bold.ttf'), display: FontDisplay.SWAP },
+  [FONT_NAMES.black]: { uri: require('@/assets/fonts/Satoshi-Black.ttf'), display: FontDisplay.SWAP },
 };
 
 export const unstable_settings = {
@@ -97,6 +90,8 @@ function RootLayoutShell() {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const root = document.documentElement;
     root.lang = 'pt-BR';
+    root.style.fontFamily = FONT_FAMILIES.regular;
+    root.style.setProperty('font-synthesis-weight', 'none');
     root.style.setProperty('-webkit-font-smoothing', 'antialiased');
     root.style.setProperty('-moz-osx-font-smoothing', 'grayscale');
 

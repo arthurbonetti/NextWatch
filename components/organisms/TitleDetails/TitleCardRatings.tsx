@@ -7,7 +7,7 @@ import Animated, { type useAnimatedStyle } from 'react-native-reanimated';
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
-import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { formatAverageRating, formatCatalogSourceRating, getMetacriticScore } from '@/constants/catalog';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { MediaTitle } from '@/types/media';
@@ -151,9 +151,8 @@ export function TitleCardRatings({
           <View style={styles.providerLogosRight}>
             <ServiceLogoList
               services={uniqueTitleServices}
-              size={30}
+              size={SERVICE_LOGO_SIZES.row}
               maxVisible={2}
-              overflowSize={28}
               overflowExpanded={showAllProviders}
               onPressOverflow={() => {
                 triggerSelectionHaptic();
@@ -220,7 +219,7 @@ export function TitleCardRatings({
         <View style={styles.allProvidersRow}>
           {uniqueTitleServices.map((serviceName) => (
             <View key={serviceName} style={styles.providerPill}>
-              <ServiceLogo name={serviceName} size={18} />
+              <ServiceLogo name={serviceName} size={SERVICE_LOGO_SIZES.chip} />
               <AppText tipo="legenda" peso="forte" style={styles.providerPillText}>
                 {serviceName}
               </AppText>

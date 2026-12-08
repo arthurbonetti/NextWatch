@@ -83,7 +83,7 @@ export const DrawHistoryCard = memo(function DrawHistoryCard({
         />
       </Animated.View>
       <View style={styles.copy}>
-        <AppText familia="editorial" peso="forte" style={styles.title} numberOfLines={1}>
+        <AppText peso="forte" style={styles.title} numberOfLines={1}>
           {displayTitle}
         </AppText>
         <AppText tipo="legenda" tabular style={styles.meta} numberOfLines={1}>

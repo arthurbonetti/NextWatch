@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/atoms/AppButton';
 import { AppText } from '@/components/atoms/AppText';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEditorModal';
@@ -35,7 +35,7 @@ export default function OnboardingIndexScreen() {
           <UserAvatar name={user?.name} size={52} />
           {firstName ? <AppText peso="forte" style={styles.greeting}>Olá, {firstName}!</AppText> : null}
         </View>
-        <AppText headingLevel={1} tipo="titulo" familia="editorial" peso="forte" style={styles.title}>
+        <AppText headingLevel={1} tipo="titulo" peso="forte" style={styles.title}>
           Quais streamings você usa?
         </AppText>
         <AppText style={styles.description}>
@@ -45,7 +45,7 @@ export default function OnboardingIndexScreen() {
           <View style={styles.services}>
             {activeSubscriptions.map(({ id, provider }) => (
               <View key={id} style={styles.service}>
-                <ServiceLogo name={provider} size={24} />
+                <ServiceLogo name={provider} size={SERVICE_LOGO_SIZES.control} />
                 <AppText tipo="legenda" peso="forte">{provider}</AppText>
               </View>
             ))}

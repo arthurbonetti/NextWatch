@@ -79,7 +79,7 @@ export function TitleCardHeading({
         <AppText tipo="legenda" peso="forte" style={[styles.eyebrow, { color: colors.accentLink }]}>
           {eyebrow}
         </AppText>
-        <AppText tipo="titulo" familia="editorial" peso="forte" style={styles.title} numberOfLines={3}>
+        <AppText tipo="titulo" peso="forte" style={styles.title} numberOfLines={3}>
           {title.title}
         </AppText>
         <AppText tipo="legenda" tabular style={styles.meta}>

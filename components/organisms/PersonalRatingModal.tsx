@@ -172,7 +172,6 @@ export function PersonalRatingModal({
           headingLevel={2}
           tabIndex={Platform.OS === 'web' ? -1 : undefined}
           tipo="subtitulo"
-          familia="editorial"
           peso="forte"
           style={styles.title}>
           {DIALOG_TITLE}
@@ -184,7 +183,7 @@ export function PersonalRatingModal({
         {hasCommunityRatings && (
           <View style={styles.communityPill}>
             <MaterialIcons name="people" size={14} color={colors.accentLink} />
-            <AppText tipo="legenda" peso="semiforte" tabular style={styles.communityText}>
+            <AppText tipo="legenda" peso="medio" tabular style={styles.communityText}>
               Comunidade NextWatch: {communityFormatted} ({formatUserRatingCount(communityCount)})
             </AppText>
           </View>
@@ -199,7 +198,7 @@ export function PersonalRatingModal({
               style={[styles.score, !hasSelected && styles.scoreEmpty]}>
               {hasSelected ? selectedRating : '—'}
             </AppText>
-            <AppText tipo="subtitulo" peso="semiforte" style={styles.scoreOutOf}>
+            <AppText tipo="subtitulo" peso="medio" style={styles.scoreOutOf}>
               /5
             </AppText>
           </View>

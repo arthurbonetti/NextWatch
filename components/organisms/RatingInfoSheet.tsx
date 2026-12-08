@@ -64,7 +64,6 @@ export function RatingInfoSheet({
             headingLevel={2}
             tabIndex={Platform.OS === 'web' ? -1 : undefined}
             tipo="subtitulo"
-            familia="editorial"
             peso="forte"
             style={styles.title}>
             {DIALOG_TITLE}

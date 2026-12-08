@@ -16,7 +16,8 @@ import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { FilterCountBadge } from '@/components/atoms/FilterCountBadge';
 import { NextWatchLogo } from '@/components/atoms/NextWatchLogo';
-import { ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
+import { NextWatchWordmark } from '@/components/atoms/NextWatchWordmark';
+import { SERVICE_LOGO_SIZES, ServiceLogo, ServiceLogoList } from '@/components/atoms/ServiceLogo';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { getArtworkUri, TitleArtwork } from '@/components/atoms/TitleArtwork';
 import { DrawFlowModal } from '@/components/organisms/DrawModal/DrawFlowModal';
@@ -144,7 +145,7 @@ export default function HomeScreen() {
       <View style={[styles.stickyTopbar, scrolled && styles.stickyTopbarScrolled]}>
         <View style={styles.topbar}>
           <NextWatchLogo size={38} />
-          <AppText tipo="subtitulo" peso="forte" style={styles.brandTitle}>NEXTWATCH</AppText>
+          <NextWatchWordmark />
         </View>
         {scrolled && (
           <LinearGradient
@@ -183,8 +184,8 @@ export default function HomeScreen() {
             ) : activeSubscriptions.length === 0 ? (
               <View style={[styles.hero, styles.setupHero]}>
                 <View style={styles.heroGlow} />
-                <ServiceLogoList services={['Netflix', 'Prime Video', 'Disney+', 'Max']} size={33} gap={8} maxVisible={4} />
-                <AppText headingLevel={1} tipo="titulo" familia="editorial" peso="forte" style={styles.heroTitle}>
+                <ServiceLogoList services={['Netflix', 'Prime Video', 'Disney+', 'Max']} size={SERVICE_LOGO_SIZES.row} gap={8} maxVisible={4} />
+                <AppText headingLevel={1} tipo="destaque" peso="extraforte" style={styles.heroTitle}>
                   {subscriptions.length ? 'Seus streamings estão pausados' : 'Adicione seus streamings'}
                 </AppText>
                 <AppText style={styles.heroDescription}>
@@ -231,10 +232,10 @@ export default function HomeScreen() {
               </View>
             )}
             <FadeInBlock delay={35}>
-              <View style={styles.hero}>
+              <View style={[styles.hero, styles.heroMain]}>
                 <View style={styles.heroGlow} />
                 {featuredSample && featuredArtwork && (
-                  <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
+                  <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} aria-hidden>
                     <TitleArtwork
                       id={featuredSample.id}
                       variant="backdrop"
@@ -252,10 +253,10 @@ export default function HomeScreen() {
                     />
                   </View>
                 )}
-                <View style={styles.heroCopy}>
-                  <AppText headingLevel={1} tipo="titulo" familia="editorial" peso="forte" style={styles.heroTitle}>
-                    O que vamos assistir?
-                  </AppText>
+                <AppText headingLevel={1} tipo="destaque" peso="extraforte" style={[styles.heroTitle, styles.heroMainTitle]}>
+                  O que vamos assistir?
+                </AppText>
+                <View style={styles.heroActions}>
                   <View style={[
                     styles.drawButtonGroup,
                     (!roulette.drawPreferencesReady || roulette.isDrawing) && styles.drawButtonDisabled,
@@ -298,23 +299,23 @@ export default function HomeScreen() {
                       />
                     </Pressable>
                   </View>
+                  {featuredSample && (
+                    <Pressable
+                      style={({ pressed }) => [styles.heroShowcase, pressed && styles.pressed]}
+                      onPress={() => openDetails(featuredSample)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ver destaque ${featuredSample.title}`}>
+                      <View style={styles.featureIcon}>
+                        <MaterialIcons name={featuredSample.icon} size={16} color={colors.textOnNavy} />
+                      </View>
+                      <View style={styles.featureCopy}>
+                        <AppText tipo="legenda" style={styles.featureMeta}>Destaque do seu catálogo</AppText>
+                        <AppText peso="forte" style={styles.featureTitle} numberOfLines={1}>{featuredSample.title}</AppText>
+                      </View>
+                      <MaterialIcons name="chevron-right" size={18} color={colors.textOnNavy} />
+                    </Pressable>
+                  )}
                 </View>
-                {featuredSample && (
-                  <Pressable
-                    style={({ pressed }) => [styles.heroShowcase, pressed && styles.pressed]}
-                    onPress={() => openDetails(featuredSample)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Ver destaque ${featuredSample.title}`}>
-                    <View style={styles.featureIcon}>
-                      <MaterialIcons name={featuredSample.icon} size={18} color={colors.textOnNavy} />
-                    </View>
-                    <View style={styles.featureCopy}>
-                      <AppText tipo="legenda" style={styles.featureMeta}>Destaque do seu catálogo</AppText>
-                      <AppText familia="editorial" peso="forte" style={styles.featureTitle} numberOfLines={1}>{featuredSample.title}</AppText>
-                    </View>
-                    <MaterialIcons name="chevron-right" size={20} color={colors.textOnNavy} />
-                  </Pressable>
-                )}
               </View>
             </FadeInBlock>
           </>
@@ -329,7 +330,7 @@ export default function HomeScreen() {
                 onPress={() => router.navigate('/explore')}
                 accessibilityRole="button">
                 <AppText tipo="legenda" peso="forte" style={styles.link}>Explorar catálogo</AppText>
-                <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
+                <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} style={styles.sectionLinkIconExplore} />
               </Pressable>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.titleList}>
@@ -371,9 +372,8 @@ export default function HomeScreen() {
                         <View style={styles.posterServicesCorner}>
                           <ServiceLogoList
                             services={badgeServices}
-                            size={20}
+                            size={SERVICE_LOGO_SIZES.badge}
                             maxVisible={2}
-                            overflowSize={20}
                             gap={3}
                             overflowGap={3}
                           />
@@ -385,7 +385,7 @@ export default function HomeScreen() {
                       </View>
                       {!hasArtwork && <AppText tipo="legenda" peso="forte" style={styles.posterLabel}>{title.title.toUpperCase()}</AppText>}
                     </View>
-                    <AppText familia="editorial" peso="forte" style={styles.titleName} numberOfLines={1}>{title.title}</AppText>
+                    <AppText peso="forte" style={styles.titleName} numberOfLines={1}>{title.title}</AppText>
                     <AppText tipo="legenda" tabular style={styles.muted}>{title.kind} · {title.year}</AppText>
                   </Pressable>
                 );
@@ -406,7 +406,7 @@ export default function HomeScreen() {
                   onPress={() => router.navigate('/subscriptions')}
                   accessibilityRole="button">
                   <AppText tipo="legenda" peso="forte" style={styles.link}>Gerenciar</AppText>
-                  <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} />
+                  <MaterialIcons name="chevron-right" size={18} color={colors.accentLink} style={styles.sectionLinkIcon} />
                 </Pressable>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.serviceList}>
@@ -416,11 +416,11 @@ export default function HomeScreen() {
                     key={subscription.id}
                     onPress={() => router.navigate('/subscriptions')}
                     accessibilityRole="button">
-                    <ServiceLogo name={subscription.provider} size={39} />
+                    <ServiceLogo name={subscription.provider} size={SERVICE_LOGO_SIZES.card} />
                     <View style={styles.serviceCopy}>
                       <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>{subscription.provider}</AppText>
                       {Number.isFinite(subscription.monthlyPrice) && subscription.monthlyPrice > 0 && (
-                        <AppText tipo="legenda" tabular style={styles.servicePrice}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
+                        <AppText tipo="legenda" peso="forte" tabular style={styles.servicePrice}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
                       )}
                     </View>
                   </Pressable>
@@ -544,7 +544,6 @@ const createStyles = (theme: Theme) => ({
   },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   topbar: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, minHeight: theme.touchTarget.min + 22, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 },
-  brandTitle: { color: theme.colors.textPrimary, fontSize: 17, lineHeight: 22, letterSpacing: 2.1 },
   pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
   statusCard: { marginBottom: 22 },
   statusText: { flexShrink: 1 },
@@ -552,27 +551,31 @@ const createStyles = (theme: Theme) => ({
   muted: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 18 },
   hero: { overflow: 'hidden' as const, borderRadius: 24, backgroundColor: theme.colors.heroBg, borderWidth: 1, borderColor: theme.colors.heroBorder, marginBottom: 26 },
   heroGlow: { position: 'absolute' as const, width: 340, height: 340, borderRadius: 170, right: -70, top: -148, backgroundColor: theme.colors.heroGlow },
-  heroCopy: { paddingHorizontal: theme.spacing.s22, paddingTop: 30, paddingBottom: 15 },
+  heroMain: { minHeight: 250, justifyContent: 'space-between' as const, paddingHorizontal: theme.spacing.s22, paddingTop: theme.spacing.s22, paddingBottom: theme.spacing.s18 },
+  heroActions: { gap: theme.spacing.lg },
   setupHero: { padding: 24, gap: 10, marginBottom: 0 },
-  heroTitle: { color: theme.colors.textOnNavy, fontSize: 32, lineHeight: 36, letterSpacing: -0.65, marginTop: 4, marginBottom: 12, maxWidth: 320 },
-  heroDescription: { color: theme.colors.textOnNavyMuted, maxWidth: 290, fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  heroTitle: { color: '#FFFFFF', lineHeight: 36, marginTop: 4, marginBottom: 12, maxWidth: 320 },
+  heroMainTitle: { fontSize: 30, lineHeight: 35, marginTop: 0, marginBottom: theme.spacing.s20 },
+  heroDescription: { color: '#D1D5DB', maxWidth: 290, fontSize: 13, lineHeight: 13 * 1.5, marginBottom: 12 },
   drawButton: { alignSelf: 'flex-start' as const, minHeight: 44, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, borderRadius: 12, backgroundColor: theme.colors.accentPrimary, paddingHorizontal: 16, paddingVertical: 11 },
   drawButtonGroup: { alignSelf: 'flex-start' as const, flexDirection: 'row' as const, borderRadius: 12, backgroundColor: theme.colors.accentPrimary, overflow: 'visible' as const },
-  drawButtonSegment: { minHeight: 56, paddingHorizontal: 22, flexShrink: 1, alignSelf: 'stretch' as const, backgroundColor: 'transparent' },
-  filterButton: { minWidth: 56, minHeight: 56, borderLeftWidth: 1, borderLeftColor: withAlpha(theme.colors.textOnAccent, 0.24), borderTopRightRadius: 12, borderBottomRightRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const, overflow: 'visible' as const },
-  drawButtonSegmentText: { fontSize: 16 },
+  drawButtonSegment: { minHeight: 61, paddingHorizontal: 24, flexShrink: 1, alignSelf: 'stretch' as const, backgroundColor: 'transparent' },
+  filterButton: { minWidth: 63, minHeight: 61, borderLeftWidth: 1, borderLeftColor: withAlpha(theme.colors.textOnAccent, 0.24), borderTopRightRadius: 12, borderBottomRightRadius: 12, alignItems: 'center' as const, justifyContent: 'center' as const, overflow: 'visible' as const },
+  drawButtonSegmentText: { fontSize: 17 },
   drawButtonDisabled: { opacity: 0.55 },
   drawButtonText: { color: theme.colors.textOnAccent, fontSize: 14 },
-  heroShowcase: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 11, marginHorizontal: theme.spacing.s22, marginBottom: 15, padding: 11, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.cardBorderOverlay, backgroundColor: withAlpha(theme.colors.heroBg, 0.94) },
-  featureIcon: { width: 38, height: 38, alignItems: 'center' as const, justifyContent: 'center' as const, borderRadius: 11, backgroundColor: theme.colors.heroGlow },
+  heroShowcase: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10, paddingVertical: 9, paddingHorizontal: 11, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.cardBorderOverlay, backgroundColor: withAlpha(theme.colors.heroBg, 0.94) },
+  featureIcon: { width: 32, height: 32, alignItems: 'center' as const, justifyContent: 'center' as const, borderRadius: 9, backgroundColor: theme.colors.heroGlow },
   featureCopy: { flex: 1 },
-  featureTitle: { color: theme.colors.textOnNavy },
-  featureMeta: { color: theme.colors.textOnNavyMuted },
+  featureTitle: { color: theme.colors.textOnNavy, fontSize: 13.5, lineHeight: 18 },
+  featureMeta: { color: theme.colors.textOnNavyMuted, fontSize: 11.5, lineHeight: 15 },
   posterBottomGradient: { position: 'absolute' as const, left: 0, right: 0, bottom: 0, height: '44%' as const },
   sectionHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, marginBottom: 13 },
-  sectionTitle: { color: theme.colors.textPrimary, fontSize: 19, lineHeight: 24 },
+  sectionTitle: { color: theme.colors.textPrimary, fontSize: 21, lineHeight: 25, includeFontPadding: false, textAlignVertical: 'center' as const },
   sectionLinkBtn: { minHeight: theme.touchTarget.min, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, paddingLeft: 8 },
-  link: { color: theme.colors.accentLink, fontSize: 14, lineHeight: 19 },
+  sectionLinkIcon: { marginTop: 0.85 },
+  sectionLinkIconExplore: { marginTop: 2.65 },
+  link: { color: theme.colors.accentLink, fontSize: 15, lineHeight: 19, includeFontPadding: false, textAlignVertical: 'center' as const },
   servicesSectionWrap: { marginBottom: 21 },
   todaySectionWrap: { marginBottom: 22 },
   serviceList: { gap: 10, paddingBottom: 6 },

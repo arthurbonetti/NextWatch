@@ -270,7 +270,6 @@ export default function LoginScreen() {
             headingLevel={2}
             tabIndex={Platform.OS === 'web' ? -1 : undefined}
             tipo="subtitulo"
-            familia="editorial"
             peso="forte"
             style={styles.sheetTitle}>
             {RECOVERY_TITLE}

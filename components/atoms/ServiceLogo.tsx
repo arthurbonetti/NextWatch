@@ -13,6 +13,20 @@ type ServiceLogoProps = {
   size: number;
 };
 
+/** Escala canônica de tamanhos das logos de streaming por caso de uso. */
+export const SERVICE_LOGO_SIZES = {
+  /** Chips compactos inline (filtros ativos, pills expandidos). */
+  chip: 16,
+  /** Badges sobre pôsteres e cards de mídia. */
+  badge: 20,
+  /** Botões de ação, chips selecionáveis e seletores de provedor. */
+  control: 24,
+  /** Listas de disponibilidade ("Onde assistir", opções de provedor, preview). */
+  row: 32,
+  /** Cards de assinatura (Home, Assinaturas e sheet de opções). */
+  card: 42,
+} as const;
+
 type ServiceLogoListProps = {
   services: string[];
   size: number;
@@ -54,14 +68,16 @@ export const ServiceLogo = memo(function ServiceLogo({ name, size }: ServiceLogo
       accessible
       accessibilityRole="image"
       accessibilityLabel={name}>
-      <View
-        style={[styles.fallback, { backgroundColor: provider?.color ?? '#5d6670' }]}
-        accessible={false}
-        importantForAccessibility="no-hide-descendants">
-        <AppText peso="forte" style={[styles.symbol, { fontSize: symbolFontSize }]}>
-          {symbol}
-        </AppText>
-      </View>
+      {!isImageLoaded && (
+        <View
+          style={[styles.fallback, { backgroundColor: provider?.color ?? '#5d6670' }]}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants">
+          <AppText peso="forte" style={[styles.symbol, { fontSize: symbolFontSize }]}>
+            {symbol}
+          </AppText>
+        </View>
+      )}
       {uri && logoPath ? (
         <Image
           source={{ uri }}
@@ -143,6 +159,7 @@ export const ServiceLogoList = memo(function ServiceLogoList({
 
 const createStyles = (theme: Theme) => ({
   frame: {
+    flexShrink: 0,
     overflow: 'hidden' as const,
   },
   fallback: {

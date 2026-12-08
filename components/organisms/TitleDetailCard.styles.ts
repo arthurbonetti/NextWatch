@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
 
 import type { Theme } from '@/constants/theme';
+import { titleTypography } from '@/constants/typography';
 
 export const createStyles = (theme: Theme) => ({
   card: {
@@ -76,10 +77,8 @@ export const createStyles = (theme: Theme) => ({
     marginBottom: theme.spacing.xs,
   },
   title: {
+    ...titleTypography(theme.fontSizes.title),
     color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.title,
-    lineHeight: theme.lineHeights.title,
-    letterSpacing: -0.4,
     marginBottom: theme.spacing.xs,
   },
   meta: {
@@ -249,7 +248,7 @@ export const createStyles = (theme: Theme) => ({
   synopsis: {
     color: theme.colors.textStrongBody,
     fontSize: theme.fontSizes.body,
-    lineHeight: theme.lineHeights.sub,
+    lineHeight: theme.fontSizes.body * 1.5,
   },
   expandButton: {
     minHeight: theme.touchTarget.min,

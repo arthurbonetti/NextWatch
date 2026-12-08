@@ -105,7 +105,7 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
       </View>
 
       <View style={styles.watchedCopy}>
-        <AppText familia="editorial" peso="forte" style={styles.watchedTitle} numberOfLines={2}>
+        <AppText peso="forte" style={styles.watchedTitle} numberOfLines={2}>
           {displayTitle}
         </AppText>
         {Boolean(displayMeta) && (
@@ -170,7 +170,7 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
                 </View>
                 <AppText
                   tipo="legenda"
-                  peso="semiforte"
+                  peso="medio"
                   tabular
                   numberOfLines={1}
                   style={styles.progressLabel}>

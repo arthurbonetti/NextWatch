@@ -18,6 +18,7 @@ import { ContentRatingBadge } from '@/components/atoms/ContentRatingBadge';
 import { TitleArtwork } from '@/components/atoms/TitleArtwork';
 import type { MediaTitle } from '@/types/media';
 import { Theme, withAlpha } from '@/constants/theme';
+import { titleTypography } from '@/constants/typography';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { TMDB_CARD_POSTER_SIZE, TMDB_DETAIL_BACKDROP_SIZE } from '@/utils/tmdbImage';
 
@@ -351,9 +352,8 @@ const createStyles = (theme: Theme) => ({
     lineHeight: 14,
   },
   title: {
+    ...titleTypography(24),
     color: theme.colors.textPrimary,
-    fontSize: 24,
-    lineHeight: 28,
   },
   metaText: {
     color: theme.colors.textSecondary,

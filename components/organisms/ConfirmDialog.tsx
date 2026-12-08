@@ -287,7 +287,7 @@ export function ConfirmDialog({
           {activeCopy.eyebrow}
         </AppText>
       )}
-      <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
+      <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.title}>
         {activeCopy.title}
       </AppText>
       <AppText tipo="legenda" style={styles.message}>

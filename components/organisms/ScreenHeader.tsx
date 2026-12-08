@@ -6,6 +6,7 @@ import { StyleProp, View, ViewStyle } from 'react-native';
 import { AppText } from '@/components/atoms/AppText';
 import { BackButton } from '@/components/atoms/BackButton';
 import { Theme, withAlpha } from '@/constants/theme';
+import { titleTypography } from '@/constants/typography';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 
 type ScreenHeaderProps = {
@@ -117,10 +118,8 @@ const createStyles = (theme: Theme) => ({
     marginBottom: 2,
   },
   title: {
+    ...titleTypography(24),
     color: theme.colors.textPrimary,
-    fontSize: 24,
-    lineHeight: 29,
-    letterSpacing: -0.4,
   },
   rightSlot: {
     flexShrink: 0,

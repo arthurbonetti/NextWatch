@@ -66,7 +66,7 @@ export function BirthDatePicker({
     border: 'none',
     backgroundColor: 'transparent',
     outline: 'none',
-    fontFamily: FONT_FAMILIES.sans.regular,
+    fontFamily: FONT_FAMILIES.regular,
     fontSize: 16,
     lineHeight: '22px',
     color: value ? colors.textPrimary : colors.textMuted,
@@ -80,7 +80,7 @@ export function BirthDatePicker({
     <View style={styles.wrapper}>
       {rotulo ? (
         <View style={styles.labelRow}>
-          <AppText nativeID={labelId} tipo="legenda" peso="semiforte" style={styles.rotulo}>
+          <AppText nativeID={labelId} tipo="legenda" peso="medio" style={styles.rotulo}>
             {rotulo}
           </AppText>
         </View>

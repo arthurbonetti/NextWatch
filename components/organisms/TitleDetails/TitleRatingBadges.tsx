@@ -88,7 +88,7 @@ export function TitleCommunityRatingBadge({
       </AppText>
       <AppText
         tipo="legenda"
-        peso="semiforte"
+        peso="medio"
         style={isCard ? styles.communityLabelCard : styles.pageCommunityBadgeLabel}>
         NextWatch
       </AppText>

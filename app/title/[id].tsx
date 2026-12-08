@@ -27,6 +27,7 @@ import { TitleDetailsSkeleton } from '@/components/organisms/TitleDetails/TitleD
 import { TitleHero } from '@/components/organisms/TitleDetails/TitleHero';
 import { TitleMetadataSection } from '@/components/organisms/TitleDetails/TitleMetadataSection';
 import { Theme, THEME, withAlpha } from '@/constants/theme';
+import { titleTypography } from '@/constants/typography';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitleDetailsController } from '@/hooks/useTitleDetailsController';
 import { PersonalRatingModal } from '@/components/organisms/PersonalRatingModal';
@@ -344,9 +345,8 @@ const createStyles = (theme: Theme) => ({
     minWidth: 0,
   },
   stickyTopTitle: {
+    ...titleTypography(17),
     color: theme.colors.textPrimary,
-    fontSize: 17,
-    lineHeight: 22,
   },
   scrollView: {
     flex: 1,
@@ -371,8 +371,8 @@ const createStyles = (theme: Theme) => ({
   },
   synopsisText: {
     color: theme.colors.textStrongBody,
-    fontSize: 15,
-    lineHeight: 23,
+    fontSize: theme.fontSizes.body,
+    lineHeight: theme.fontSizes.body * 1.5,
   },
   expandButton: {
     flexDirection: 'row' as const,

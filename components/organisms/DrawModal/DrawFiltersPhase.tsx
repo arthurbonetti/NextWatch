@@ -97,7 +97,7 @@ export function DrawFiltersPhase({
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerCopy}>
-          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte" style={styles.title}>
+          <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.title}>
             Filtros do sorteio
           </AppText>
         </View>
@@ -256,7 +256,7 @@ export function DrawFiltersPhase({
 
       <View style={styles.footer}>
         {drawMessage && (
-          <AppText tipo="legenda" peso="semiforte" accessibilityLiveRegion="polite" style={styles.emptyNotice}>
+          <AppText tipo="legenda" peso="medio" accessibilityLiveRegion="polite" style={styles.emptyNotice}>
             {drawMessage}
           </AppText>
         )}

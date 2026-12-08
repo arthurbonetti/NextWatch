@@ -7,7 +7,7 @@ import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
-import { ServiceLogo } from '@/components/atoms/ServiceLogo';
+import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { SwitchToggle } from '@/components/atoms/SwitchToggle';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
@@ -230,10 +230,10 @@ export default function SubscriptionsScreen() {
                   </View>
                 </View>
                 <View style={styles.totalValueRow}>
-                  <AppText tipo="subtitulo" familia="sans" peso="semiforte" style={styles.totalCurrency}>
+                  <AppText tipo="subtitulo" peso="medio" style={styles.totalCurrency}>
                     R$
                   </AppText>
-                  <AppText tipo="destaque" familia="sans" peso="forte" tabular style={styles.totalValue}>
+                  <AppText tipo="destaque" peso="extraforte" tabular style={styles.totalValue}>
                     {monthlyTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </AppText>
                 </View>
@@ -279,7 +279,7 @@ export default function SubscriptionsScreen() {
             <FadeInBlock delay={70}>
               <View style={styles.sectionHeader}>
                 <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Seus serviços</AppText>
-                <AppText tipo="legenda" peso="semiforte" tabular numberOfLines={1} style={styles.countText}>
+                <AppText tipo="legenda" peso="medio" tabular numberOfLines={1} style={styles.countText}>
                   {subscriptions.length} {subscriptions.length === 1 ? 'serviço' : 'serviços'}
                 </AppText>
               </View>
@@ -303,7 +303,7 @@ export default function SubscriptionsScreen() {
                       onPress={() => setActionSubscription(subscription)}
                       accessibilityRole="button"
                       accessibilityLabel={`Opções da assinatura ${subscription.provider}`}>
-                      <ServiceLogo name={subscription.provider} size={44} />
+                      <ServiceLogo name={subscription.provider} size={SERVICE_LOGO_SIZES.card} />
                       <View style={styles.serviceInfo}>
                         <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>
                           {subscription.provider}
@@ -346,7 +346,7 @@ export default function SubscriptionsScreen() {
                         {subscription.renewalAlert && (
                           <View style={styles.reminderBadge}>
                             <MaterialIcons name="event-note" size={14} color={colors.savedActiveText} />
-                            <AppText tipo="legenda" peso="forte" tabular style={styles.reminderText}>
+                            <AppText tipo="legenda" peso="forte" tabular style={styles.reminderText} numberOfLines={1}>
                               {subscription.active && reminders.scheduledIds.includes(subscription.id)
                                 ? 'Lembrete ativo'
                                 : 'Preferência salva'} · {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
@@ -380,9 +380,9 @@ export default function SubscriptionsScreen() {
         {actionSubscription && (
           <View style={styles.actionSheetBody}>
             <View style={styles.actionSheetHeader}>
-              <ServiceLogo name={actionSubscription.provider} size={42} />
+              <ServiceLogo name={actionSubscription.provider} size={SERVICE_LOGO_SIZES.card} />
               <View style={styles.actionSheetCopy}>
-                <AppText tipo="subtitulo" familia="editorial" peso="forte" style={styles.actionSheetTitle}>
+                <AppText tipo="subtitulo" peso="forte" style={styles.actionSheetTitle}>
                   {actionSubscription.provider}
                 </AppText>
                 <AppText tipo="legenda" tabular style={styles.actionSheetSubtitle}>
@@ -501,9 +501,9 @@ const createStyles = (theme: Theme) => ({
   sectionHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 10, marginBottom: 13 },
   sectionTitle: { color: theme.colors.textPrimary, fontSize: 18, lineHeight: 23 },
   countText: { flexShrink: 0, color: theme.colors.textSecondary, fontSize: 13 },
-  subscriptionCard: { borderRadius: 18, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurface, padding: 14, marginBottom: 12 },
+  subscriptionCard: { borderRadius: 18, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurface, paddingHorizontal: 14, paddingTop: 16, paddingBottom: 7, marginBottom: 12 },
   subscriptionInactive: { backgroundColor: theme.colors.bgSurfaceAlt },
-  cardTopRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },
+  cardTopRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 58, paddingVertical: 7 },
   cardTopRowInactive: { opacity: 0.78 },
   serviceInfo: { flex: 1, minWidth: 0 },
   serviceName: { color: theme.colors.textPrimary, fontSize: 16, lineHeight: 21 },
@@ -511,10 +511,10 @@ const createStyles = (theme: Theme) => ({
   priceArea: { alignItems: 'flex-end' as const },
   price: { color: theme.colors.textPrimary, fontSize: 16, lineHeight: 21 },
   priceCaption: { color: theme.colors.textSecondary, fontSize: 12.5, marginTop: 1 },
-  cardDivider: { height: 1, backgroundColor: theme.colors.borderSubtle, marginVertical: 11 },
-  cardBottomRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8 },
-  badgesRow: { flexDirection: 'row' as const, alignItems: 'center' as const, flexWrap: 'wrap' as const, gap: 6, flex: 1 },
-  statusPill: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
+  cardDivider: { height: 1, backgroundColor: theme.colors.borderSubtle, marginTop: 13, marginBottom: 3 },
+  cardBottomRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8, height: 44 },
+  badgesRow: { flexDirection: 'row' as const, alignItems: 'center' as const, flexWrap: 'nowrap' as const, gap: 6, flex: 1, minWidth: 0 },
+  statusPill: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 0, gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
   statusPillActive: { backgroundColor: theme.colors.badgeSuccessBg, borderWidth: 1, borderColor: theme.colors.badgeSuccessBorder },
   statusPillPaused: { backgroundColor: theme.colors.badgeNeutralBg, borderWidth: 1, borderColor: theme.colors.badgeNeutralBorder },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
@@ -522,8 +522,8 @@ const createStyles = (theme: Theme) => ({
   statusDotPaused: { backgroundColor: theme.colors.badgeNeutralDot },
   statusTextActive: { color: theme.colors.badgeSuccessText, fontSize: 12 },
   statusTextPaused: { color: theme.colors.badgeNeutralText, fontSize: 12 },
-  reminderBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: theme.colors.savedActiveBg },
-  reminderText: { color: theme.colors.savedActiveText, fontSize: 12 },
+  reminderBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 1, minWidth: 0, gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: theme.colors.savedActiveBg },
+  reminderText: { color: theme.colors.savedActiveText, fontSize: 12, flexShrink: 1 },
   switchHitArea: { minWidth: 44, minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const, paddingLeft: 2 },
   actionSheetBody: { gap: 16 },
   actionSheetHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },

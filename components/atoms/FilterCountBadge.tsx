@@ -22,8 +22,7 @@ export function FilterCountBadge({ count, borderColor }: FilterCountBadgeProps) 
       style={[
         styles.badge,
         borderColor ? { borderColor } : undefined,
-      ]}
-      pointerEvents="none">
+      ]}>
       <AppText peso="forte" tabular style={styles.text}>
         {count}
       </AppText>
@@ -33,6 +32,7 @@ export function FilterCountBadge({ count, borderColor }: FilterCountBadgeProps) 
 
 const createStyles = (theme: Theme) => ({
   badge: {
+    pointerEvents: 'none' as const,
     position: 'absolute' as const,
     top: -6,
     right: -6,

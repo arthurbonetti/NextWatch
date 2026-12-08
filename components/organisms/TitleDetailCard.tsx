@@ -259,7 +259,7 @@ export function TitleDetailCard({
                 },
               ]}>
               <View style={[styles.reasonDot, { backgroundColor: isDark ? colors.accentPrimary : colors.accentLink }]} />
-              <AppText tipo="legenda" peso="semiforte" style={styles.reasonText}>
+              <AppText tipo="legenda" peso="medio" style={styles.reasonText}>
                 {reasonText}
               </AppText>
             </View>

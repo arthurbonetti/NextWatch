@@ -80,7 +80,7 @@ export function AppInput({
       {(rotulo || labelAccessory) ? (
         <View style={styles.labelRow}>
           {rotulo ? (
-            <AppText nativeID={labelId} tipo="legenda" peso="semiforte" style={styles.rotulo}>
+            <AppText nativeID={labelId} tipo="legenda" peso="medio" style={styles.rotulo}>
               {rotulo}
             </AppText>
           ) : (
@@ -193,7 +193,7 @@ const createStyles = (theme: Theme) => ({
     flex: 1,
     minWidth: 0,
     paddingVertical: 12,
-    fontFamily: FONT_FAMILIES.sans.regular,
+    fontFamily: FONT_FAMILIES.regular,
     fontSize: 16,
     lineHeight: 22,
     color: theme.colors.textPrimary,

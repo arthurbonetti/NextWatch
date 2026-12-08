@@ -329,7 +329,7 @@ export const darkColors: ThemeColors = {
   accent: '#E59838',
   accentDeep: '#E59838',
   accentText: '#E59838',
-  textStrongBody: '#DCE1E8',
+  textStrongBody: '#E5E7EB',
   textBody: '#B8C0CC',
   textSubtle: '#828E9F',
   textWarm: '#D6B07A',
