@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { AnimatedModalShell, ModalSheetScrollView } from '@/components/organisms/AnimatedModalShell';
 import { AppText } from '@/components/atoms/AppText';
+import { FloatingDropdown } from '@/components/atoms/FloatingDropdown';
 import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
 import { SwitchToggle } from '@/components/atoms/SwitchToggle';
 import { SUBSCRIPTION_PROVIDERS, getDefaultPlanForProvider } from '@/constants/subscriptions';
@@ -51,7 +52,8 @@ export function SubscriptionEditorModal({
     ? (initialSubscription.priceMode ?? (initialSubscription.planId ? 'plan' : 'custom'))
     : 'plan';
 
-  const [provider, setProvider] = useState(initialProvider);
+  const [selectedProvider, setProvider] = useState(initialProvider);
+  const provider = initialSubscription?.provider ?? selectedProvider;
   const [priceMode, setPriceMode] = useState<SubscriptionPriceMode>(initialMode);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(
     initialSubscription?.planId ?? (initialMode === 'plan' ? initialDefaultPlan?.id ?? null : null),
@@ -73,6 +75,8 @@ export function SubscriptionEditorModal({
   const dayLabelId = `${formIdPrefix}-day-label`;
   const daySuffixId = `${formIdPrefix}-day-suffix`;
   const errorId = `${formIdPrefix}-error`;
+  const planTriggerRef = useRef<View>(null);
+  const closePlanMenu = useCallback(() => setPlanMenuOpen(false), []);
   const priceInputRef = useRef<TextInput>(null);
   const dayInputRef = useRef<TextInput>(null);
   const providersScrollRef = useRef<ScrollView>(null);
@@ -239,56 +243,64 @@ export function SubscriptionEditorModal({
         </View>
 
         <AppText tipo="legenda" peso="forte" style={styles.label}>SERVIÇO DE STREAMING</AppText>
-        <ScrollView
-          ref={providersScrollRef}
-          horizontal
-          accessibilityRole="radiogroup"
-          accessibilityLabel="Serviço de streaming"
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.providers}
-          onLayout={(event) => {
-            providersViewportWidthRef.current = event.nativeEvent.layout.width;
-            if (!hasInitialScrolledRef.current && providerLayoutsRef.current[provider]) {
-              hasInitialScrolledRef.current = true;
-              scrollToProvider(provider, false);
-            }
-          }}>
-          {SUBSCRIPTION_PROVIDERS.map((item: SubscriptionProvider) => {
-            const selected = provider === item.name;
-            return (
-              <Pressable
-                key={item.name}
-                {...selectionKeyboardProps(selected)}
-                onLayout={(event) => {
-                  const { x, width } = event.nativeEvent.layout;
-                  providerLayoutsRef.current[item.name] = { x, width };
-                  if (selected && !hasInitialScrolledRef.current && providersViewportWidthRef.current > 0) {
-                    hasInitialScrolledRef.current = true;
-                    scrollToProvider(item.name, false);
-                  }
-                }}
-                onPress={() => handleSelectProvider(item.name)}
-                style={({ pressed }) => [
-                  styles.providerChip,
-                  selected && styles.providerChipSelected,
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="radio"
-                accessibilityLabel={item.name}
-                aria-checked={selected}>
-                <ServiceLogo name={item.name} size={SERVICE_LOGO_SIZES.control} />
-                <AppText tipo="legenda" peso="forte" style={[styles.providerName, selected && styles.providerNameSelected]}>
-                  {item.name}
-                </AppText>
-                {selected && <MaterialIcons name="check-circle" size={15} color={colors.chipSelectedIcon} />}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {initialSubscription ? (
+          <View style={[styles.providerChip, styles.fixedProvider]}>
+            <ServiceLogo name={provider} size={SERVICE_LOGO_SIZES.control} />
+            <AppText tipo="legenda" peso="forte" style={styles.providerName}>{provider}</AppText>
+          </View>
+        ) : (
+          <ScrollView
+            ref={providersScrollRef}
+            horizontal
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Serviço de streaming"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.providers}
+            onLayout={(event) => {
+              providersViewportWidthRef.current = event.nativeEvent.layout.width;
+              if (!hasInitialScrolledRef.current && providerLayoutsRef.current[provider]) {
+                hasInitialScrolledRef.current = true;
+                scrollToProvider(provider, false);
+              }
+            }}>
+            {SUBSCRIPTION_PROVIDERS.map((item: SubscriptionProvider) => {
+              const selected = provider === item.name;
+              return (
+                <Pressable
+                  key={item.name}
+                  {...selectionKeyboardProps(selected)}
+                  onLayout={(event) => {
+                    const { x, width } = event.nativeEvent.layout;
+                    providerLayoutsRef.current[item.name] = { x, width };
+                    if (selected && !hasInitialScrolledRef.current && providersViewportWidthRef.current > 0) {
+                      hasInitialScrolledRef.current = true;
+                      scrollToProvider(item.name, false);
+                    }
+                  }}
+                  onPress={() => handleSelectProvider(item.name)}
+                  style={({ pressed }) => [
+                    styles.providerChip,
+                    selected && styles.providerChipSelected,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="radio"
+                  accessibilityLabel={item.name}
+                  aria-checked={selected}>
+                  <ServiceLogo name={item.name} size={SERVICE_LOGO_SIZES.control} />
+                  <AppText tipo="legenda" peso="forte" style={[styles.providerName, selected && styles.providerNameSelected]}>
+                    {item.name}
+                  </AppText>
+                  {selected && <MaterialIcons name="check-circle" size={15} color={colors.chipSelectedIcon} />}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
 
         <AppText tipo="legenda" peso="forte" style={styles.label}>PLANO DA ASSINATURA</AppText>
         <View style={styles.planSelectWrap}>
           <Pressable
+            ref={planTriggerRef}
             onPress={() => {
               triggerSelectionHaptic();
               setPlanMenuOpen((prev) => !prev);
@@ -350,84 +362,6 @@ export function SubscriptionEditorModal({
               color={colors.textSecondary}
             />
           </Pressable>
-
-          {planMenuOpen ? (
-            <View accessibilityRole="radiogroup" accessibilityLabel="Plano da assinatura" style={styles.planDropdown}>
-              {providerPlans.map((plan) => {
-                const selected = priceMode === 'plan' && selectedPlan?.id === plan.id;
-                return (
-                  <Pressable
-                    key={plan.id}
-                    {...selectionKeyboardProps(selected)}
-                    accessibilityRole="radio"
-                    aria-checked={selected}
-                    accessibilityLabel={`${plan.name}, ${formatCurrency(plan.monthlyPrice)} por mês`}
-                    onPress={() => handleSelectPlan(plan)}
-                    style={({ pressed }) => [
-                      styles.planOption,
-                      selected && styles.planOptionSelected,
-                      errorField === 'planId' && styles.planOptionError,
-                      pressed && styles.pressed,
-                    ]}>
-                    <View style={styles.planInfo}>
-                      <View style={styles.planTitleRow}>
-                        <AppText tipo="legenda" peso="forte" style={[styles.planName, selected && styles.planNameSelected]}>
-                          {plan.name}
-                        </AppText>
-                        {plan.isDefault && (
-                          <View style={[styles.defaultBadge, selected && styles.defaultBadgeSelected]}>
-                            <AppText tipo="legenda" peso="forte" style={[styles.defaultBadgeText, selected && styles.defaultBadgeTextSelected]}>
-                              Padrão
-                            </AppText>
-                          </View>
-                        )}
-                      </View>
-                      <AppText tipo="legenda" style={[styles.planMeta, selected && styles.planMetaSelected]}>
-                        Atualiza automaticamente se o preço mudar
-                      </AppText>
-                    </View>
-                    <View style={styles.planPriceCol}>
-                      <AppText peso="forte" tabular style={[styles.planPrice, selected && styles.planPriceSelected]}>
-                        {formatCurrency(plan.monthlyPrice)}
-                      </AppText>
-                      <AppText tipo="legenda" style={[styles.planCycle, selected && styles.planCycleSelected]}>/mês</AppText>
-                    </View>
-                    <MaterialIcons
-                      name={selected ? 'radio-button-checked' : 'radio-button-unchecked'}
-                      size={19}
-                      color={selected ? colors.chipSelectedIcon : colors.textMuted}
-                    />
-                  </Pressable>
-                );
-              })}
-
-              <Pressable
-                {...selectionKeyboardProps(priceMode === 'custom')}
-                accessibilityRole="radio"
-                aria-checked={priceMode === 'custom'}
-                accessibilityLabel="Valor personalizado, ideal para combos ou descontos"
-                onPress={handleSelectCustomMode}
-                style={({ pressed }) => [
-                  styles.planOption,
-                  priceMode === 'custom' && styles.planOptionSelected,
-                  pressed && styles.pressed,
-                ]}>
-                <View style={styles.planInfo}>
-                  <AppText tipo="legenda" peso="forte" style={[styles.planName, priceMode === 'custom' && styles.planNameSelected]}>
-                    Outro valor (combo, operadora ou divisão)
-                  </AppText>
-                  <AppText tipo="legenda" style={[styles.planMeta, priceMode === 'custom' && styles.planMetaSelected]}>
-                    Você informa quanto paga por mês
-                  </AppText>
-                </View>
-                <MaterialIcons
-                  name={priceMode === 'custom' ? 'radio-button-checked' : 'radio-button-unchecked'}
-                  size={19}
-                  color={priceMode === 'custom' ? colors.chipSelectedIcon : colors.textMuted}
-                />
-              </Pressable>
-            </View>
-          ) : null}
         </View>
 
         <View style={styles.fieldsRow}>
@@ -597,6 +531,89 @@ export function SubscriptionEditorModal({
           <MaterialIcons name="check" size={19} color={colors.textOnAccent} />
         </Pressable>
       </ModalSheetScrollView>
+      <FloatingDropdown
+        open={visible && planMenuOpen}
+        triggerRef={planTriggerRef}
+        onClose={closePlanMenu}
+        dialogLabel="Selecionar plano da assinatura"
+        closeLabel="Fechar lista de planos da assinatura"
+        estimatedHeight={18 + (providerPlans.length + 1) * 66}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Plano da assinatura" style={styles.planDropdown}>
+          {providerPlans.map((plan) => {
+            const selected = priceMode === 'plan' && selectedPlan?.id === plan.id;
+            return (
+              <Pressable
+                key={plan.id}
+                {...selectionKeyboardProps(selected)}
+                accessibilityRole="radio"
+                aria-checked={selected}
+                accessibilityLabel={`${plan.name}, ${formatCurrency(plan.monthlyPrice)} por mês`}
+                onPress={() => handleSelectPlan(plan)}
+                style={({ pressed }) => [
+                  styles.planOption,
+                  selected && styles.planOptionSelected,
+                  errorField === 'planId' && styles.planOptionError,
+                  pressed && styles.pressed,
+                ]}>
+                <View style={styles.planInfo}>
+                  <View style={styles.planTitleRow}>
+                    <AppText tipo="legenda" peso="forte" style={[styles.planName, selected && styles.planNameSelected]}>
+                      {plan.name}
+                    </AppText>
+                    {plan.isDefault && (
+                      <View style={[styles.defaultBadge, selected && styles.defaultBadgeSelected]}>
+                        <AppText tipo="legenda" peso="forte" style={[styles.defaultBadgeText, selected && styles.defaultBadgeTextSelected]}>
+                          Padrão
+                        </AppText>
+                      </View>
+                    )}
+                  </View>
+                  <AppText tipo="legenda" style={[styles.planMeta, selected && styles.planMetaSelected]}>
+                    Atualiza automaticamente se o preço mudar
+                  </AppText>
+                </View>
+                <View style={styles.planPriceCol}>
+                  <AppText peso="forte" tabular style={[styles.planPrice, selected && styles.planPriceSelected]}>
+                    {formatCurrency(plan.monthlyPrice)}
+                  </AppText>
+                  <AppText tipo="legenda" style={[styles.planCycle, selected && styles.planCycleSelected]}>/mês</AppText>
+                </View>
+                <MaterialIcons
+                  name={selected ? 'radio-button-checked' : 'radio-button-unchecked'}
+                  size={19}
+                  color={selected ? colors.chipSelectedIcon : colors.textMuted}
+                />
+              </Pressable>
+            );
+          })}
+
+          <Pressable
+            {...selectionKeyboardProps(priceMode === 'custom' || !selectedPlan)}
+            accessibilityRole="radio"
+            aria-checked={priceMode === 'custom'}
+            accessibilityLabel="Valor personalizado, ideal para combos ou descontos"
+            onPress={handleSelectCustomMode}
+            style={({ pressed }) => [
+              styles.planOption,
+              priceMode === 'custom' && styles.planOptionSelected,
+              pressed && styles.pressed,
+            ]}>
+            <View style={styles.planInfo}>
+              <AppText tipo="legenda" peso="forte" style={[styles.planName, priceMode === 'custom' && styles.planNameSelected]}>
+                Outro valor (combo, operadora ou divisão)
+              </AppText>
+              <AppText tipo="legenda" style={[styles.planMeta, priceMode === 'custom' && styles.planMetaSelected]}>
+                Você informa quanto paga por mês
+              </AppText>
+            </View>
+            <MaterialIcons
+              name={priceMode === 'custom' ? 'radio-button-checked' : 'radio-button-unchecked'}
+              size={19}
+              color={priceMode === 'custom' ? colors.chipSelectedIcon : colors.textMuted}
+            />
+          </Pressable>
+        </View>
+      </FloatingDropdown>
     </AnimatedModalShell>
   );
 }
@@ -608,11 +625,12 @@ const createStyles = (theme: Theme) => ({
   title: { color: theme.colors.textPrimary, fontSize: theme.fontSizes.title, lineHeight: theme.lineHeights.title, letterSpacing: -0.35 },
   label: { color: theme.colors.textSecondary, letterSpacing: 0.8, marginBottom: theme.spacing.base },
   providers: { gap: theme.spacing.md, paddingBottom: theme.spacing.s18 },
+  fixedProvider: { alignSelf: 'flex-start' as const, marginBottom: theme.spacing.s18 },
   providerChip: { minHeight: theme.touchTarget.min, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 7, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderRadius: theme.radius.lg, backgroundColor: theme.colors.bgSurface, paddingHorizontal: 11, paddingVertical: 9 },
   providerChipSelected: { borderColor: theme.colors.chipSelectedBorder, backgroundColor: theme.colors.chipSelectedBg },
   providerName: { color: theme.colors.textPrimary, fontSize: 12.5 },
   providerNameSelected: { color: theme.colors.chipSelectedText },
-  planSelectWrap: { marginBottom: theme.spacing.s18, gap: 8 },
+  planSelectWrap: { marginBottom: theme.spacing.s18 },
   planSelectTrigger: {
     minHeight: theme.touchTarget.button,
     flexDirection: 'row' as const,
@@ -629,14 +647,7 @@ const createStyles = (theme: Theme) => ({
     borderColor: theme.colors.borderFocused,
     backgroundColor: theme.colors.bgSurface,
   },
-  planDropdown: {
-    gap: 6,
-    padding: 8,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
-    backgroundColor: theme.colors.bgSurface,
-  },
+  planDropdown: { gap: 6, padding: 8 },
   planOption: {
     minHeight: theme.touchTarget.min,
     flexDirection: 'row' as const,

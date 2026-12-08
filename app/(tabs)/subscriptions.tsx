@@ -291,6 +291,11 @@ export default function SubscriptionsScreen() {
                 Number.isInteger(subscription.billingDay) &&
                 subscription.billingDay >= 1 &&
                 subscription.billingDay <= 31;
+              const planLabel = subscription.priceMode === 'custom'
+                ? 'Valor personalizado'
+                : subscription.priceMode === 'plan' && subscription.planName
+                  ? `Plano ${subscription.planName}`
+                  : null;
               return (
                 <FadeInBlock key={subscription.id} delay={Math.min(index + 3, 8) * 30}>
                   <View style={[styles.subscriptionCard, !subscription.active && styles.subscriptionInactive]}>
@@ -305,30 +310,29 @@ export default function SubscriptionsScreen() {
                       accessibilityLabel={`Opções da assinatura ${subscription.provider}`}>
                       <ServiceLogo name={subscription.provider} size={SERVICE_LOGO_SIZES.card} />
                       <View style={styles.serviceInfo}>
-                        <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>
-                          {subscription.provider}
-                        </AppText>
-                        {(subscription.planName || hasBillingDay) && (
-                          <AppText tipo="legenda" tabular style={styles.billingText} numberOfLines={1}>
-                            {[
-                              subscription.priceMode === 'plan' && subscription.planName
-                                ? `Plano ${subscription.planName}`
-                                : subscription.priceMode === 'custom'
-                                  ? 'Valor personalizado'
-                                  : null,
-                              hasBillingDay ? `Cobrança dia ${subscription.billingDay}` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
+                        <View style={styles.cardTextRow}>
+                          <AppText peso="forte" style={[styles.cardTitle, styles.cardLeftText]} numberOfLines={1}>
+                            {subscription.provider}
                           </AppText>
+                          {hasPrice && (
+                            <AppText peso="forte" tabular style={styles.cardTitle}>
+                              {formatCurrency(subscription.monthlyPrice)}
+                            </AppText>
+                          )}
+                        </View>
+                        {(planLabel || hasPrice) && (
+                          <View style={[styles.cardTextRow, styles.cardCaptionRow]}>
+                            {planLabel && (
+                              <AppText tipo="legenda" tabular style={[styles.cardCaption, styles.cardLeftText]} numberOfLines={1}>
+                                {planLabel}
+                              </AppText>
+                            )}
+                            {hasPrice && (
+                              <AppText tipo="legenda" style={styles.cardCaption} numberOfLines={1}>por mês</AppText>
+                            )}
+                          </View>
                         )}
                       </View>
-                      {hasPrice && (
-                        <View style={styles.priceArea}>
-                          <AppText peso="forte" tabular style={styles.price}>{formatCurrency(subscription.monthlyPrice)}</AppText>
-                          <AppText tipo="legenda" style={styles.priceCaption}>por mês</AppText>
-                        </View>
-                      )}
                       <MaterialIcons name="more-horiz" size={20} color={colors.textMuted} />
                     </Pressable>
 
@@ -343,13 +347,20 @@ export default function SubscriptionsScreen() {
                           </AppText>
                         </View>
 
-                        {subscription.renewalAlert && (
-                          <View style={styles.reminderBadge}>
-                            <MaterialIcons name="event-note" size={14} color={colors.savedActiveText} />
-                            <AppText tipo="legenda" peso="forte" tabular style={styles.reminderText} numberOfLines={1}>
-                              {subscription.active && reminders.scheduledIds.includes(subscription.id)
-                                ? 'Lembrete ativo'
-                                : 'Preferência salva'} · {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
+                        {subscription.active && hasBillingDay && (
+                          <View style={[styles.infoBadge, styles.billingBadge]}>
+                            <MaterialIcons name="calendar-today" size={14} color={colors.badgeNeutralText} />
+                            <AppText tipo="legenda" peso="forte" tabular style={[styles.infoBadgeText, styles.billingBadgeText]}>
+                              Cobrança dia {subscription.billingDay}
+                            </AppText>
+                          </View>
+                        )}
+
+                        {subscription.active && subscription.renewalAlert && (
+                          <View style={[styles.infoBadge, styles.reminderBadge]}>
+                            <MaterialIcons name="notifications-none" size={14} color={colors.savedActiveText} />
+                            <AppText tipo="legenda" peso="forte" tabular style={[styles.infoBadgeText, styles.reminderText]}>
+                              {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
                             </AppText>
                           </View>
                         )}
@@ -505,15 +516,15 @@ const createStyles = (theme: Theme) => ({
   subscriptionInactive: { backgroundColor: theme.colors.bgSurfaceAlt },
   cardTopRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 58, paddingVertical: 7 },
   cardTopRowInactive: { opacity: 0.78 },
-  serviceInfo: { flex: 1, minWidth: 0 },
-  serviceName: { color: theme.colors.textPrimary, fontSize: 16, lineHeight: 21 },
-  billingText: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
-  priceArea: { alignItems: 'flex-end' as const },
-  price: { color: theme.colors.textPrimary, fontSize: 16, lineHeight: 21 },
-  priceCaption: { color: theme.colors.textSecondary, fontSize: 12.5, marginTop: 1 },
+  serviceInfo: { flex: 1, minWidth: 0, gap: 2 },
+  cardTextRow: { flexDirection: 'row' as const, alignItems: 'baseline' as const, justifyContent: 'flex-end' as const, gap: 12 },
+  cardCaptionRow: { alignItems: 'flex-start' as const },
+  cardLeftText: { flex: 1, minWidth: 0 },
+  cardTitle: { color: theme.colors.textPrimary, fontSize: 16, lineHeight: 21 },
+  cardCaption: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17, includeFontPadding: false },
   cardDivider: { height: 1, backgroundColor: theme.colors.borderSubtle, marginTop: 13, marginBottom: 3 },
-  cardBottomRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8, height: 44 },
-  badgesRow: { flexDirection: 'row' as const, alignItems: 'center' as const, flexWrap: 'nowrap' as const, gap: 6, flex: 1, minWidth: 0 },
+  cardBottomRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8, minHeight: 44 },
+  badgesRow: { flexDirection: 'row' as const, alignItems: 'center' as const, flexWrap: 'wrap' as const, gap: 6, flex: 1, minWidth: 0, paddingVertical: 6 },
   statusPill: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 0, gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
   statusPillActive: { backgroundColor: theme.colors.badgeSuccessBg, borderWidth: 1, borderColor: theme.colors.badgeSuccessBorder },
   statusPillPaused: { backgroundColor: theme.colors.badgeNeutralBg, borderWidth: 1, borderColor: theme.colors.badgeNeutralBorder },
@@ -522,8 +533,12 @@ const createStyles = (theme: Theme) => ({
   statusDotPaused: { backgroundColor: theme.colors.badgeNeutralDot },
   statusTextActive: { color: theme.colors.badgeSuccessText, fontSize: 12 },
   statusTextPaused: { color: theme.colors.badgeNeutralText, fontSize: 12 },
-  reminderBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 1, minWidth: 0, gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: theme.colors.savedActiveBg },
-  reminderText: { color: theme.colors.savedActiveText, fontSize: 12, flexShrink: 1 },
+  infoBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 1, minWidth: 0, gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  infoBadgeText: { fontSize: 12, flexShrink: 1 },
+  reminderBadge: { backgroundColor: theme.colors.savedActiveBg },
+  reminderText: { color: theme.colors.savedActiveText },
+  billingBadge: { backgroundColor: theme.colors.badgeNeutralBg },
+  billingBadgeText: { color: theme.colors.badgeNeutralText },
   switchHitArea: { minWidth: 44, minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const, paddingLeft: 2 },
   actionSheetBody: { gap: 16 },
   actionSheetHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },
