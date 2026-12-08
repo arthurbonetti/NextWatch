@@ -24,7 +24,9 @@ type DrawResult = { winner: MediaTitle | null; candidates: MediaTitle[]; eligibl
 type DrawRequest = { providers: string[]; kind: string; genres: string[]; hideWatched: boolean; watchedIds: string[]; excludeId: string | null; limit: number };
 
 let backend = false;
+let reducedMotion = true;
 let winnerSaved = false;
+let winnerWatched = false;
 let saveOutcome: Promise<string> | null = null;
 const recorded: [string, DrawAction][] = [];
 const updated: [string, DrawAction][] = [];
@@ -37,7 +39,7 @@ const requests: {
   reject: (error: Error) => void;
 }[] = [];
 registerHookMocks({
-  'react-native-reanimated': { useReducedMotion: () => true },
+  'react-native-reanimated': { useReducedMotion: () => reducedMotion },
   '@react-native-async-storage/async-storage': { default: storage },
   '@/contexts/AuthContext': { useAuth: () => ({ user: { id: 'alice' }, token: 'token' }) },
   '@/hooks/useCatalog': { useCatalog: () => catalog, useTitleQuickDetails: () => ({}) },
@@ -64,9 +66,12 @@ registerHookMocks({
     useWatchedProgressSummary: () => ({ progressTitleIds, progressReady: true }),
     useSeriesProgress: () => ({
       ready: true,
-      isTitleMarkedWatched: false,
+      isTitleMarkedWatched: winnerWatched,
       totalWatchedEpisodes: 0,
-      setTitleWatched: (value: boolean) => { marked.push(value); },
+      setTitleWatched: (value: boolean) => {
+        winnerWatched = value;
+        marked.push(value);
+      },
     }),
   },
   '@/services/tmdb/index': { hasCatalogBackend: () => backend },
@@ -311,4 +316,190 @@ test('trocar o limite fecha resultados anteriores e cancela o sorteio em andamen
 
   await act(() => requests[1].resolve({ winner: movie, candidates: [movie], eligibleCount: 1 }));
   assert.equal(hook.current.spinSession, null);
+});
+
+test('alterar filtros ou provedores em voo aborta a requisição antiga e descarta o resultado obsoleto', async (t) => {
+  backend = true;
+  requests.length = 0;
+  recorded.length = 0;
+  updated.length = 0;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+
+  await act(() => hook.current.openDrawModal());
+  await act(() => hook.current.handleDrawPress());
+  assert.equal(requests.length, 1);
+  assert.equal(hook.current.isDrawing, true);
+
+  await act(() => {
+    hook.current.setKind('Série');
+    hook.current.toggleService('Netflix');
+  });
+  assert.equal(hook.current.filters.kind, 'Série');
+  assert.deepEqual(hook.current.enabledServices, []);
+  assert.equal(requests[0].signal?.aborted, true);
+  assert.equal(hook.current.isDrawing, false);
+
+  await act(() => requests[0].resolve({ winner: movie, candidates: [movie, series], eligibleCount: 2 }));
+  assert.equal(hook.current.spinSession, null);
+  assert.equal(hook.current.phase, 'filtros');
+});
+
+test('novo drawNonce com resultado revelado registra sem ação uma única vez e preserva ação já registrada', async (t) => {
+  backend = true;
+  requests.length = 0;
+  recorded.length = 0;
+  updated.length = 0;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  const params: Record<string, string> = {};
+  const hook = await hookHarness(t).mount(() => useRouletteFlow(params));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+
+  await act(() => hook.current.drawNow());
+  await act(() => requests[0].resolve({ winner: movie, candidates: [movie, series], eligibleCount: 2 }));
+  await act(() => hook.current.handleRouletteDone());
+  assert.equal(hook.current.phase, 'resultado');
+
+  Object.assign(params, { drawNonce: 'outro-1', drawGenre: 'Drama', drawKind: 'Série', autoSpin: '1' });
+  await hook.render();
+  await waitFor(() => assert.equal(requests.length, 2));
+  assert.deepEqual(recorded, [[movie.id, 'sem ação']]);
+
+  await act(() => requests[1].resolve({ winner: series, candidates: [series], eligibleCount: 1 }));
+  await act(() => hook.current.handleRouletteDone());
+  saveOutcome = Promise.resolve('ok');
+  await act(async () => {
+    await hook.current.handleToggleWinnerSaved();
+  });
+  saveOutcome = null;
+  assert.deepEqual(recorded, [[movie.id, 'sem ação'], [series.id, 'salvou']]);
+
+  Object.assign(params, { drawNonce: 'outro-2', drawGenre: 'Drama', drawKind: 'Filme', autoSpin: '0' });
+  await hook.render();
+  await waitFor(() => assert.equal(hook.current.phase, 'filtros'));
+  assert.deepEqual(recorded, [[movie.id, 'sem ação'], [series.id, 'salvou']]);
+});
+
+test('conclusão atrasada da animação de giro cancelado ou antigo é descartada', async (t) => {
+  backend = true;
+  reducedMotion = false;
+  requests.length = 0;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  t.after(() => { reducedMotion = true; });
+  const params: Record<string, string> = {};
+  const hook = await hookHarness(t).mount(() => useRouletteFlow(params));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+
+  await act(() => hook.current.drawNow());
+  await act(() => requests[0].resolve({ winner: movie, candidates: [movie, series], eligibleCount: 2 }));
+  assert.equal(hook.current.phase, 'sorteando');
+  const firstSpinKey = hook.current.spinSession?.spinKey;
+  const staleCompletion = hook.current.handleRouletteDone;
+
+  Object.assign(params, { drawNonce: 'novo-giro', drawKind: 'Série', drawGenre: 'Drama', autoSpin: '0' });
+  await hook.render();
+  await waitFor(() => assert.equal(hook.current.phase, 'filtros'));
+
+  await act(() => staleCompletion(firstSpinKey));
+  assert.equal(hook.current.phase, 'filtros');
+  assert.equal(hook.current.spinSession, null);
+
+  await waitFor(() => assert.equal(hook.current.drawCandidatesLoading, false));
+  await act(() => hook.current.handleDrawPress());
+  await waitFor(() => assert.equal(requests.length, 2));
+  await act(() => requests[1].resolve({ winner: series, candidates: [series], eligibleCount: 1 }));
+  assert.equal(hook.current.phase, 'sorteando');
+  const secondSpinKey = hook.current.spinSession?.spinKey;
+  assert.notEqual(secondSpinKey, firstSpinKey);
+
+  await act(() => staleCompletion(firstSpinKey));
+  assert.equal(hook.current.phase, 'sorteando');
+
+  await act(() => hook.current.handleRouletteDone(secondSpinKey));
+  assert.equal(hook.current.phase, 'resultado');
+});
+
+test('desmarcar assistido em título previamente salvo recalcula ação para sem ação', async (t) => {
+  backend = true;
+  requests.length = 0;
+  recorded.length = 0;
+  updated.length = 0;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  winnerSaved = true;
+  winnerWatched = false;
+  t.after(() => {
+    winnerSaved = false;
+    winnerWatched = false;
+  });
+
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+  await act(() => hook.current.drawNow());
+  await act(() => requests[0].resolve({ winner: movie, candidates: [movie], eligibleCount: 1 }));
+  await act(() => hook.current.handleRouletteDone());
+
+  await act(() => hook.current.handleMarkWinnerWatched());
+  await hook.render();
+  await act(() => hook.current.handleMarkWinnerWatched());
+  await act(() => hook.current.handleClose());
+
+  assert.deepEqual(recorded, [[movie.id, 'assistiu']]);
+  assert.deepEqual(updated, [['entry-1', 'sem ação']]);
+});
+
+test('salvar e remover de salvos no mesmo giro recalcula ação para sem ação', async (t) => {
+  backend = true;
+  requests.length = 0;
+  recorded.length = 0;
+  updated.length = 0;
+  await storage.removeItem('@nextwatch/draw-filters:alice');
+  winnerSaved = false;
+  saveOutcome = Promise.resolve('ok');
+  t.after(() => {
+    winnerSaved = false;
+    saveOutcome = null;
+  });
+
+  const hook = await hookHarness(t).mount(() => useRouletteFlow({}));
+  await waitFor(() => assert.equal(hook.current.drawPreferencesReady, true));
+  await act(() => hook.current.drawNow());
+  await act(() => requests[0].resolve({ winner: movie, candidates: [movie], eligibleCount: 1 }));
+  await act(() => hook.current.handleRouletteDone());
+
+  await act(async () => {
+    await hook.current.handleToggleWinnerSaved();
+  });
+  winnerSaved = true;
+  await hook.render();
+
+  await act(async () => {
+    await hook.current.handleToggleWinnerSaved();
+  });
+  winnerSaved = false;
+  await hook.render();
+  await act(() => hook.current.handleClose());
+
+  assert.deepEqual(recorded, [[movie.id, 'salvou']]);
+  assert.deepEqual(updated, [['entry-1', 'sem ação']]);
+});
+
+test('gêneros indisponíveis em deep link ou após mudança de catálogo são reconciliados', async (t) => {
+  backend = true;
+  requests.length = 0;
+  await storage.setItem('@nextwatch/draw-filters:alice', JSON.stringify({ selectedGenres: ['Drama', 'Terror'] }));
+  const params: Record<string, string> = {};
+  const hook = await hookHarness(t).mount(() => useRouletteFlow(params));
+  await waitFor(() => assert.deepEqual(hook.current.filters.selectedGenres, ['Drama']));
+
+  Object.assign(params, {
+    drawNonce: 'ausente',
+    drawGenre: 'Comédia sem acervo',
+    drawKind: 'Série',
+    autoSpin: '1',
+  });
+  await hook.render();
+  await waitFor(() => assert.equal(requests.length, 1));
+  assert.deepEqual(hook.current.filters.selectedGenres, []);
+  assert.deepEqual(requests[0].params.genres, []);
 });

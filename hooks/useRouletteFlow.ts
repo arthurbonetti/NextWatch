@@ -30,6 +30,7 @@ import {
   isEligibleForDraw,
   parseRouletteDeepLinkPreset,
   pickRouletteWinner,
+  reconcileSelectedGenres,
   resolveLockedFeaturedTitle,
 } from '@/utils/roulette';
 
@@ -49,6 +50,12 @@ export type RouletteDeepLinkParams = {
   drawNonce?: string;
 };
 
+function resolveSpinAction(interactions: { watchedInSpin: boolean; savedInSpin: boolean }): DrawAction {
+  if (interactions.watchedInSpin) return 'assistiu';
+  if (interactions.savedInSpin) return 'salvou';
+  return 'sem ação';
+}
+
 export function useRouletteFlow(params: RouletteDeepLinkParams) {
   const { drawGenre, drawKind, autoSpin, drawNonce } = params;
   const reducedMotion = useReducedMotion();
@@ -66,7 +73,13 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     refreshCatalog,
   } = useCatalog();
   const { subscriptions, storageReady } = useSubscriptions();
-  const { history, storageReady: historyReady, recordDrawAction, updateDrawAction } = useDrawHistory();
+  const {
+    history,
+    storageReady: historyReady,
+    syncError: drawHistorySyncError,
+    recordDrawAction,
+    updateDrawAction,
+  } = useDrawHistory();
   const { isSaved, toggleSavedTitle } = useMyList();
   const { progressTitleIds, progressReady, refreshProgressIds } = useWatchedProgressSummary(
     user?.id ?? null,
@@ -96,15 +109,28 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     action: DrawAction;
     entry: Promise<string | null>;
   }>());
+  const spinInteractionsRef = useRef(new WeakMap<SpinSession, {
+    watchedInSpin: boolean;
+    savedInSpin: boolean;
+  }>());
   const handledDrawNonceRef = useRef<string | null>(null);
   const drawRequestRef = useRef<AbortController | null>(null);
+  const drawRequestTokenRef = useRef(0);
+  const nextSpinKeyRef = useRef(0);
+  const phaseRef = useRef<DrawPhase>(phase);
+  const spinSessionRef = useRef<SpinSession | null>(spinSession);
+  phaseRef.current = phase;
+  spinSessionRef.current = spinSession;
+
   const cancelDrawRequest = useCallback(() => {
+    drawRequestTokenRef.current += 1;
     drawRequestRef.current?.abort();
     drawRequestRef.current = null;
     setIsDrawing(false);
   }, []);
 
   useEffect(() => () => {
+    drawRequestTokenRef.current += 1;
     drawRequestRef.current?.abort();
     drawRequestRef.current = null;
   }, []);
@@ -123,14 +149,57 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     filters,
     filtersReady,
     enabledServices,
-    setKind,
-    toggleGenre,
-    clearGenres,
-    toggleService,
-    setHideWatched,
-    resetFilters,
+    setKind: setPersistedKind,
+    toggleGenre: togglePersistedGenre,
+    clearGenres: clearPersistedGenres,
+    toggleService: togglePersistedService,
+    setHideWatched: setPersistedHideWatched,
+    resetFilters: resetPersistedFilters,
     applyPreset,
+    reconcileGenres,
   } = usePersistedDrawFilters(user?.id ?? null, activeServiceNames);
+
+  const setKind = useCallback(
+    (kind: Parameters<typeof setPersistedKind>[0]) => {
+      if (drawRequestRef.current) cancelDrawRequest();
+      setPersistedKind(kind);
+    },
+    [cancelDrawRequest, setPersistedKind],
+  );
+
+  const toggleGenre = useCallback(
+    (genre: string) => {
+      if (drawRequestRef.current) cancelDrawRequest();
+      togglePersistedGenre(genre);
+    },
+    [cancelDrawRequest, togglePersistedGenre],
+  );
+
+  const clearGenres = useCallback(() => {
+    if (drawRequestRef.current) cancelDrawRequest();
+    clearPersistedGenres();
+  }, [cancelDrawRequest, clearPersistedGenres]);
+
+  const toggleService = useCallback(
+    (provider: string) => {
+      if (drawRequestRef.current) cancelDrawRequest();
+      togglePersistedService(provider);
+    },
+    [cancelDrawRequest, togglePersistedService],
+  );
+
+  const setHideWatched = useCallback(
+    (hideWatched: boolean) => {
+      if (drawRequestRef.current) cancelDrawRequest();
+      setPersistedHideWatched(hideWatched);
+    },
+    [cancelDrawRequest, setPersistedHideWatched],
+  );
+
+  const resetFilters = useCallback(() => {
+    if (drawRequestRef.current) cancelDrawRequest();
+    resetPersistedFilters();
+  }, [cancelDrawRequest, resetPersistedFilters]);
 
   const availableTitles = useMemo(
     () => filterTitlesByActiveServices(titles, activeServiceSet),
@@ -146,6 +215,11 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     () => (backendConfigured ? summaryDrawGenres : getDrawGenres(localEligibleTitles)),
     [backendConfigured, localEligibleTitles, summaryDrawGenres],
   );
+
+  useEffect(() => {
+    if (!filtersReady || catalogStatus === 'loading' || availableGenres.length === 0) return;
+    reconcileGenres(availableGenres);
+  }, [availableGenres, catalogStatus, filtersReady, reconcileGenres]);
 
   const watchedTitleIds = useMemo(
     () => new Set(progressTitleIds),
@@ -294,6 +368,24 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     ? availableTitles.find((title) => title.id === lockedFeatured.id) ?? lockedFeatured
     : null;
 
+  const effectiveDrawScope = JSON.stringify([
+    user?.id ?? 'guest',
+    ratingScope ?? '',
+    enabledProvidersKey,
+    rouletteFiltersKey,
+  ]);
+  const previousEffectiveDrawScopeRef = useRef(effectiveDrawScope);
+  useEffect(() => {
+    if (previousEffectiveDrawScopeRef.current === effectiveDrawScope) return;
+    previousEffectiveDrawScopeRef.current = effectiveDrawScope;
+    if (drawRequestRef.current) {
+      cancelDrawRequest();
+      if (phaseRef.current === 'preparando') {
+        setPhase('filtros');
+      }
+    }
+  }, [cancelDrawRequest, effectiveDrawScope]);
+
   const commitDrawAction = useCallback(
     (session: SpinSession, action: DrawAction) => {
       const existing = drawEntries.current.get(session);
@@ -301,13 +393,25 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
 
       const entry = existing
         ? existing.entry.then(async (entryId) => {
-            if (entryId) await updateDrawAction(entryId, action);
-            return entryId;
+            if (entryId) {
+              await updateDrawAction(entryId, action);
+              return entryId;
+            }
+            return recordDrawAction(session.winner, action);
           })
         : recordDrawAction(session.winner, action);
       drawEntries.current.set(session, { action, entry });
     },
     [recordDrawAction, updateDrawAction],
+  );
+
+  const finalizeRevealedSession = useCallback(
+    (session: SpinSession | null, currentPhase: DrawPhase) => {
+      if (currentPhase === 'resultado' && session && !drawEntries.current.has(session)) {
+        commitDrawAction(session, 'sem ação');
+      }
+    },
+    [commitDrawAction],
   );
 
   // Libera outro giro depois de publicar o resultado e o último ID sorteado.
@@ -326,6 +430,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     }
 
     const request = new AbortController();
+    const requestToken = ++drawRequestTokenRef.current;
     drawRequestRef.current = request;
     setIsDrawing(true);
     let startedSpin = false;
@@ -346,7 +451,13 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
             eligibleCount: localDrawCandidates.length,
           };
 
-      if (request.signal.aborted) return;
+      if (
+        request.signal.aborted ||
+        drawRequestTokenRef.current !== requestToken ||
+        drawRequestRef.current !== request
+      ) {
+        return;
+      }
       if (!winner) {
         setDrawIssue({ type: 'empty', scope: drawScope });
         setPhase('filtros');
@@ -355,23 +466,31 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
 
       startedSpin = true;
       setLastDrawnId(winner.id);
-      setScopedSpin((prev) => ({
+      setScopedSpin({
         ratingScope,
         session: {
           winner,
           candidates,
           eligibleCount,
-          spinKey: (prev?.session.spinKey ?? 0) + 1,
+          spinKey: ++nextSpinKeyRef.current,
         },
-      }));
+      });
       setPhase(reducedMotion ? 'resultado' : 'sorteando');
     } catch {
-      if (!request.signal.aborted) {
+      if (
+        !request.signal.aborted &&
+        drawRequestTokenRef.current === requestToken &&
+        drawRequestRef.current === request
+      ) {
         setDrawIssue({ type: 'error', scope: drawScope });
         setPhase('filtros');
       }
     } finally {
-      if (!request.signal.aborted) {
+      if (
+        !request.signal.aborted &&
+        drawRequestTokenRef.current === requestToken &&
+        drawRequestRef.current === request
+      ) {
         if (!startedSpin) drawRequestRef.current = null;
         setIsDrawing(false);
       }
@@ -407,8 +526,13 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
 
     const frame = requestAnimationFrame(() => {
       handledDrawNonceRef.current = drawNonce;
+      finalizeRevealedSession(spinSessionRef.current, phaseRef.current);
       cancelDrawRequest();
-      applyPreset({ kind, genres });
+      const nextGenres =
+        availableGenres.length > 0 && catalogStatus !== 'loading'
+          ? reconcileSelectedGenres(genres, availableGenres)
+          : genres;
+      applyPreset({ kind, genres: nextGenres });
       setIncompleteConfirmVisible(false);
       setPhase(shouldAutoSpin ? 'preparando' : 'filtros');
       setDrawIssue(null);
@@ -417,7 +541,18 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
       setPendingAutoSpin(shouldAutoSpin);
     });
     return () => cancelAnimationFrame(frame);
-  }, [applyPreset, autoSpin, cancelDrawRequest, drawGenre, drawKind, drawNonce, filtersReady]);
+  }, [
+    applyPreset,
+    autoSpin,
+    availableGenres,
+    cancelDrawRequest,
+    catalogStatus,
+    drawGenre,
+    drawKind,
+    drawNonce,
+    filtersReady,
+    finalizeRevealedSession,
+  ]);
 
   useEffect(() => {
     if (!pendingAutoSpin || !drawModalVisible || !storageReady || !drawPreferencesReady ||
@@ -457,9 +592,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
   }, [drawModalVisible, drawPreferencesReady, eligibleCount, enabledServices.length, isFetchingCatalog, startDraw]);
 
   const handleClose = useCallback(() => {
-    if (phase === 'resultado' && spinSession && !drawEntries.current.has(spinSession)) {
-      commitDrawAction(spinSession, 'sem ação');
-    }
+    finalizeRevealedSession(spinSessionRef.current, phaseRef.current);
     cancelDrawRequest();
     setIncompleteConfirmVisible(false);
     setPendingAutoSpin(false);
@@ -467,15 +600,17 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     setPhase('filtros');
     setScopedSpin(null);
     setDrawModalVisible(false);
-  }, [cancelDrawRequest, commitDrawAction, phase, spinSession]);
+  }, [cancelDrawRequest, finalizeRevealedSession]);
 
-  const previousRatingScope = useRef(ratingScope);
+  const previousAccountScope = useRef({ userId: user?.id ?? null, ratingScope });
   useEffect(() => {
-    if (previousRatingScope.current === ratingScope) return;
-    const hadRatingScope = previousRatingScope.current !== undefined;
-    previousRatingScope.current = ratingScope;
-    if (hadRatingScope) handleClose();
-  }, [handleClose, ratingScope]);
+    const nextUserId = user?.id ?? null;
+    const prev = previousAccountScope.current;
+    if (prev.userId === nextUserId && prev.ratingScope === ratingScope) return;
+    const hadScope = prev.userId !== null || prev.ratingScope !== undefined;
+    previousAccountScope.current = { userId: nextUserId, ratingScope };
+    if (hadScope) handleClose();
+  }, [handleClose, ratingScope, user?.id]);
 
   const handleDrawPress = useCallback(() => {
     if (drawCandidatesLoading || drawCandidatesCount === 0 || drawRequestRef.current) return;
@@ -496,7 +631,10 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     if (phase === 'preparando') handleClose();
   }, [handleClose, phase]);
 
-  const handleRouletteDone = useCallback(() => {
+  const handleRouletteDone = useCallback((expectedSpinKey?: number) => {
+    const current = spinSessionRef.current;
+    if (!current || phaseRef.current !== 'sorteando') return;
+    if (expectedSpinKey !== undefined && current.spinKey !== expectedSpinKey) return;
     setPhase('resultado');
   }, []);
 
@@ -510,25 +648,44 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
 
   const handleMarkWinnerWatched = useCallback(() => {
     if (!spinSession || !winnerProgress.ready) return;
-    const { winner } = spinSession;
     const nextWatched = !winnerProgress.isTitleMarkedWatched;
     winnerProgress.setTitleWatched(nextWatched);
-    if (!nextWatched) {
-      if (drawEntries.current.get(spinSession)?.action === 'assistiu') {
-        commitDrawAction(spinSession, isSaved(winner.id) ? 'salvou' : 'sem ação');
-      }
-      return;
+
+    const prevInteractions = spinInteractionsRef.current.get(spinSession) ?? {
+      watchedInSpin: false,
+      savedInSpin: false,
+    };
+    const nextInteractions = {
+      ...prevInteractions,
+      watchedInSpin: nextWatched,
+    };
+    spinInteractionsRef.current.set(spinSession, nextInteractions);
+
+    const nextAction = resolveSpinAction(nextInteractions);
+    if (nextAction !== 'sem ação' || drawEntries.current.has(spinSession)) {
+      commitDrawAction(spinSession, nextAction);
     }
-    commitDrawAction(spinSession, 'assistiu');
-  }, [commitDrawAction, isSaved, spinSession, winnerProgress]);
+  }, [commitDrawAction, spinSession, winnerProgress]);
 
   const handleToggleWinnerSaved = useCallback(async () => {
     if (!spinSession) return;
     const nextSaved = !isSaved(spinSession.winner.id);
     const outcome = await toggleSavedTitle(spinSession.winner);
-    const action = drawEntries.current.get(spinSession)?.action;
-    if (outcome && nextSaved && action !== 'assistiu') {
-      commitDrawAction(spinSession, 'salvou');
+    if (!outcome) return;
+
+    const prevInteractions = spinInteractionsRef.current.get(spinSession) ?? {
+      watchedInSpin: false,
+      savedInSpin: false,
+    };
+    const nextInteractions = {
+      ...prevInteractions,
+      savedInSpin: nextSaved,
+    };
+    spinInteractionsRef.current.set(spinSession, nextInteractions);
+
+    const nextAction = resolveSpinAction(nextInteractions);
+    if (nextAction !== 'sem ação' || drawEntries.current.has(spinSession)) {
+      commitDrawAction(spinSession, nextAction);
     }
   }, [commitDrawAction, isSaved, spinSession, toggleSavedTitle]);
 
@@ -572,6 +729,7 @@ export function useRouletteFlow(params: RouletteDeepLinkParams) {
     drawCandidatesCount,
     drawCandidatesLoading,
     drawMessage,
+    drawHistorySyncError,
     isDrawing,
     watchedTitleIds,
     watchedCount: watchedTitleIds.size,

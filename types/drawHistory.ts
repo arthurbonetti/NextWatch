@@ -4,6 +4,7 @@ export type DrawAction = 'assistiu' | 'salvou' | 'sorteou outro' | 'ignorou' | '
 
 export type DrawHistoryEntry = {
   id: string;
+  clientEventId?: string;
   tmdbId: string;
   sorteadoEm: string;
   acao: DrawAction;
@@ -22,9 +23,15 @@ export function isDrawAction(value: unknown): value is DrawAction {
 export function isDrawHistoryEntry(value: unknown): value is DrawHistoryEntry {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<DrawHistoryEntry>;
+  const validClientEventId =
+    item.clientEventId === undefined ||
+    (typeof item.clientEventId === 'string' &&
+      item.clientEventId.trim().length > 0 &&
+      item.clientEventId.length <= 128);
   return (
     typeof item.id === 'string' &&
     item.id.length > 0 &&
+    validClientEventId &&
     typeof item.tmdbId === 'string' &&
     item.tmdbId.length > 0 &&
     item.tmdbId.length <= 128 &&

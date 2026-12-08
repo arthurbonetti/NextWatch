@@ -34,8 +34,8 @@ type DrawRoulettePhaseProps = {
   candidates: MediaTitle[];
   eligibleCount: number;
   spinKey: number;
-  onFinish: () => void;
-  onSkip: () => void;
+  onFinish: (spinKey: number) => void;
+  onSkip: (spinKey: number) => void;
 };
 
 const POSTER_WIDTH = 112;
@@ -130,6 +130,7 @@ export function DrawRoulettePhase({
   const lockHighlight = useSharedValue(0);
   const lastHapticAtRef = useRef(0);
   const finishedRef = useRef(false);
+  const activeSpinKeyRef = useRef(spinKey);
 
   const goldColor = colors.accentPrimary;
   const goldLightColor = colors.goldLight;
@@ -159,15 +160,15 @@ export function DrawRoulettePhase({
     triggerLightImpactHaptic();
   }, []);
 
-  const handleWheelStopped = useCallback(() => {
-    if (finishedRef.current) return;
+  const handleWheelStopped = useCallback((completedSpinKey: number) => {
+    if (finishedRef.current || activeSpinKeyRef.current !== completedSpinKey) return;
     triggerSuccessHaptic();
   }, []);
 
-  const handleRevealAfterPause = useCallback(() => {
-    if (finishedRef.current) return;
+  const handleRevealAfterPause = useCallback((completedSpinKey: number) => {
+    if (finishedRef.current || activeSpinKeyRef.current !== completedSpinKey) return;
     finishedRef.current = true;
-    onFinish();
+    onFinish(completedSpinKey);
   }, [onFinish]);
 
   useAnimatedReaction(
@@ -181,11 +182,13 @@ export function DrawRoulettePhase({
   );
 
   useEffect(() => {
+    const currentSpinKey = spinKey;
+    activeSpinKeyRef.current = currentSpinKey;
     finishedRef.current = false;
 
     if (reducedMotion) {
       finishedRef.current = true;
-      onFinish();
+      onFinish(currentSpinKey);
       return;
     }
 
@@ -203,7 +206,7 @@ export function DrawRoulettePhase({
         },
         (finished) => {
           if (!finished) return;
-          scheduleOnRN(handleWheelStopped);
+          scheduleOnRN(handleWheelStopped, currentSpinKey);
           lockHighlight.set(
             withSequence(
               withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) }),
@@ -211,7 +214,7 @@ export function DrawRoulettePhase({
                 DRAMATIC_PAUSE_MS,
                 withTiming(1, { duration: 1 }, (pauseFinished) => {
                   if (pauseFinished) {
-                    scheduleOnRN(handleRevealAfterPause);
+                    scheduleOnRN(handleRevealAfterPause, currentSpinKey);
                   }
                 }),
               ),
@@ -222,6 +225,7 @@ export function DrawRoulettePhase({
     );
 
     return () => {
+      finishedRef.current = true;
       cancelAnimation(scrollX);
       cancelAnimation(lockHighlight);
     };
@@ -241,7 +245,7 @@ export function DrawRoulettePhase({
     finishedRef.current = true;
     cancelAnimation(scrollX);
     cancelAnimation(lockHighlight);
-    onSkip();
+    onSkip(activeSpinKeyRef.current);
   };
 
   const centerOffset = (viewportWidth - POSTER_WIDTH) / 2;

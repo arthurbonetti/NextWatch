@@ -151,6 +151,20 @@ export function usePersistedDrawFilters(userId: string | null, activeServiceName
     [updateFilters],
   );
 
+  const reconcileGenres = useCallback(
+    (availableGenres: readonly string[]) => {
+      if (availableGenres.length === 0) return;
+      const availableSet = new Set(availableGenres);
+      updateFilters((prev) => {
+        if (prev.selectedGenres.length === 0) return prev;
+        const nextGenres = prev.selectedGenres.filter((genre) => availableSet.has(genre));
+        if (nextGenres.length === prev.selectedGenres.length) return prev;
+        return { ...prev, selectedGenres: nextGenres };
+      });
+    },
+    [updateFilters],
+  );
+
   const activeFilters = state.key === storageKey ? state.filters : DEFAULT_FILTERS;
   const enabledServices = useMemo(() => {
     const disabledSet = new Set(activeFilters.disabledServices);
@@ -168,5 +182,6 @@ export function usePersistedDrawFilters(userId: string | null, activeServiceName
     setHideWatched,
     resetFilters,
     applyPreset,
+    reconcileGenres,
   };
 }

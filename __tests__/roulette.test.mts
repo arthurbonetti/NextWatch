@@ -6,7 +6,9 @@ import {
   filterRouletteCandidates,
   filterTitlesByActiveServices,
   parseRouletteDeepLinkPreset,
+  partitionSelectedGenres,
   pickRouletteWinner,
+  reconcileSelectedGenres,
   resolveLockedFeaturedTitle,
   type RouletteTitle,
 } from '../utils/roulette.ts';
@@ -192,4 +194,18 @@ test('o destaque exclui o título da abertura anterior quando há alternativas',
   };
   assert.equal(resolveLockedFeaturedTitle(choices)?.id, SAMPLE_TITLES[1]?.id);
   assert.equal(resolveLockedFeaturedTitle({ ...choices, eligibleTitles: [previous] })?.id, previous.id);
+});
+
+test('partitionSelectedGenres e reconcileSelectedGenres separam e reconciliam gêneros indisponíveis', () => {
+  const partitioned = partitionSelectedGenres(['Drama', 'Terror', 'Ação'], ['Drama', 'Ação', 'Comédia']);
+  assert.deepEqual(partitioned, {
+    availableSelected: ['Drama', 'Ação'],
+    unavailableSelected: ['Terror'],
+  });
+
+  assert.deepEqual(
+    reconcileSelectedGenres(['Drama', 'Terror', 'Ação'], ['Drama', 'Ação']),
+    ['Drama', 'Ação'],
+  );
+  assert.deepEqual(reconcileSelectedGenres(['Terror'], []), ['Terror']);
 });

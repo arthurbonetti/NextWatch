@@ -49,7 +49,7 @@ type DrawFlowModalProps = {
   onDrawPress: () => void;
   onConfirmIncompleteDraw: () => void;
   onCancelIncompleteDraw: () => void;
-  onRouletteDone: () => void;
+  onRouletteDone: (spinKey?: number) => void;
   onDrawAnother: () => void;
   onMarkWinnerWatched?: () => void;
   onRateWinner?: () => void;
@@ -118,11 +118,11 @@ export function DrawFlowModal({
       return;
     }
     if (phase === 'sorteando') {
-      onRouletteDone();
+      onRouletteDone(spinSession?.spinKey);
       return;
     }
     handleClose();
-  }, [handleClose, incompleteConfirmVisible, onCancelIncompleteDraw, onRouletteDone, phase]);
+  }, [handleClose, incompleteConfirmVisible, onCancelIncompleteDraw, onRouletteDone, phase, spinSession?.spinKey]);
 
   return (
     <AnimatedModalShell

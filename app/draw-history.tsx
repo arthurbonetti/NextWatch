@@ -37,7 +37,13 @@ export default function DrawHistoryScreen() {
   const { user, token, authReady, isPasswordRecovery } = useAuth();
   const { findTitle } = useCatalog();
   const { findSavedTitle } = useMyList();
-  const { history: allHistory, storageReady, clearDrawHistory, refreshDrawHistory } = useDrawHistory();
+  const {
+    history: allHistory,
+    storageReady,
+    syncError,
+    clearDrawHistory,
+    refreshDrawHistory,
+  } = useDrawHistory();
   const [filter, setFilter] = useState<HistoryFilter>('all');
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -201,26 +207,36 @@ export default function DrawHistoryScreen() {
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
         ListHeaderComponent={
-          allHistory.length > 0 ? (
+          allHistory.length > 0 || syncError ? (
             <FadeInBlock delay={0}>
-              <View style={styles.summaryRow}>
-                <AppText tipo="legenda" tabular style={styles.summaryText}>
-                  {history.length > 0
-                    ? `${formatCount(history.length)} ${history.length === 1 ? 'sorteio disponível' : 'sorteios disponíveis'}`
-                    : 'Nenhum sorteio disponível'}
-                </AppText>
-                <Pressable
-                  style={({ pressed }) => [styles.deleteHistoryButton, pressed && styles.pressed]}
-                  onPress={() => setClearConfirmOpen(true)}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Apagar histórico de sorteios">
-                  <MaterialIcons name="delete-outline" size={16} color={colors.dangerText} />
-                  <AppText tipo="legenda" peso="forte" style={styles.deleteHistoryText}>
-                    Apagar histórico
+              {syncError && (
+                <View style={styles.syncErrorBanner} accessibilityLiveRegion="polite">
+                  <MaterialIcons name="error-outline" size={16} color={colors.dangerText} />
+                  <AppText tipo="legenda" style={styles.syncErrorText}>
+                    {syncError}
                   </AppText>
-                </Pressable>
-              </View>
+                </View>
+              )}
+              {allHistory.length > 0 && (
+                <View style={styles.summaryRow}>
+                  <AppText tipo="legenda" tabular style={styles.summaryText}>
+                    {history.length > 0
+                      ? `${formatCount(history.length)} ${history.length === 1 ? 'sorteio disponível' : 'sorteios disponíveis'}`
+                      : 'Nenhum sorteio disponível'}
+                  </AppText>
+                  <Pressable
+                    style={({ pressed }) => [styles.deleteHistoryButton, pressed && styles.pressed]}
+                    onPress={() => setClearConfirmOpen(true)}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Apagar histórico de sorteios">
+                    <MaterialIcons name="delete-outline" size={16} color={colors.dangerText} />
+                    <AppText tipo="legenda" peso="forte" style={styles.deleteHistoryText}>
+                      Apagar histórico
+                    </AppText>
+                  </Pressable>
+                </View>
+              )}
             </FadeInBlock>
           ) : null
         }
@@ -279,6 +295,23 @@ const createStyles = (theme: Theme) => ({
     flexWrap: 'wrap' as const,
     gap: 10,
     marginBottom: 12,
+  },
+  syncErrorBanner: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.dangerBorder,
+    backgroundColor: theme.colors.dangerIconBg,
+    marginBottom: 12,
+  },
+  syncErrorText: {
+    flex: 1,
+    color: theme.colors.dangerText,
+    fontSize: 12.5,
   },
   summaryText: { color: theme.colors.textSecondary, fontSize: 13 },
   deleteHistoryButton: {

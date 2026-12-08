@@ -21,6 +21,7 @@ import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { DrawFiltersState, DrawKindFilter } from '@/hooks/usePersistedDrawFilters';
 import { formatCount } from '@/utils/format';
 import { triggerSelectionHaptic } from '@/utils/haptics';
+import { partitionSelectedGenres } from '@/utils/roulette';
 
 type DrawFiltersPhaseProps = {
   activeSubscriptions: Subscription[];
@@ -82,6 +83,11 @@ export function DrawFiltersPhase({
     filters.selectedGenres.length > 0 ||
     activeSubscriptions.some(({ provider }) => filters.disabledServices.includes(provider)) ||
     filters.hideWatched;
+
+  const { unavailableSelected } = partitionSelectedGenres(
+    filters.selectedGenres,
+    availableGenres,
+  );
 
   const ctaAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: ctaScale.get() }],
@@ -195,7 +201,25 @@ export function DrawFiltersPhase({
                   accessibilityRole="checkbox"
                 />
               ))}
+              {unavailableSelected.map((genre) => (
+                <FilterChip
+                  key={`unavailable-${genre}`}
+                  label={`${genre} (indisponível)`}
+                  icon="error-outline"
+                  selected
+                  onPress={() => onToggleGenre(genre)}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`${genre} indisponível no catálogo atual. Toque para remover do filtro`}
+                />
+              ))}
             </View>
+            {unavailableSelected.length > 0 && !drawCandidatesLoading && (
+              <AppText tipo="legenda" accessibilityLiveRegion="polite" style={styles.unavailableNotice}>
+                {unavailableSelected.length === 1
+                  ? `O gênero "${unavailableSelected[0]}" não tem títulos disponíveis no catálogo atual. Toque nele para remover.`
+                  : 'Alguns gêneros selecionados não têm títulos disponíveis no catálogo atual. Toque neles para remover.'}
+              </AppText>
+            )}
           </View>
 
           <View style={styles.watchedSection}>
@@ -354,6 +378,11 @@ const createStyles = (theme: Theme) => ({
   sectionHint: {
     color: theme.colors.textMuted,
     fontSize: theme.fontSizes.caption,
+  },
+  unavailableNotice: {
+    color: theme.colors.accentLink,
+    fontSize: theme.fontSizes.caption,
+    lineHeight: theme.lineHeights.caption,
   },
   chipGrid: {
     flexDirection: 'row' as const,

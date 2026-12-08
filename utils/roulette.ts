@@ -164,6 +164,39 @@ export function parseRouletteDeepLinkPreset(params: {
   };
 }
 
+export function partitionSelectedGenres(
+  selectedGenres: readonly string[],
+  availableGenres: readonly string[],
+): {
+  availableSelected: string[];
+  unavailableSelected: string[];
+} {
+  if (selectedGenres.length === 0) {
+    return { availableSelected: [], unavailableSelected: [] };
+  }
+  const availableSet = new Set(availableGenres);
+  const availableSelected: string[] = [];
+  const unavailableSelected: string[] = [];
+  for (const genre of selectedGenres) {
+    if (availableSet.has(genre)) {
+      availableSelected.push(genre);
+    } else {
+      unavailableSelected.push(genre);
+    }
+  }
+  return { availableSelected, unavailableSelected };
+}
+
+export function reconcileSelectedGenres(
+  selectedGenres: readonly string[],
+  availableGenres: readonly string[],
+): string[] {
+  if (selectedGenres.length === 0 || availableGenres.length === 0) {
+    return [...selectedGenres];
+  }
+  return partitionSelectedGenres(selectedGenres, availableGenres).availableSelected;
+}
+
 export function buildDrawReason(title: MediaTitle): string {
   const avg = getTitleAverageRating(title);
   const genre = title.genres.find((item) => item !== 'Outros');
