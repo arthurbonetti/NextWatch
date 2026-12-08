@@ -10,14 +10,12 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { AppButton } from '@/components/atoms/AppButton';
 import { AppIcon, type MaterialIconName } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { HeaderAvatar } from '@/components/atoms/HeaderAvatar';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
 import { PROFILE_AVATAR_BORDER_WIDTH, PROFILE_AVATAR_SIZE, UserAvatar } from '@/components/atoms/UserAvatar';
-import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
@@ -58,7 +56,6 @@ export default function ProfileTabScreen() {
     refreshSummary,
   } = useProfileSummary({ previewHistoryLimit: PREVIEW_HISTORY_LIMIT });
 
-  const [guideOpen, setGuideOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const [scrolled, setScrolled] = useState(false);
@@ -195,7 +192,6 @@ export default function ProfileTabScreen() {
             </View>
             <AppText
               tipo="subtitulo"
-              familia="editorial"
               peso="forte"
               numberOfLines={2}
               style={styles.name}>
@@ -334,16 +330,6 @@ export default function ProfileTabScreen() {
             <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Ajuda</AppText>
 
             <Pressable
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-              onPress={() => setGuideOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Abrir guia de primeiros passos">
-              <MaterialIcons name="auto-awesome" size={22} color={colors.accentLink} />
-              <AppText peso="forte" style={styles.rowText}>Guia de primeiros passos</AppText>
-              <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
-            </Pressable>
-
-            <Pressable
               style={({ pressed }) => [
                 styles.row,
                 isRefreshingCatalog && styles.refreshRowBusy,
@@ -401,24 +387,6 @@ export default function ProfileTabScreen() {
           </AppText>
         </FadeInBlock>
       </Animated.ScrollView>
-      <AnimatedModalShell
-        visible={guideOpen}
-        dialogLabel="Guia de primeiros passos"
-        variant="center"
-        onClose={() => setGuideOpen(false)}>
-        <View style={styles.guide}>
-          <AppText headingLevel={2} tipo="subtitulo" familia="editorial" peso="forte">
-            Guia de primeiros passos
-          </AppText>
-          <AppText style={styles.muted}>
-            O catálogo reúne títulos dos seus streamings ativos. Pause uma assinatura em Assinaturas para retirar aquele serviço do catálogo.
-          </AppText>
-          <AppText style={styles.muted}>
-            A roleta usa seus filtros salvos. Se quiser variar o próximo sorteio, ajuste o tipo de título, os gêneros ou os serviços.
-          </AppText>
-          <AppButton titulo="Fechar guia" onPress={() => setGuideOpen(false)} />
-        </View>
-      </AnimatedModalShell>
       <ConfirmDialog
         visible={logoutConfirmOpen}
         icon="logout"
@@ -438,7 +406,6 @@ export default function ProfileTabScreen() {
 }
 
 const createStyles = (theme: Theme) => ({
-  guide: { gap: theme.spacing.xl },
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
