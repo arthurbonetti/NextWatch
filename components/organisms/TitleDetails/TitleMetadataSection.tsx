@@ -80,7 +80,7 @@ export function TitleMetadataSection({
               style={({ pressed }) => [styles.ratingBadge, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={`Nota ${sourceRating} de 10 no ${ratingSourceName}${formattedVotes ? `, ${formattedVotes} ${formattedVotes === '1' ? 'voto' : 'votos'}` : ''}. Toque para ver fontes.`}>
-              <MaterialIcons name="star" size={16} color={colors.accentPrimary} />
+              <MaterialIcons name="star" size={14} color={colors.accentPrimary} />
               <AppText peso="forte" tabular style={styles.ratingValue}>
                 {sourceRating}/10
               </AppText>
@@ -94,7 +94,7 @@ export function TitleMetadataSection({
               )}
               <MaterialIcons
                 name="info-outline"
-                size={15}
+                size={13}
                 color={colors.textOnNavyMuted}
                 style={styles.ratingInfoIcon}
               />
@@ -189,7 +189,7 @@ export function TitleMetadataSection({
                 accessibilityLabel={`Sortear títulos de ${genre}`}>
                 <MaterialIcons
                   name="casino"
-                  size={14}
+                  size={13}
                   color={colors.accentLink}
                 />
                 <AppText tipo="legenda" peso="forte" style={styles.genreChipText}>
@@ -218,24 +218,24 @@ const createStyles = (theme: Theme) => ({
   ratingBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 5,
+    gap: 4,
     backgroundColor: theme.colors.heroBg,
     borderRadius: theme.radius.sm,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
   },
   ratingValue: {
     color: theme.colors.textOnNavy,
-    fontSize: 15,
+    fontSize: 13,
   },
   ratingSource: {
     color: theme.colors.accentPrimary,
-    fontSize: 11,
+    fontSize: 9.5,
     letterSpacing: 0.4,
   },
   votesInlineText: {
     color: theme.colors.textOnNavyMuted,
-    fontSize: 12,
+    fontSize: 10,
   },
   ratingInfoIcon: {
     marginLeft: 2,
@@ -323,17 +323,17 @@ const createStyles = (theme: Theme) => ({
     gap: theme.spacing.sm,
   },
   genreChip: {
-    minHeight: 40,
+    minHeight: 36,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: 6,
+    gap: 5,
     borderRadius: theme.radius.pill,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
   genreChipText: {
     color: theme.colors.textPrimary,
-    fontSize: 12.5,
+    fontSize: 11,
   },
 });

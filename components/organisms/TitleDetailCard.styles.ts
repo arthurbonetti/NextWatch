@@ -60,8 +60,8 @@ export const createStyles = (theme: Theme) => ({
     marginBottom: theme.spacing.lg,
   },
   posterOverlap: {
-    width: 84,
-    height: 122,
+    width: 94,
+    height: 137,
     borderRadius: theme.radius.md,
     borderWidth: 2.5,
     overflow: 'hidden' as const,
@@ -77,14 +77,14 @@ export const createStyles = (theme: Theme) => ({
     marginBottom: theme.spacing.xs,
   },
   title: {
-    ...titleTypography(theme.fontSizes.title),
+    ...titleTypography(24),
     color: theme.colors.textPrimary,
     marginBottom: theme.spacing.xs,
   },
   meta: {
     color: theme.colors.textSecondary,
-    fontSize: theme.fontSizes.bodySm,
-    lineHeight: theme.lineHeights.bodySm,
+    fontSize: theme.fontSizes.caption,
+    lineHeight: theme.lineHeights.caption,
   },
   reasonPill: {
     flexDirection: 'row' as const,
@@ -115,25 +115,25 @@ export const createStyles = (theme: Theme) => ({
     marginBottom: theme.spacing.lg,
   },
   ratingBadge: {
-    minHeight: theme.touchTarget.min - theme.spacing.xs,
+    minHeight: 32,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.base,
+    paddingHorizontal: theme.spacing.md,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.heroBg,
     borderWidth: 1.5,
   },
   ratingValue: {
     color: theme.colors.textOnNavy,
-    fontSize: theme.fontSizes.body,
-    lineHeight: theme.lineHeights.bodySm,
+    fontSize: theme.fontSizes.bodySm,
+    lineHeight: theme.lineHeights.caption,
   },
   ratingSource: {
     color: theme.colors.accentPrimary,
-    fontSize: theme.fontSizes.xs,
-    lineHeight: theme.lineHeights.xs,
+    fontSize: 9,
+    lineHeight: 11,
     letterSpacing: 0.4,
   },
   rateChipButton: {
@@ -160,11 +160,11 @@ export const createStyles = (theme: Theme) => ({
     fontSize: theme.fontSizes.bodySm,
   },
   trailerButton: {
-    minHeight: theme.touchTarget.min,
+    minHeight: 32,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.lg,
+    gap: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.base,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.savedActiveBg,
     borderWidth: 1,
@@ -172,7 +172,7 @@ export const createStyles = (theme: Theme) => ({
   },
   trailerButtonText: {
     color: theme.colors.savedActiveText,
-    fontSize: theme.fontSizes.bodySm,
+    fontSize: theme.fontSizes.sm,
   },
   providerLogosRight: {
     marginLeft: 'auto' as const,
@@ -241,8 +241,8 @@ export const createStyles = (theme: Theme) => ({
   },
   sectionTitle: {
     color: theme.colors.textPrimary,
-    fontSize: theme.fontSizes.sub,
-    lineHeight: theme.lineHeights.sub,
+    fontSize: theme.fontSizes.titleSm,
+    lineHeight: 25,
     marginBottom: theme.spacing.sm,
   },
   synopsis: {
@@ -345,7 +345,7 @@ export const createStyles = (theme: Theme) => ({
   },
   saveButton: {
     flex: 1,
-    minHeight: theme.touchTarget.min,
+    minHeight: 41,
     borderRadius: theme.radius.md,
     borderWidth: 1,
     flexDirection: 'row' as const,
@@ -366,7 +366,7 @@ export const createStyles = (theme: Theme) => ({
   secondaryActionButton: {
     flex: 1,
     minWidth: 0,
-    minHeight: theme.touchTarget.min,
+    minHeight: 41,
     borderRadius: theme.radius.md,
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
