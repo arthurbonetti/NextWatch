@@ -22,6 +22,7 @@ type UserAvatarProps = {
   avatarType?: AvatarType;
   avatarPreset?: AvatarPresetId | null;
   avatarUrl?: string | null;
+  onImageError?: () => void;
   size?: number;
   borderWidth?: number;
   borderColor?: string;
@@ -33,6 +34,7 @@ export function UserAvatar({
   avatarType = 'initials',
   avatarPreset,
   avatarUrl,
+  onImageError,
   size = HEADER_AVATAR_SIZE,
   borderWidth = HEADER_AVATAR_BORDER_WIDTH,
   borderColor,
@@ -73,7 +75,10 @@ export function UserAvatar({
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={Platform.OS === 'web' ? 0 : 150}
-          onError={() => setFailedUrl(avatarUrl ?? null)}
+          onError={() => {
+            setFailedUrl(avatarUrl ?? null);
+            onImageError?.();
+          }}
           accessible={false}
         />
       ) : presetSource ? (

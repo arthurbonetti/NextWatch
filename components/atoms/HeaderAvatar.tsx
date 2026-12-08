@@ -32,6 +32,7 @@ type HeaderAvatarProps = {
   avatarType?: AvatarType;
   avatarPreset?: AvatarPresetId | null;
   avatarUrl?: string | null;
+  onImageError?: () => void;
   scrollY: SharedValue<number>;
   triggerStart: SharedValue<number>;
   triggerEnd: SharedValue<number>;
@@ -63,6 +64,7 @@ export function HeaderAvatar({
   avatarType = 'initials',
   avatarPreset,
   avatarUrl,
+  onImageError,
   scrollY,
   triggerStart,
   triggerEnd,
@@ -145,6 +147,7 @@ export function HeaderAvatar({
             avatarType={avatarType}
             avatarPreset={avatarPreset}
             avatarUrl={avatarUrl}
+            onImageError={onImageError}
           />
           <View
             style={[

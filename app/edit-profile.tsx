@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppButton } from '@/components/atoms/AppButton';
 import { AppText } from '@/components/atoms/AppText';
 import { CollapsibleSection } from '@/components/atoms/CollapsibleSection';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
@@ -22,7 +23,7 @@ import { AvatarPickerSection } from '@/components/organisms/Profile/AvatarPicker
 import { PasswordChangeSection } from '@/components/organisms/Profile/PasswordChangeSection';
 import { ProfileDetailsForm } from '@/components/organisms/Profile/ProfileDetailsForm';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
-import { getAvatarPresetById, type AvatarPresetId, type AvatarType } from '@/constants/avatars';
+import { getAvatarPresetById, type AvatarPresetId } from '@/constants/avatars';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
@@ -33,31 +34,38 @@ import {
   MAX_NAME_LENGTH,
   MIN_LOGIN_PASSWORD_LENGTH,
   MIN_NAME_LENGTH,
+  type AuthUser,
   type PendingAvatarUpload,
 } from '@/types/auth';
 import { triggerSelectionHaptic } from '@/utils/haptics';
 
-type ProfileSnapshot = {
-  userId: string;
-  name: string;
-  avatarType: AvatarType;
-  avatarPreset: AvatarPresetId | null;
-  avatarPath: string | null;
-};
+type AvatarChoice =
+  | { type: 'preset'; preset: AvatarPresetId }
+  | { type: 'custom'; upload: PendingAvatarUpload }
+  | { type: 'initials' };
 
 export default function EditProfileScreen() {
-  const { user, authReady, isPasswordRecovery, isConnected, updatePassword } = useAuth();
-  const { profile, updateProfile, prepareAvatarUpload } = useProfile();
+  const { user, authReady, isPasswordRecovery } = useAuth();
+  if (!authReady) return null;
+  if (isPasswordRecovery) return <Redirect href="/(auth)/reset-password" />;
+  if (!user) return <Redirect href="/(auth)/login" />;
+  return <EditProfileForm key={user.id} user={user} />;
+}
+
+function EditProfileForm({ user }: { user: AuthUser }) {
+  const { isConnected, updatePassword } = useAuth();
+  const {
+    profile, isLoading, isProfileReady, isProfileError,
+    updateProfile, refreshProfile, refreshAvatarUrl, prepareAvatarUpload,
+  } = useProfile();
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [passwordSectionOpen, setPasswordSectionOpen] = useState(false);
 
-  const [name, setName] = useState(profile?.name ?? user?.name ?? '');
-  const [avatarType, setAvatarType] = useState<AvatarType>(profile?.avatarType ?? 'initials');
-  const [avatarPreset, setAvatarPreset] = useState<AvatarPresetId | null>(profile?.avatarPreset ?? null);
-  const [pendingUpload, setPendingUpload] = useState<PendingAvatarUpload | null>(null);
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const [avatarChoice, setAvatarChoice] = useState<AvatarChoice | null>(null);
   const [isPickingImage, setIsPickingImage] = useState(false);
   const [pickerError, setPickerError] = useState('');
   const [pickerNeedsSettings, setPickerNeedsSettings] = useState(false);
@@ -82,57 +90,15 @@ export default function EditProfileScreen() {
     setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
   }, []);
 
-  const syncedSnapshotRef = useRef<ProfileSnapshot | null>(
-    profile
-      ? {
-          userId: profile.userId,
-          name: profile.name,
-          avatarType: profile.avatarType,
-          avatarPreset: profile.avatarPreset,
-          avatarPath: profile.avatarPath,
-        }
-      : null,
-  );
-
-  useEffect(() => {
-    if (!profile) {
-      syncedSnapshotRef.current = null;
-      return;
-    }
-
-    const prev = syncedSnapshotRef.current;
-    const isDifferentUser = !prev || prev.userId !== profile.userId;
-    const hasNoLocalEdits =
-      prev !== null &&
-      name === prev.name &&
-      avatarType === prev.avatarType &&
-      avatarPreset === prev.avatarPreset &&
-      pendingUpload === null;
-
-    if (isDifferentUser || hasNoLocalEdits) {
-      setName(profile.name);
-      setAvatarType(profile.avatarType);
-      setAvatarPreset(profile.avatarPreset);
-      setPendingUpload(null);
-      syncedSnapshotRef.current = {
-        userId: profile.userId,
-        name: profile.name,
-        avatarType: profile.avatarType,
-        avatarPreset: profile.avatarPreset,
-        avatarPath: profile.avatarPath,
-      };
-    }
-  }, [avatarPreset, avatarType, name, pendingUpload, profile]);
-
-  if (!authReady) return null;
-  if (isPasswordRecovery) return <Redirect href="/(auth)/reset-password" />;
-  if (!user) return <Redirect href="/(auth)/login" />;
-
   const currentProfileName = profile?.name ?? user.name;
   const currentAvatarType = profile?.avatarType ?? 'initials';
   const currentAvatarPreset = profile?.avatarPreset ?? null;
   const currentAvatarUrl = profile?.avatarUrl ?? null;
 
+  const name = editedName ?? currentProfileName;
+  const avatarType = avatarChoice?.type ?? currentAvatarType;
+  const avatarPreset = avatarChoice ? (avatarChoice.type === 'preset' ? avatarChoice.preset : null) : currentAvatarPreset;
+  const pendingUpload = avatarChoice?.type === 'custom' ? avatarChoice.upload : null;
   const previewAvatarUrl = avatarType === 'custom' ? (pendingUpload?.uri ?? currentAvatarUrl) : null;
   const activePreset = avatarType === 'preset' ? getAvatarPresetById(avatarPreset) : null;
 
@@ -145,9 +111,7 @@ export default function EditProfileScreen() {
 
   const handleSelectPreset = (presetId: AvatarPresetId) => {
     triggerSelectionHaptic();
-    setAvatarType('preset');
-    setAvatarPreset(presetId);
-    setPendingUpload(null);
+    setAvatarChoice({ type: 'preset', preset: presetId });
     setPickerError('');
     setPickerNeedsSettings(false);
     setProfileError('');
@@ -156,9 +120,7 @@ export default function EditProfileScreen() {
 
   const handleUseInitials = () => {
     triggerSelectionHaptic();
-    setAvatarType('initials');
-    setAvatarPreset(null);
-    setPendingUpload(null);
+    setAvatarChoice({ type: 'initials' });
     setPickerError('');
     setPickerNeedsSettings(false);
     setProfileError('');
@@ -172,7 +134,7 @@ export default function EditProfileScreen() {
   };
 
   const handlePickImage = async () => {
-    if (isPickingImage || isSavingProfile) return;
+    if (!isProfileReady || isPickingImage || isSavingProfile) return;
     setPickerError('');
     setPickerNeedsSettings(false);
     setProfileError('');
@@ -197,9 +159,7 @@ export default function EditProfileScreen() {
       }
 
       triggerSelectionHaptic();
-      setPendingUpload(prepared.upload);
-      setAvatarType('custom');
-      setAvatarPreset(null);
+      setAvatarChoice({ type: 'custom', upload: prepared.upload });
     } catch {
       setPickerError('Não foi possível carregar a imagem selecionada. Tente outra foto.');
     } finally {
@@ -208,7 +168,7 @@ export default function EditProfileScreen() {
   };
 
   const handleSaveProfile = async () => {
-    if (isSavingProfile || !hasProfileChanges) return;
+    if (!isProfileReady || isSavingProfile || !hasProfileChanges) return;
     setProfileError('');
     setProfileSuccess('');
 
@@ -221,13 +181,11 @@ export default function EditProfileScreen() {
 
     setIsSavingProfile(true);
     try {
-      await updateProfile({
-        name: trimmedName,
-        avatarType,
-        avatarPreset: avatarType === 'preset' ? avatarPreset : null,
-        pendingUpload: avatarType === 'custom' ? pendingUpload : null,
-      });
-      setPendingUpload(null);
+      await updateProfile(avatarChoice
+        ? { name: trimmedName, avatarType, avatarPreset, pendingUpload }
+        : { name: trimmedName });
+      setAvatarChoice(null);
+      setEditedName(null);
       setProfileSuccess('Alterações do perfil salvas!');
     } catch (error) {
       setProfileError(
@@ -313,6 +271,20 @@ export default function EditProfileScreen() {
             </FadeInBlock>
           )}
 
+          {!isProfileReady && (
+            isLoading ? (
+              <AppText accessibilityLiveRegion="polite">Carregando seu perfil…</AppText>
+            ) : (
+              <View>
+                <StatusFeedbackBanner
+                  tone="error"
+                  message={isProfileError ? 'Não foi possível carregar seu perfil.' : 'Seu perfil ainda não está disponível.'}
+                />
+                <AppButton titulo="Tentar novamente" onPress={refreshProfile} />
+              </View>
+            )
+          )}
+
           <FadeInBlock delay={35}>
             <ProfileDetailsForm
               name={name}
@@ -320,7 +292,7 @@ export default function EditProfileScreen() {
               nameError={nameError}
               profileError={profileError}
               profileSuccess={profileSuccess}
-              hasProfileChanges={hasProfileChanges}
+              hasProfileChanges={isProfileReady && hasProfileChanges}
               isSavingProfile={isSavingProfile}
               isConnected={isConnected}
               topSlot={
@@ -331,17 +303,19 @@ export default function EditProfileScreen() {
                     avatarType={avatarType}
                     avatarPreset={avatarPreset}
                     avatarUrl={previewAvatarUrl}
+                    onImageError={pendingUpload ? undefined : refreshAvatarUrl}
                     borderWidth={PROFILE_AVATAR_BORDER_WIDTH}
                     borderColor={activePreset?.accentColor ?? colors.avatarBorder}
                   />
                   <Pressable
+                    disabled={!isProfileReady}
                     onPress={() => {
                       triggerSelectionHaptic();
                       setAvatarPickerOpen((prev) => !prev);
                     }}
-                    style={({ pressed }) => [styles.avatarToggleBtn, pressed && styles.pressed]}
+                    style={({ pressed }) => [styles.avatarToggleBtn, !isProfileReady && styles.disabled, pressed && styles.pressed]}
                     accessibilityRole="button"
-                    accessibilityState={{ expanded: avatarPickerOpen }}
+                    accessibilityState={{ disabled: !isProfileReady, expanded: isProfileReady && avatarPickerOpen }}
                     accessibilityLabel={avatarPickerOpen ? 'Ocultar opções de avatar' : 'Alterar avatar'}>
                     <MaterialIcons name="photo-camera" size={16} color={colors.accentLink} />
                     <AppText tipo="legenda" peso="forte" style={styles.avatarToggleText}>
@@ -353,7 +327,7 @@ export default function EditProfileScreen() {
                       color={colors.accentLink}
                     />
                   </Pressable>
-                  <CollapsibleSection expanded={avatarPickerOpen}>
+                  <CollapsibleSection expanded={isProfileReady && avatarPickerOpen}>
                     <AvatarPickerSection
                       embedded
                       displayName={name || currentProfileName}
@@ -374,7 +348,7 @@ export default function EditProfileScreen() {
                 </View>
               }
               onChangeName={(value) => {
-                setName(value);
+                setEditedName(value);
                 setNameError('');
                 setProfileError('');
                 setProfileSuccess('');
@@ -448,6 +422,7 @@ const createStyles = (theme: Theme) => ({
     paddingBottom: 42,
     gap: 16,
   },
+  disabled: { opacity: 0.5 },
   pressed: {
     opacity: 0.85,
   },

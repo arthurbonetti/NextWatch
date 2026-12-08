@@ -28,7 +28,7 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
   const previewHistoryLimit = options?.previewHistoryLimit ?? DEFAULT_PREVIEW_HISTORY_LIMIT;
 
   const { user, token } = useAuth();
-  const { profile, refreshProfile } = useProfile();
+  const { profile, refreshProfile, refreshAvatarUrl } = useProfile();
   const { subscriptions } = useSubscriptions();
   const { findSavedTitle, refreshMyList } = useMyList();
   const { history, storageReady: historyReady, refreshDrawHistory } = useDrawHistory();
@@ -139,6 +139,7 @@ export function useProfileSummary(options?: UseProfileSummaryOptions) {
 
   return {
     profile,
+    refreshAvatarUrl,
     activeSubscriptionsCount: activeSubscriptions.length,
     monthlyTotal,
     watchedCount,

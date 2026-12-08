@@ -50,7 +50,7 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>
 function TabBar({ state, descriptors, navigation, insets }: TabBarProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { profile } = useProfile();
+  const { profile, refreshAvatarUrl } = useProfile();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   useEffect(() => {
@@ -130,6 +130,7 @@ function TabBar({ state, descriptors, navigation, insets }: TabBarProps) {
                     avatarType={profile?.avatarType}
                     avatarPreset={profile?.avatarPreset}
                     avatarUrl={profile?.avatarUrl}
+                    onImageError={refreshAvatarUrl}
                     size={28}
                     borderWidth={focused ? 2 : 1}
                     borderColor={color}

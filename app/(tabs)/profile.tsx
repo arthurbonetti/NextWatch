@@ -47,6 +47,7 @@ export default function ProfileTabScreen() {
   const { user, isConnected, signOut } = useAuth();
   const {
     profile,
+    refreshAvatarUrl,
     historyCount,
     previewHistory,
     resolveHistoryTitle,
@@ -165,6 +166,7 @@ export default function ProfileTabScreen() {
             avatarType={profile?.avatarType}
             avatarPreset={profile?.avatarPreset}
             avatarUrl={profile?.avatarUrl}
+            onImageError={refreshAvatarUrl}
             scrollY={scrollY}
             triggerStart={avatarTriggerStart}
             triggerEnd={avatarTriggerEnd}
@@ -188,6 +190,7 @@ export default function ProfileTabScreen() {
                 avatarType={profile?.avatarType}
                 avatarPreset={profile?.avatarPreset}
                 avatarUrl={profile?.avatarUrl}
+                onImageError={refreshAvatarUrl}
               />
             </View>
             <AppText
