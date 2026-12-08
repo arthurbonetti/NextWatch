@@ -37,6 +37,7 @@ type TitleCardRatingsProps = {
   personalRating: number | null;
   canRate: boolean;
   onPressRate?: () => void;
+  onWatchTrailer?: () => void;
 };
 
 export function TitleCardRatings({
@@ -54,6 +55,7 @@ export function TitleCardRatings({
   personalRating,
   canRate,
   onPressRate,
+  onWatchTrailer,
 }: TitleCardRatingsProps) {
   const { colors } = useTheme();
   const metacritic = getMetacriticScore(title);
@@ -73,6 +75,10 @@ export function TitleCardRatings({
   const handleOpenTrailer = () => {
     if (!trailerUrl) return;
     triggerSelectionHaptic();
+    if (onWatchTrailer) {
+      onWatchTrailer();
+      return;
+    }
     void Linking.openURL(trailerUrl).catch(() => {});
   };
 
@@ -139,10 +145,10 @@ export function TitleCardRatings({
             style={({ pressed }) => [styles.trailerButton, pressed && styles.pressed]}
             onPress={handleOpenTrailer}
             accessibilityRole="button"
-            accessibilityLabel="Ver trailer no YouTube">
+            accessibilityLabel="Assistir trailer">
             <MaterialIcons name="play-circle-outline" size={17} color={colors.savedActiveText} />
             <AppText tipo="legenda" peso="forte" style={styles.trailerButtonText}>
-              Ver trailer
+              Trailer
             </AppText>
           </Pressable>
         )}

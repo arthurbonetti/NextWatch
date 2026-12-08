@@ -1,3 +1,4 @@
+import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, ScrollView, View } from 'react-native';
 import {
@@ -23,8 +24,10 @@ import { triggerSelectionHaptic } from '@/utils/haptics';
 import { openStreamingService, prefetchStreamingLinks, searchWhereToWatch } from '@/utils/linking';
 import { buildDrawReason } from '@/utils/roulette';
 import type { TitleRatingSummary } from '@/utils/titleRating';
+import { extractYouTubeVideoId } from '@/utils/youtube';
 
 import { createStyles } from './TitleDetailCard.styles';
+import { TrailerPlayerModal } from './TrailerPlayer';
 import { TitleCardActions, type TitleCardWatchOption } from './TitleDetails/TitleCardActions';
 import { TitleCardBackdrop, TitleCardHeading } from './TitleDetails/TitleCardHero';
 import { TitleCardRatings } from './TitleDetails/TitleCardRatings';
@@ -87,6 +90,7 @@ export function TitleDetailCard({
   const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showAllProviders, setShowAllProviders] = useState(false);
   const [streamingDrawerOpen, setStreamingDrawerOpen] = useState(false);
+  const [trailerVisible, setTrailerVisible] = useState(false);
   const [scrollLayoutHeight, setScrollLayoutHeight] = useState(0);
   const [scrollContentHeight, setScrollContentHeight] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -97,6 +101,7 @@ export function TitleDetailCard({
     setShowRatingInfo(false);
     setShowAllProviders(false);
     setStreamingDrawerOpen(false);
+    setTrailerVisible(false);
   }
 
   const displayDuration = duration || title.duration;
@@ -192,6 +197,15 @@ export function TitleDetailCard({
     void openStreamingService(providerName, title.title, title);
   };
 
+  const handleWatchTrailer = useCallback(() => {
+    if (!trailerUrl) return;
+    if (extractYouTubeVideoId(trailerUrl)) {
+      setTrailerVisible(true);
+      return;
+    }
+    void Linking.openURL(trailerUrl).catch(() => {});
+  }, [trailerUrl]);
+
   const handlePrimaryWatchPress = () => {
     if (hasMultipleWatchOptions) {
       const nextOpen = !streamingDrawerOpen;
@@ -280,6 +294,7 @@ export function TitleDetailCard({
             personalRating={personalRating}
             canRate={canRate}
             onPressRate={onPressRate}
+            onWatchTrailer={handleWatchTrailer}
           />
 
           <AppText peso="medio" style={styles.genres}>
@@ -324,6 +339,13 @@ export function TitleDetailCard({
           />
         </View>
       </ScrollView>
+
+      <TrailerPlayerModal
+        visible={trailerVisible && Boolean(trailerUrl)}
+        trailerUrl={trailerUrl}
+        titleName={title.title}
+        onClose={() => setTrailerVisible(false)}
+      />
     </View>
   );
 }

@@ -145,13 +145,10 @@ export function TitleHero({
               <View style={[styles.trailerPlayCircle, { backgroundColor: colors.accentPrimary }]}>
                 <AppIcon
                   name="play-arrow"
-                  size={26}
+                  size={28}
                   color={colors.textOnAccent}
                 />
               </View>
-              <AppText tipo="legenda" peso="forte" style={styles.trailerLabel}>
-                Trailer
-              </AppText>
             </Pressable>
           </View>
         )}
@@ -271,31 +268,24 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'center' as const,
   },
   trailerButton: {
-    flexDirection: 'row' as const,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center' as const,
-    gap: theme.spacing.sm,
+    justifyContent: 'center' as const,
     backgroundColor: withAlpha(theme.colors.heroBg, 0.78),
     borderWidth: 1.5,
-    borderRadius: theme.radius.pill,
-    paddingVertical: 6,
-    paddingLeft: 6,
-    paddingRight: 14,
   },
   trailerPressed: {
     opacity: 0.84,
     transform: [{ scale: 0.97 }],
   },
   trailerPlayCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-  },
-  trailerLabel: {
-    color: theme.colors.textOnNavy,
-    fontSize: 13,
-    letterSpacing: 0.2,
   },
   heroOverlayContent: {
     flexDirection: 'row' as const,

@@ -31,6 +31,7 @@ import {
 } from '@/utils/haptics';
 import { openStreamingService, prefetchStreamingLinks, searchWhereToWatch } from '@/utils/linking';
 import { hasWatchedAnyPart } from '@/utils/watchedProgress';
+import { extractYouTubeVideoId, buildYouTubeWatchUrl } from '@/utils/youtube';
 
 /**
  * Encapsula a resolução de título, detalhes ricos, episódios, progresso, lista salva,
@@ -70,6 +71,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
   const [synopsisExpanded, setSynopsisExpanded] = useState(false);
   const [ratingInfoVisible, setRatingInfoVisible] = useState(false);
   const [personalRatingVisible, setPersonalRatingVisible] = useState(false);
+  const [trailerTitleId, setTrailerTitleId] = useState<string | null>(null);
   const [streamingDrawerOpen, setStreamingDrawerOpen] = useState(false);
   const drawNonceRef = useRef(0);
 
@@ -228,17 +230,31 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     if (!title) return;
     triggerSelectionHaptic();
     const ratingText = formatAverageRating(title);
+    const videoId = extractYouTubeVideoId(richDetails?.trailerUrl);
+    const trailerLink = videoId ? buildYouTubeWatchUrl(videoId) : (richDetails?.trailerUrl ?? null);
+    const baseMessage = `Estou pensando em assistir ${title.title} (${title.year}) — ${ratingText}★ no NextWatch!`;
+    const message = trailerLink ? `${baseMessage}\nTrailer: ${trailerLink}` : baseMessage;
     void Share.share({
-      message: `Estou pensando em assistir ${title.title} (${title.year}) — ${ratingText}★ no NextWatch!`,
+      message,
       title: title.title,
     }).catch(() => {});
-  }, [title]);
+  }, [richDetails?.trailerUrl, title]);
+
+  const trailerVisible = Boolean(titleId && trailerTitleId === titleId);
 
   const handleWatchTrailer = useCallback(() => {
     if (!richDetails?.trailerUrl) return;
     triggerSelectionHaptic();
+    if (extractYouTubeVideoId(richDetails.trailerUrl)) {
+      setTrailerTitleId(titleId);
+      return;
+    }
     void Linking.openURL(richDetails.trailerUrl).catch(() => {});
-  }, [richDetails?.trailerUrl]);
+  }, [richDetails?.trailerUrl, titleId]);
+
+  const handleCloseTrailer = useCallback(() => {
+    setTrailerTitleId(null);
+  }, []);
 
   useEffect(() => {
     if (!title) return;
@@ -374,6 +390,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     synopsisExpanded,
     ratingInfoVisible,
     personalRatingVisible,
+    trailerVisible,
     streamingDrawerOpen,
     titleMarkedWatched,
     allServices,
@@ -398,6 +415,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     handleToggleSaved,
     handleShare,
     handleWatchTrailer,
+    handleCloseTrailer,
     handleOpenService,
     handlePrimaryWatchPress,
     handlePressGenre,

@@ -17,6 +17,7 @@ import { BackButton } from '@/components/atoms/BackButton';
 import { ExpandableText } from '@/components/atoms/ExpandableText';
 import { RatingInfoSheet } from '@/components/organisms/RatingInfoSheet';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
+import { TrailerPlayerModal } from '@/components/organisms/TrailerPlayer';
 import { CastCarousel } from '@/components/organisms/TitleDetails/CastCarousel';
 import { MovieProgressSection } from '@/components/organisms/TitleDetails/MovieProgressSection';
 import { SeriesSeasonsSection } from '@/components/organisms/TitleDetails/SeriesSeasonsSection';
@@ -297,6 +298,13 @@ export default function TitleDetailsScreen() {
         watchRequirementHint={controller.watchRequirementHint}
         onSave={controller.handleSavePersonalRating}
         onClose={controller.handleClosePersonalRating}
+      />
+
+      <TrailerPlayerModal
+        visible={controller.trailerVisible}
+        trailerUrl={controller.richDetails?.trailerUrl ?? null}
+        titleName={title.title}
+        onClose={controller.handleCloseTrailer}
       />
     </SafeAreaView>
   );
