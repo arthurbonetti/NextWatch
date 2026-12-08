@@ -14,6 +14,8 @@ export type SignedAvatarUrlEntry = {
   expiresAtMs: number;
 };
 
+const lastImageErrorRefresh = new Map<string, number>();
+const IMAGE_ERROR_REFRESH_INTERVAL_MS = 30_000;
 const signedAvatarUrlCache = new Map<string, SignedAvatarUrlEntry>();
 const pendingSignedAvatarUrlRequests = new Map<string, {
   latest?: Promise<SignedAvatarUrlEntry | null>;
@@ -37,7 +39,19 @@ export function invalidateSignedAvatarUrl(avatarPath: string | null | undefined)
   pendingSignedAvatarUrlRequests.delete(cleanPath);
 }
 
+/** Todas as telas compartilham o limite de renovação da mesma foto na sessão. */
+export function invalidateFailedAvatarUrl(path: string): boolean {
+  const now = Date.now();
+  const previous = lastImageErrorRefresh.get(path);
+  if (previous !== undefined && now - previous < IMAGE_ERROR_REFRESH_INTERVAL_MS) return false;
+
+  lastImageErrorRefresh.set(path, now);
+  invalidateSignedAvatarUrl(path);
+  return true;
+}
+
 export function clearSignedAvatarUrlCache(): void {
+  lastImageErrorRefresh.clear();
   signedAvatarUrlCache.clear();
   pendingSignedAvatarUrlRequests.clear();
 }

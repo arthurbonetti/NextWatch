@@ -34,12 +34,10 @@ export type PendingAvatarUpload = {
   extension: 'jpg' | 'png' | 'webp';
 };
 
-export type UpdateProfilePayload = {
-  name: string;
-  avatarType: AvatarType;
-  avatarPreset: AvatarPresetId | null;
-  pendingUpload?: PendingAvatarUpload | null;
-};
+export type UpdateProfilePayload = { name: string } & (
+  | { avatarType: AvatarType; avatarPreset: AvatarPresetId | null; pendingUpload?: PendingAvatarUpload | null }
+  | { avatarType?: undefined; avatarPreset?: never; pendingUpload?: never }
+);
 
 export type UpdatePasswordPayload = {
   currentPassword: string;

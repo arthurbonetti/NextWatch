@@ -286,3 +286,46 @@ test('avatar URL requests deduplicate and cannot restore the cache after a sessi
   await runSessionSignOutHandlers();
   assert.equal(signedUrlCache.getValidCachedSignedAvatarUrl(path), null);
 });
+
+test('a busca do perfil distingue registro ausente, erro do servidor e falha de rede', async (t) => {
+  const userId = '550e8400-e29b-41d4-a716-446655440000';
+  const failure = new Error('Falha temporária');
+  let read = async () => ({ data: null, error: null as Error | null });
+  Reflect.set(globalThis, '__nextwatchTestSupabaseClient', {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => read() }) }) }),
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, '__nextwatchTestSupabaseClient'));
+
+  assert.equal(await profileRepo.fetchUserProfile(userId), null);
+  read = async () => ({ data: null, error: failure });
+  await assert.rejects(profileRepo.fetchUserProfile(userId), failure);
+  read = async () => { throw failure; };
+  await assert.rejects(profileRepo.fetchUserProfile(userId), failure);
+});
+
+test('alterar só o nome preserva no servidor a foto escolhida em outro aparelho', async (t) => {
+  const userId = '550e8400-e29b-41d4-a716-446655440000';
+  const photo = userId + '/avatar-outra.png';
+  let changes: Record<string, unknown> = {};
+  const select = () => ({ single: async () => ({
+    data: { user_id: userId, display_name: 'Novo nome', avatar_type: 'custom', avatar_path: photo },
+    error: null,
+  }) });
+  Reflect.set(globalThis, '__nextwatchTestSupabaseClient', {
+    from: () => ({
+      update: (fields: typeof changes) => {
+        changes = fields;
+        return { eq: (column: string, id: string) => {
+          assert.equal(column, 'user_id');
+          assert.equal(id, userId);
+          return { select };
+        } };
+      },
+    }),
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, '__nextwatchTestSupabaseClient'));
+  const saved = await profileRepo.upsertUserProfile(userId, { displayName: 'Novo nome' });
+  assert.equal(changes.display_name, 'Novo nome');
+  assert.deepEqual(Object.keys(changes).sort(), ['display_name', 'updated_at']);
+  assert.equal(saved.avatarPath, photo);
+});

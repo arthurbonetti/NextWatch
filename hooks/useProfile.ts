@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { updateAuthDisplayName } from '@/services/authService';
 import {
   AVATAR_SIGNED_URL_TTL_SECONDS,
+  invalidateFailedAvatarUrl,
   resolveSignedAvatarUrl,
   type SignedAvatarUrlEntry,
 } from '@/services/avatarSignedUrlCache';
@@ -85,19 +86,18 @@ type ValidatedProfileMutation = {
 
 function validateProfilePayload(
   payload: UpdateProfilePayload,
-  currentProfile: UserProfile | null,
-  fallbackName: string,
+  currentProfile: UserProfile,
 ): ValidatedProfileMutation {
   const normalizedName = payload.name.trim().slice(0, MAX_NAME_LENGTH);
   if (normalizedName.length < MIN_NAME_LENGTH) {
     throw new Error(`Informe um nome com pelo menos ${MIN_NAME_LENGTH} caracteres.`);
   }
 
-  const previousPath = currentProfile?.avatarPath ?? null;
-  const previousAvatarUrl = currentProfile?.avatarUrl ?? null;
-  const previousName = currentProfile?.name ?? fallbackName;
+  const { avatarPath: previousPath, avatarUrl: previousAvatarUrl, name: previousName } = currentProfile;
+  const nextType = payload.avatarType ?? currentProfile.avatarType;
+  const nextPreset = payload.avatarType === undefined ? currentProfile.avatarPreset : payload.avatarPreset;
 
-  if (payload.avatarType === 'custom') {
+  if (nextType === 'custom') {
     if (!payload.pendingUpload && !previousPath) {
       throw new Error('Selecione uma imagem para fazer upload.');
     }
@@ -112,14 +112,14 @@ function validateProfilePayload(
     };
   }
 
-  if (payload.avatarType === 'preset') {
-    if (!isAvatarPresetId(payload.avatarPreset)) {
+  if (nextType === 'preset') {
+    if (!isAvatarPresetId(nextPreset)) {
       throw new Error('Selecione um ícone válido.');
     }
     return {
       normalizedName,
       nextType: 'preset',
-      nextPreset: payload.avatarPreset,
+      nextPreset,
       previousPath,
       previousAvatarUrl,
       previousName,
@@ -142,6 +142,7 @@ export function useProfile() {
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const queryClient = useQueryClient();
+  const sessionVersion = getSessionQueryCacheVersion();
   const queryKey = useMemo(() => queryKeys.profile(userId), [userId]);
 
   const query = useQuery<UserProfileRecord | null>({
@@ -154,7 +155,7 @@ export function useProfile() {
 
       const cached = await readCachedUserProfile(userId);
       if (signal.aborted) return null;
-      if (cached && queryClient.getQueryData<UserProfileRecord | null>(queryKey) === undefined) {
+      if (cached && queryClient.getQueryData<UserProfileRecord | null>(queryKey) == null) {
         queryClient.setQueryData<UserProfileRecord | null>(queryKey, cached);
       }
 
@@ -169,6 +170,7 @@ export function useProfile() {
     },
   });
 
+  const isProfileReady = Boolean(userId && query.data?.userId === userId);
   const customAvatarPath =
     query.data?.avatarType === 'custom' ? (query.data.avatarPath ?? null) : null;
   const signedUrlQueryKey = useMemo(
@@ -187,7 +189,9 @@ export function useProfile() {
     refetchOnReconnect: true,
     queryFn: async () => {
       if (!customAvatarPath) return null;
-      return resolveSignedAvatarUrl(customAvatarPath);
+      const entry = await resolveSignedAvatarUrl(customAvatarPath);
+      if (!entry) throw new Error('Não foi possível carregar a foto de perfil.');
+      return entry;
     },
   });
 
@@ -213,18 +217,11 @@ export function useProfile() {
   const mutation = useMutation<
     UserProfileRecord,
     Error,
-    { payload: UpdateProfilePayload; cacheVersion: number },
+    { validated: ValidatedProfileMutation; editAvatar: boolean; cacheVersion: number },
     { previous: UserProfileRecord | null | undefined; hadPrevious: boolean }
   >({
-    onMutate: async ({ payload, cacheVersion }) => {
-      if (!user || !userId) {
-        return { previous: undefined, hadPrevious: false };
-      }
-
-      let validated: ValidatedProfileMutation;
-      try {
-        validated = validateProfilePayload(payload, profile, user.name);
-      } catch {
+    onMutate: async ({ validated, cacheVersion }) => {
+      if (!userId || cacheVersion !== getSessionQueryCacheVersion()) {
         return { previous: undefined, hadPrevious: false };
       }
 
@@ -248,13 +245,12 @@ export function useProfile() {
       queryClient.setQueryData<UserProfileRecord | null>(queryKey, optimisticRecord);
       return { previous, hadPrevious: true };
     },
-    mutationFn: async ({ payload, cacheVersion }) => {
+    mutationFn: async ({ validated, editAvatar, cacheVersion }) => {
       const isCurrent = () => cacheVersion === getSessionQueryCacheVersion();
       if (!user || !userId || !isCurrent()) {
         throw new Error('Sua sessão expirou. Faça login novamente.');
       }
 
-      const validated = validateProfilePayload(payload, profile, user.name);
       let nextPath: string | null = null;
       let newlyUploadedPath: string | null = null;
 
@@ -281,25 +277,24 @@ export function useProfile() {
       let savedProfile: UserProfileRecord;
       try {
         if (!isCurrent()) throw new Error('Sua sessão expirou. Faça login novamente.');
-        savedProfile = await upsertUserProfile(userId, {
-          displayName: validated.normalizedName,
+        const nameFields = { displayName: validated.normalizedName };
+        savedProfile = await upsertUserProfile(userId, editAvatar ? {
+          ...nameFields,
           avatarType: validated.nextType,
           avatarPreset: validated.nextPreset,
           avatarPath: nextPath,
-        });
+        } : nameFields);
       } catch (error) {
         if (newlyUploadedPath) {
-          const rollbackDeletion = await deleteCustomAvatar(newlyUploadedPath);
-          if (!rollbackDeletion.ok) {
+          if (!isCurrent() || !(await deleteCustomAvatar(newlyUploadedPath)).ok) {
             await enqueuePendingAvatarDeletion(userId, newlyUploadedPath);
           }
         }
         throw error;
       }
 
-      if (validated.previousPath && validated.previousPath !== savedProfile.avatarPath) {
-        const previousDeletion = await deleteCustomAvatar(validated.previousPath);
-        if (!previousDeletion.ok) {
+      if (editAvatar && validated.previousPath && validated.previousPath !== savedProfile.avatarPath) {
+        if (!isCurrent() || !(await deleteCustomAvatar(validated.previousPath)).ok) {
           await enqueuePendingAvatarDeletion(userId, validated.previousPath);
         }
       }
@@ -331,9 +326,20 @@ export function useProfile() {
 
   const updateProfile = useCallback(
     async (payload: UpdateProfilePayload) => {
-      await mutation.mutateAsync({ payload, cacheVersion: getSessionQueryCacheVersion() });
+      if (sessionVersion !== getSessionQueryCacheVersion()) {
+        throw new Error('Sua sessão expirou. Faça login novamente.');
+      }
+      if (!isProfileReady || !profile) {
+        throw new Error('Carregue seu perfil antes de salvar as alterações.');
+      }
+      const validated = validateProfilePayload(payload, profile);
+      await mutation.mutateAsync({
+        validated,
+        editAvatar: payload.avatarType !== undefined,
+        cacheVersion: sessionVersion,
+      });
     },
-    [mutation],
+    [isProfileReady, mutation, profile, sessionVersion],
   );
 
   const { refetch } = query;
@@ -342,21 +348,17 @@ export function useProfile() {
     await refetch();
   }, [refetch, userId]);
 
+  const { refetch: refetchAvatarUrl } = signedUrlQuery;
   const refreshAvatarUrl = useCallback(async () => {
-    if (!userId || !customAvatarPath) return;
-    const cacheVersion = getSessionQueryCacheVersion();
-    const refreshed = await resolveSignedAvatarUrl(customAvatarPath, { forceRefresh: true });
-    if (refreshed && cacheVersion === getSessionQueryCacheVersion()) {
-      queryClient.setQueryData<SignedAvatarUrlEntry | null>(
-        queryKeys.avatarSignedUrl(userId, customAvatarPath),
-        refreshed,
-      );
-    }
-  }, [customAvatarPath, queryClient, userId]);
+    if (!customAvatarPath || sessionVersion !== getSessionQueryCacheVersion()) return;
+    if (invalidateFailedAvatarUrl(customAvatarPath)) await refetchAvatarUrl();
+  }, [customAvatarPath, refetchAvatarUrl, sessionVersion]);
 
   return {
     profile,
     isLoading: query.isLoading,
+    isProfileReady,
+    isProfileError: query.isError,
     isUpdatingProfile: mutation.isPending,
     updateProfile,
     refreshProfile,

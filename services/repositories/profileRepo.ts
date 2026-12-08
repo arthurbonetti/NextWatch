@@ -35,12 +35,10 @@ export type UserProfileRecord = {
   updatedAt: string;
 };
 
-export type UpsertUserProfileInput = {
-  displayName: string;
-  avatarType: AvatarType;
-  avatarPreset: AvatarPresetId | null;
-  avatarPath: string | null;
-};
+export type UpsertUserProfileInput = { displayName: string } & (
+  | Pick<UserProfileRecord, 'avatarType' | 'avatarPreset' | 'avatarPath'>
+  | { avatarType?: undefined; avatarPreset?: never; avatarPath?: never }
+);
 
 function getProfileCacheKey(userId: string): string {
   return `${PROFILE_CACHE_PREFIX}${userId}`;
@@ -134,20 +132,18 @@ async function attachSignedAvatarUrl(record: UserProfileRecord): Promise<UserPro
 }
 
 export async function fetchUserProfile(userId: string, signal?: AbortSignal): Promise<UserProfileRecord | null> {
-  if (!userId) return null;
+  const client = getConfiguredSupabaseClient();
+  if (!userId || !client) throw new Error('Serviço de perfil indisponível no momento.');
 
-  return withSupabaseClient<UserProfileRecord | null>(null, async (client) => {
-    const { data, error } = await client
-      .from(TABLE_NAME)
-      .select(SELECT_COLUMNS)
-      .eq('user_id', userId)
-      .maybeSingle();
+  const query = client.from(TABLE_NAME).select(SELECT_COLUMNS).eq('user_id', userId);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
+  if (signal?.aborted) throw new Error('Carregamento do perfil cancelado.');
+  if (error) throw error;
+  if (data === null) return null;
 
-    if (signal?.aborted || error || !data) return null;
-    const mapped = mapDbRowToProfile(data as Partial<DbUserProfileRow>);
-    if (!mapped) return null;
-    return attachSignedAvatarUrl(mapped);
-  });
+  const mapped = mapDbRowToProfile(data as Partial<DbUserProfileRow>);
+  if (!mapped) throw new Error('Resposta inválida ao carregar seu perfil.');
+  return attachSignedAvatarUrl(mapped);
 }
 
 export async function initializeUserProfile(userId: string, displayName: string): Promise<void> {
@@ -183,21 +179,18 @@ export async function upsertUserProfile(
     throw new Error('Caminho de avatar inválido para este usuário.');
   }
 
-  const { data, error } = await client
-    .from(TABLE_NAME)
-    .upsert(
-      {
+  const fields = { display_name: normalized.displayName, updated_at: new Date().toISOString() };
+  const table = client.from(TABLE_NAME);
+  const write = input.avatarType === undefined
+    ? table.update(fields).eq('user_id', userId)
+    : table.upsert({
+        ...fields,
         user_id: userId,
-        display_name: normalized.displayName,
         avatar_type: normalized.avatarType,
         avatar_preset: normalized.avatarPreset,
         avatar_path: normalized.avatarPath,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' },
-    )
-    .select(SELECT_COLUMNS)
-    .single();
+      }, { onConflict: 'user_id' });
+  const { data, error } = await write.select(SELECT_COLUMNS).single();
 
   if (error || !data) {
     throw new Error('Não foi possível salvar seu perfil no servidor. Tente novamente.');

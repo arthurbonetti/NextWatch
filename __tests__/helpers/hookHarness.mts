@@ -92,6 +92,7 @@ export function hookHarness(t: TestContext) {
   });
 
   return {
+    client,
     sessionStorage: dom.window.sessionStorage,
     async mount<T>(useHook: () => T, Provider?: ComponentType<PropsWithChildren>) {
       let current: T;
