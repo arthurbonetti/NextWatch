@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
 import { AppButton } from '@/components/atoms/AppButton';
-import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppInput } from '@/components/atoms/AppInput';
 import { AppText } from '@/components/atoms/AppText';
 import { PasswordInput } from '@/components/atoms/PasswordInput';
@@ -13,7 +12,7 @@ import { AuthBrandHeader } from '@/components/organisms/AuthBrandHeader';
 import { AuthStatusBanners, StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
+import { useThemedStyles } from '@/contexts/ThemeContext';
 import { hasSupabaseConfig } from '@/services/supabase';
 import { isValidEmail, MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH } from '@/types/auth';
 import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
@@ -21,7 +20,6 @@ import { isPasswordRecoveryUrl } from '@/utils/recoveryUrl';
 const RECOVERY_TITLE = 'Redefinir senha';
 
 export default function LoginScreen() {
-  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const {
     user,
@@ -274,14 +272,6 @@ export default function LoginScreen() {
             style={styles.sheetTitle}>
             {RECOVERY_TITLE}
           </AppText>
-          <Pressable
-            onPress={() => setRecoveryVisible(false)}
-            hitSlop={6}
-            style={({ pressed }) => [styles.sheetCloseBtn, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Fechar recuperação de senha">
-            <AppIcon name="close" size={18} color={colors.textSecondary} />
-          </Pressable>
         </View>
         <AppText tipo="legenda" style={styles.sheetSubtitle}>
           {recoveryEnabled
@@ -394,14 +384,6 @@ const createStyles = (theme: Theme) => ({
     fontSize: 22,
     lineHeight: 27,
     letterSpacing: -0.35,
-  },
-  sheetCloseBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: theme.colors.bgSurfaceAlt,
   },
   sheetSubtitle: {
     color: theme.colors.textSecondary,

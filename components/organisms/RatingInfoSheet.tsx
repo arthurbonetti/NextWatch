@@ -1,9 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRef } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
-import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { formatAverageRating, formatCatalogSourceRating, getMetacriticScore } from '@/constants/catalog';
 import type { MediaTitle } from '@/types/media';
@@ -69,14 +68,6 @@ export function RatingInfoSheet({
             {DIALOG_TITLE}
           </AppText>
         </View>
-        <Pressable
-          onPress={onClose}
-          hitSlop={6}
-          style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Fechar fontes das avaliações">
-          <AppIcon name="close" size={18} color={colors.textSecondary} />
-        </Pressable>
       </View>
 
       <View style={styles.scoreHero}>
@@ -151,7 +142,6 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'space-between' as const,
     gap: theme.spacing.md,
   },
-  pressed: { opacity: 0.84 },
   titleRow: {
     flex: 1,
     flexDirection: 'row' as const,
@@ -163,14 +153,6 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.textPrimary,
     fontSize: 19,
     lineHeight: 24,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: theme.colors.bgSurfaceAlt,
   },
   scoreHero: {
     flexDirection: 'row' as const,

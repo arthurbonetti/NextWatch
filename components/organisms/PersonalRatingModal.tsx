@@ -11,7 +11,6 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { AnimatedModalShell } from '@/components/organisms/AnimatedModalShell';
-import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
 import { Theme, withAlpha } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
@@ -154,15 +153,6 @@ export function PersonalRatingModal({
       backdropDismissible
       backdropAccessibilityLabel="Fechar avaliação">
       <View style={styles.card}>
-        <Pressable
-          onPress={onClose}
-          hitSlop={8}
-          style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Fechar">
-          <AppIcon name="close" size={18} color={colors.textSecondary} />
-        </Pressable>
-
         <View style={styles.heroIconWrap}>
           <MaterialIcons name="star" size={26} color={colors.textOnAccent} />
         </View>
@@ -354,19 +344,6 @@ const createStyles = (theme: Theme) => ({
     paddingHorizontal: theme.spacing.xl,
     paddingTop: theme.spacing.s22,
     paddingBottom: theme.spacing.s20,
-  },
-  closeButton: {
-    position: 'absolute' as const,
-    top: theme.spacing.md,
-    right: theme.spacing.md,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: theme.colors.bgSurfaceAlt,
-    borderWidth: 1,
-    borderColor: theme.colors.borderSubtle,
   },
   heroIconWrap: {
     width: 52,
