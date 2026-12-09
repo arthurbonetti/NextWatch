@@ -37,6 +37,29 @@ export function renewalAccountPrefix(accountId: string) {
   return `${RENEWAL_REMINDER_PREFIX}${encodeURIComponent(accountId)}:`;
 }
 
+const REMINDER_DATE_SUFFIX_REGEX = /:(\d{4}-\d{2}-\d{2})$/;
+
+export function mergeAndPruneDeliveredReminderIds(
+  owner: string | null,
+  persistedIds: readonly string[],
+  presentedIds: Iterable<string>,
+  now: Date = new Date(),
+): string[] {
+  if (!owner) return [];
+  const prefix = renewalAccountPrefix(owner);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const minDateKey = renewalLocalDateKey(yesterday);
+  const result = new Set<string>();
+
+  for (const id of [...persistedIds, ...presentedIds]) {
+    if (!id.startsWith(prefix)) continue;
+    const match = id.match(REMINDER_DATE_SUFFIX_REGEX);
+    if (!match || match[1] < minDateKey) continue;
+    result.add(id);
+  }
+  return [...result].sort();
+}
+
 export function planRenewalReminders(
   { accountId, subscriptions, canNotify, platform, now, deliveredIds }: ReconciliationInput,
   limit: number,
@@ -47,11 +70,14 @@ export function planRenewalReminders(
     .filter(({ active, renewalAlert }) => active && renewalAlert)
     .flatMap((subscription) => getRenewalDates(subscription, now).map(({ billingDate, reminderDate }) => {
       const localDate = renewalLocalDateKey(reminderDate);
+      const formattedDate = renewalLocalDateKey(billingDate).split('-').reverse().join('/');
       return {
         identifier: `${prefix}${encodeURIComponent(subscription.id)}:${localDate}`,
         subscriptionId: subscription.id,
         title: `Renovação de ${subscription.provider}`,
-        body: `A cobrança de ${subscription.provider} está prevista para ${renewalLocalDateKey(billingDate).split('-').reverse().join('/')}.`,
+        body: subscription.billingCycle === 'annual'
+          ? `A renovação anual de ${subscription.provider} está prevista para ${formattedDate}.`
+          : `A cobrança de ${subscription.provider} está prevista para ${formattedDate}.`,
         triggerKey: platform === 'ios' ? localDate : reminderDate.getTime(),
         date: reminderDate,
       };

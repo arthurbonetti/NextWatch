@@ -2,7 +2,9 @@ import { requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { createVersionedStorage } from '@/services/offlineStore';
 import {
+  mergeAndPruneDeliveredReminderIds,
   reconcileRenewalReminders,
   renewalAccountPrefix,
   RENEWAL_REMINDER_PREFIX,
@@ -13,6 +15,14 @@ import type { Subscription } from '@/types/subscription';
 import { RENEWAL_HOUR } from '@/utils/renewalDates';
 
 const CHANNEL_ID = 'subscription-renewals';
+const DELIVERED_REMINDERS_STORAGE_KEY = '@nextwatch/delivered-renewal-reminders';
+const deliveredRemindersStorage = createVersionedStorage<string[]>({
+  version: 1,
+  parse: (data) => (Array.isArray(data)
+    ? data.filter((item): item is string => typeof item === 'string' && item.startsWith(RENEWAL_REMINDER_PREFIX))
+    : []),
+  fallback: [],
+});
 const androidScheduler = Platform.OS === 'android'
   ? requireOptionalNativeModule<{
     schedule: (
@@ -31,6 +41,7 @@ let requestedPermission = false;
 let startupPermissionPrompted = false;
 let accountVersion = 0;
 let queue = Promise.resolve();
+let deliveredQueue = Promise.resolve();
 
 export function setRenewalReminderAccount(nextAccountId: string | null) {
   if (accountId === nextAccountId) return;
@@ -44,12 +55,57 @@ function enqueue<T>(operation: () => Promise<T>): Promise<T> {
   return result;
 }
 
+function enqueueDelivered<T>(operation: () => Promise<T>): Promise<T> {
+  const result = deliveredQueue.then(operation);
+  deliveredQueue = result.then(() => {}, () => {});
+  return result;
+}
+
+function syncDeliveredReminders(
+  owner: string | null,
+  presentedIds: Iterable<string>,
+): Promise<Set<string>> {
+  return enqueueDelivered(async () => {
+    try {
+      if (!owner) {
+        await deliveredRemindersStorage.remove(DELIVERED_REMINDERS_STORAGE_KEY);
+        return new Set<string>();
+      }
+      const persisted = await deliveredRemindersStorage.read(DELIVERED_REMINDERS_STORAGE_KEY);
+      const merged = mergeAndPruneDeliveredReminderIds(owner, persisted, presentedIds);
+      const changed = merged.length !== persisted.length || merged.some((id, index) => id !== persisted[index]);
+      if (changed) {
+        if (merged.length === 0) {
+          await deliveredRemindersStorage.remove(DELIVERED_REMINDERS_STORAGE_KEY);
+        } else {
+          await deliveredRemindersStorage.write(DELIVERED_REMINDERS_STORAGE_KEY, merged);
+        }
+      }
+      return new Set(merged);
+    } catch {
+      return new Set(
+        [...presentedIds].filter((id) => owner && id.startsWith(renewalAccountPrefix(owner))),
+      );
+    }
+  });
+}
+
+function recordDeliveredReminder(identifier: string) {
+  const owner = accountId;
+  if (!owner || !identifier.startsWith(renewalAccountPrefix(owner))) return;
+  void syncDeliveredReminders(owner, [identifier]);
+}
+
 if (supportsRenewalReminders) {
   Notifications.setNotificationHandler({
     handleNotification: async ({ request }) => {
       const show = Boolean(accountId && request.identifier.startsWith(renewalAccountPrefix(accountId)));
+      if (show) recordDeliveredReminder(request.identifier);
       return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
     },
+  });
+  Notifications.addNotificationReceivedListener(({ request }) => {
+    recordDeliveredReminder(request.identifier);
   });
 }
 
@@ -84,15 +140,16 @@ async function clearForeignReminders(owner: string | null, isCurrent: () => bool
       delivered.add(identifier);
     }
   }
-  return delivered;
+  return syncDeliveredReminders(owner, delivered);
 }
 
 function clearRemindersForSessionChange(owner: string | null) {
   setRenewalReminderAccount(null);
   const version = accountVersion;
-  return supportsRenewalReminders
-    ? enqueue(() => clearForeignReminders(owner, () => accountVersion === version))
-    : Promise.resolve();
+  if (!supportsRenewalReminders) {
+    return syncDeliveredReminders(owner, []).then(() => undefined);
+  }
+  return enqueue(() => clearForeignReminders(owner, () => accountVersion === version));
 }
 
 registerSessionSignOutHandler('renewal-reminders', () => clearRemindersForSessionChange(null));

@@ -34,10 +34,13 @@ internal class RenewalDateTrigger(
 
   override fun toBundle() = bundleWithChannelId("type" to "date", "value" to localDate().time)
 
-  override fun nextTriggerDate() = localDate().takeIf { it.after(Date()) }
+  override fun nextTriggerDate() = localDate().takeIf {
+    it.time - System.currentTimeMillis() > EARLY_TRIGGER_GRACE_MS
+  }
 
   companion object {
     private const val serialVersionUID = 1L
+    private const val EARLY_TRIGGER_GRACE_MS = 60_000L
   }
 }
 
@@ -48,7 +51,11 @@ class RenewalRemindersModule : Module() {
     AsyncFunction("schedule") {
       id: String, title: String, body: String, channelId: String, year: Int, month: Int, day: Int, hour: Int ->
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
-      val content = NotificationContent.Builder().setTitle(title).setText(body).build()
+      val content = NotificationContent.Builder()
+        .setTitle(title)
+        .setText(body)
+        .setAutoDismiss(true)
+        .build()
       val trigger = RenewalDateTrigger(channelId, year, month, day, hour)
       ExpoSchedulingDelegate(context).scheduleNotification(NotificationRequest(id, content, trigger))
     }
