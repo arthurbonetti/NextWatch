@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppText } from '@/components/atoms/AppText';
@@ -44,13 +44,10 @@ export function TitleActionsFooter({
 }: TitleActionsFooterProps) {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const {
-    reducedMotion,
-    saveButtonAnimatedStyle,
-    drawerChevronStyle,
-    saveButtonFlexStyle,
-    watchCtaAnimatedStyle,
-  } = useTitleWatchActionsMotion(saved, streamingDrawerOpen, 'page', watchCtaVisible);
+  const { width, fontScale } = useWindowDimensions();
+  const stackActions = width < 200 * fontScale;
+  const { reducedMotion, saveButtonAnimatedStyle, drawerChevronStyle } =
+    useTitleWatchActionsMotion(saved, streamingDrawerOpen, 'page');
   const openLabel = formatWatchFooterLabel({
     hasMultipleWatchOptions,
     primaryWatchService,
@@ -100,8 +97,13 @@ export function TitleActionsFooter({
         </View>
       </CollapsibleSection>
 
-      <View style={styles.footerActionsRow}>
-        <Animated.View style={[styles.saveButtonShell, saveButtonAnimatedStyle, saveButtonFlexStyle]}>
+      <View style={[styles.footerActionsRow, stackActions && styles.footerActionsColumn]}>
+        <Animated.View
+          style={[
+            styles.saveButtonShell,
+            saveButtonAnimatedStyle,
+            !watchCtaVisible && !stackActions && styles.saveButtonExpanded,
+          ]}>
           <Pressable
             onPress={onToggleSaved}
             style={({ pressed }) => [styles.saveButtonInner, pressed && styles.pressed]}
@@ -126,38 +128,34 @@ export function TitleActionsFooter({
           </Pressable>
         </Animated.View>
 
-        <Animated.View
-          style={[
-            styles.watchCtaShell,
-            watchCtaAnimatedStyle,
-            { pointerEvents: watchCtaVisible ? 'auto' : 'none' },
-          ]}
-          accessibilityElementsHidden={!watchCtaVisible}
-          importantForAccessibility={watchCtaVisible ? 'auto' : 'no-hide-descendants'}>
-          <Pressable
-            onPress={onPrimaryWatchPress}
-            disabled={!watchCtaVisible}
-            style={({ pressed }) => [styles.watchPrimaryButton, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={openLabel}
-            accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}>
-            {!hasMultipleWatchOptions && primaryWatchService ? (
-              <ServiceLogo name={primaryWatchService} size={SERVICE_LOGO_SIZES.control} />
-            ) : (
-              <MaterialIcons name={hasMultipleWatchOptions ? 'live-tv' : 'search'} size={21} color={colors.textOnAccent} />
-            )}
-            <AppText tipo="texto" peso="forte" style={styles.watchPrimaryText} numberOfLines={2}>
-              {openLabel}
-            </AppText>
-            {hasMultipleWatchOptions ? (
-              <Animated.View style={drawerChevronStyle}>
-                <MaterialIcons name="chevron-right" size={20} color={colors.textOnAccent} />
-              </Animated.View>
-            ) : (
-              <MaterialIcons name="open-in-new" size={16} color={colors.textOnAccent} />
-            )}
-          </Pressable>
-        </Animated.View>
+        {watchCtaVisible && (
+          <Animated.View
+            style={stackActions ? undefined : styles.watchCtaInline}
+            entering={reducedMotion ? undefined : FadeIn.duration(220)}>
+            <Pressable
+              onPress={onPrimaryWatchPress}
+              style={({ pressed }) => [styles.watchPrimaryButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={openLabel}
+              accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}>
+              {!hasMultipleWatchOptions && primaryWatchService ? (
+                <ServiceLogo name={primaryWatchService} size={SERVICE_LOGO_SIZES.control} />
+              ) : (
+                <MaterialIcons name={hasMultipleWatchOptions ? 'live-tv' : 'search'} size={21} color={colors.textOnAccent} />
+              )}
+              <AppText tipo="texto" peso="forte" style={styles.watchPrimaryText}>
+                {openLabel}
+              </AppText>
+              {hasMultipleWatchOptions ? (
+                <Animated.View style={drawerChevronStyle}>
+                  <MaterialIcons name="chevron-right" size={20} color={colors.textOnAccent} />
+                </Animated.View>
+              ) : (
+                <MaterialIcons name="open-in-new" size={16} color={colors.textOnAccent} />
+              )}
+            </Pressable>
+          </Animated.View>
+        )}
       </View>
     </View>
   );
@@ -216,11 +214,19 @@ const createStyles = (theme: Theme) => ({
   footerActionsRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
+    gap: theme.spacing.sm,
+  },
+  footerActionsColumn: {
+    flexDirection: 'column' as const,
+    alignItems: 'stretch' as const,
   },
   saveButtonShell: {
     borderRadius: theme.radius.md,
     borderWidth: 1,
     minHeight: 48,
+  },
+  saveButtonExpanded: {
+    flexGrow: 1,
   },
   saveButtonInner: {
     flexDirection: 'row' as const,
@@ -237,12 +243,10 @@ const createStyles = (theme: Theme) => ({
   saveButtonTextActive: {
     color: theme.isDark ? theme.colors.savedActiveText : theme.colors.textOnNavy,
   },
-  watchCtaShell: {
-    flexBasis: 0,
-    overflow: 'hidden' as const,
+  watchCtaInline: {
+    flex: 1,
   },
   watchPrimaryButton: {
-    width: '100%' as const,
     minHeight: 48,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.accentPrimary,
@@ -251,10 +255,13 @@ const createStyles = (theme: Theme) => ({
     justifyContent: 'center' as const,
     gap: 8,
     paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
   },
   watchPrimaryText: {
     color: theme.colors.textOnAccent,
     fontSize: 14.5,
+    lineHeight: theme.lineHeights.bodyMd,
     flexShrink: 1,
+    textAlign: 'center' as const,
   },
 });

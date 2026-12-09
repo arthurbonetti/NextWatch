@@ -1,8 +1,6 @@
 import { useEffect } from 'react';
 import {
   Easing,
-  Extrapolation,
-  interpolate,
   interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
@@ -10,21 +8,18 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 
-import { THEME } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 
 export function useTitleWatchActionsMotion(
   saved: boolean,
   streamingDrawerOpen: boolean,
   presentation: 'card' | 'page',
-  watchCtaVisible = true,
 ) {
   const { colors, isDark } = useTheme();
   const reducedMotion = useReducedMotion();
 
   const saveProgress = useSharedValue(saved ? 1 : 0);
   const drawerChevronRotation = useSharedValue(0);
-  const watchCtaProgress = useSharedValue(watchCtaVisible ? 1 : 0);
 
   const saveInactiveBg = colors.bgSurfaceAlt;
   const saveActiveBg = isDark ? colors.savedActiveBg : colors.navy;
@@ -56,18 +51,6 @@ export function useTitleWatchActionsMotion(
     );
   }, [drawerChevronRotation, reducedMotion, streamingDrawerOpen]);
 
-  useEffect(() => {
-    const target = watchCtaVisible ? 1 : 0;
-    watchCtaProgress.set(
-      reducedMotion
-        ? target
-        : withTiming(target, {
-            duration: 220,
-            easing: Easing.bezier(0.22, 1, 0.36, 1),
-          }),
-    );
-  }, [reducedMotion, watchCtaProgress, watchCtaVisible]);
-
   const saveButtonAnimatedStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(
       saveProgress.get(),
@@ -85,25 +68,9 @@ export function useTitleWatchActionsMotion(
     transform: [{ rotate: `${drawerChevronRotation.get()}deg` }],
   }));
 
-  const saveButtonFlexStyle = useAnimatedStyle(() => ({
-    flexGrow: 1 - watchCtaProgress.get(),
-  }));
-
-  const watchCtaAnimatedStyle = useAnimatedStyle(() => {
-    const progress = watchCtaProgress.get();
-    return {
-      flexGrow: progress,
-      marginLeft: progress * THEME.spacing.sm,
-      opacity: interpolate(progress, [0.3, 1], [0, 1], Extrapolation.CLAMP),
-      transform: [{ translateX: (1 - progress) * 10 }],
-    };
-  });
-
   return {
     reducedMotion,
     saveButtonAnimatedStyle,
     drawerChevronStyle,
-    saveButtonFlexStyle,
-    watchCtaAnimatedStyle,
   };
 }
