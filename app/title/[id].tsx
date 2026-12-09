@@ -1,6 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -10,6 +11,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppIcon } from '@/components/atoms/AppIcon';
 import { AppText } from '@/components/atoms/AppText';
@@ -24,9 +26,14 @@ import { SeriesSeasonsSection } from '@/components/organisms/TitleDetails/Series
 import { SimilarTitlesCarousel } from '@/components/organisms/TitleDetails/SimilarTitlesCarousel';
 import { StreamingAvailabilitySection } from '@/components/organisms/TitleDetails/StreamingAvailabilitySection';
 import { TitleActionsFooter } from '@/components/organisms/TitleDetails/TitleActionsFooter';
+import { isStreamingSectionVisible } from '@/components/organisms/TitleDetails/watchFooterHelpers';
 import { TitleDetailsSkeleton } from '@/components/organisms/TitleDetails/TitleDetailsSkeleton';
 import { TitleHero } from '@/components/organisms/TitleDetails/TitleHero';
-import { TitleMetadataSection } from '@/components/organisms/TitleDetails/TitleMetadataSection';
+import {
+  TitleCommunityRatingSection,
+  TitleGenresSection,
+  TitleRatingRow,
+} from '@/components/organisms/TitleDetails/TitleMetadataSection';
 import { Theme, THEME, withAlpha } from '@/constants/theme';
 import { titleTypography } from '@/constants/typography';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
@@ -41,12 +48,124 @@ export default function TitleDetailsScreen() {
   const reducedMotion = useReducedMotion();
 
   const controller = useTitleDetailsController(id);
+  const { handleCloseStreamingDrawer } = controller;
+  const hasStreamingSection = controller.allServices.length > 0;
+  const activeTitleId = controller.title?.id ?? '';
+
+  const [streamingVisibility, setStreamingVisibility] = useState<{
+    titleId: string;
+    visible: boolean;
+  }>({ titleId: '', visible: false });
+  const streamingSectionVisible =
+    hasStreamingSection &&
+    (streamingVisibility.titleId === activeTitleId ? streamingVisibility.visible : true);
 
   const scrollY = useSharedValue(0);
+  const bodyTopSV = useSharedValue(0);
+  const streamingOffsetInBodySV = useSharedValue(-1);
+  const streamingHeightSV = useSharedValue(0);
+  const scrollViewportHeightSV = useSharedValue(0);
+  const streamingVisibleSV = useSharedValue(hasStreamingSection);
+  const stickyHeaderTop = insets.top + THEME.spacing.xs + THEME.touchTarget.min + THEME.spacing.sm;
+  const stickyHeaderTopSV = useSharedValue(stickyHeaderTop);
+
+  useEffect(() => {
+    stickyHeaderTopSV.set(stickyHeaderTop);
+  }, [stickyHeaderTop, stickyHeaderTopSV]);
+
+  useEffect(() => {
+    if (!hasStreamingSection) {
+      streamingOffsetInBodySV.set(-1);
+      streamingHeightSV.set(0);
+      streamingVisibleSV.set(false);
+    }
+  }, [hasStreamingSection, streamingHeightSV, streamingOffsetInBodySV, streamingVisibleSV]);
+
+  useEffect(() => {
+    streamingOffsetInBodySV.set(-1);
+    streamingHeightSV.set(0);
+    streamingVisibleSV.set(hasStreamingSection);
+  }, [activeTitleId, hasStreamingSection, streamingHeightSV, streamingOffsetInBodySV, streamingVisibleSV]);
+
+  const handleStreamingVisibilityChange = useCallback(
+    (nextVisible: boolean) => {
+      setStreamingVisibility((prev) =>
+        prev.titleId === activeTitleId && prev.visible === nextVisible
+          ? prev
+          : { titleId: activeTitleId, visible: nextVisible },
+      );
+      if (nextVisible) {
+        handleCloseStreamingDrawer();
+      }
+    },
+    [activeTitleId, handleCloseStreamingDrawer],
+  );
+
+  const syncStreamingVisibilityFromLayout = useCallback(() => {
+    const nextVisible = isStreamingSectionVisible({
+      scrollY: scrollY.get(),
+      sectionTop: bodyTopSV.get() + streamingOffsetInBodySV.get(),
+      sectionHeight: streamingHeightSV.get(),
+      viewportHeight: scrollViewportHeightSV.get(),
+      topObstructionHeight: stickyHeaderTopSV.get(),
+    });
+    if (nextVisible === null) return;
+    if (nextVisible !== streamingVisibleSV.get()) {
+      streamingVisibleSV.set(nextVisible);
+      handleStreamingVisibilityChange(nextVisible);
+    }
+  }, [
+    bodyTopSV,
+    handleStreamingVisibilityChange,
+    scrollViewportHeightSV,
+    scrollY,
+    stickyHeaderTopSV,
+    streamingHeightSV,
+    streamingOffsetInBodySV,
+    streamingVisibleSV,
+  ]);
+
+  const handleScrollViewportLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      scrollViewportHeightSV.set(event.nativeEvent.layout.height);
+      syncStreamingVisibilityFromLayout();
+    },
+    [scrollViewportHeightSV, syncStreamingVisibilityFromLayout],
+  );
+
+  const handleBodyLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      bodyTopSV.set(event.nativeEvent.layout.y);
+      syncStreamingVisibilityFromLayout();
+    },
+    [bodyTopSV, syncStreamingVisibilityFromLayout],
+  );
+
+  const handleStreamingSectionLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const { y, height } = event.nativeEvent.layout;
+      streamingOffsetInBodySV.set(y);
+      streamingHeightSV.set(height);
+      syncStreamingVisibilityFromLayout();
+    },
+    [streamingHeightSV, streamingOffsetInBodySV, syncStreamingVisibilityFromLayout],
+  );
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
-      scrollY.set(event.contentOffset.y);
+      const y = event.contentOffset.y;
+      scrollY.set(y);
+      const nextVisible = isStreamingSectionVisible({
+        scrollY: y,
+        sectionTop: bodyTopSV.get() + streamingOffsetInBodySV.get(),
+        sectionHeight: streamingHeightSV.get(),
+        viewportHeight: scrollViewportHeightSV.get(),
+        topObstructionHeight: stickyHeaderTopSV.get(),
+      });
+      if (nextVisible !== null && nextVisible !== streamingVisibleSV.get()) {
+        streamingVisibleSV.set(nextVisible);
+        scheduleOnRN(handleStreamingVisibilityChange, nextVisible);
+      }
     },
   });
 
@@ -115,6 +234,7 @@ export default function TitleDetailsScreen() {
           styles.scrollContent,
           { paddingBottom: 112 + Math.max(insets.bottom, THEME.spacing.md) },
         ]}
+        onLayout={handleScrollViewportLayout}
         onScroll={scrollHandler}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}>
@@ -130,18 +250,12 @@ export default function TitleDetailsScreen() {
           onWatchTrailer={controller.handleWatchTrailer}
         />
 
-        <View style={styles.body}>
-          <TitleMetadataSection
+        <View style={styles.body} onLayout={handleBodyLayout}>
+          <TitleRatingRow
             title={title}
             metacritic={controller.metacritic}
             formattedVotes={controller.formattedVotes}
-            userRatingSummary={controller.userRatingSummary}
-            personalRating={controller.personalRating}
-            canRate={controller.canRate}
-            watchRequirementHint={controller.watchRequirementHint}
             onPressRating={controller.handleOpenRatingInfo}
-            onPressPersonalRating={controller.handleOpenPersonalRating}
-            onPressGenre={controller.handlePressGenre}
           />
 
           <View style={styles.synopsisSection}>
@@ -166,10 +280,24 @@ export default function TitleDetailsScreen() {
             />
           </View>
 
+          <TitleGenresSection
+            genres={title.genres}
+            onPressGenre={controller.handlePressGenre}
+          />
+
           <StreamingAvailabilitySection
             services={controller.allServices}
             subscriptions={controller.subscriptions}
             onPressService={controller.handleOpenService}
+            onLayout={handleStreamingSectionLayout}
+          />
+
+          <TitleCommunityRatingSection
+            userRatingSummary={controller.userRatingSummary}
+            personalRating={controller.personalRating}
+            canRate={controller.canRate}
+            watchRequirementHint={controller.watchRequirementHint}
+            onPressPersonalRating={controller.handleOpenPersonalRating}
           />
 
           {(!controller.isSerialTitle ||
@@ -275,7 +403,9 @@ export default function TitleDetailsScreen() {
         streamingDrawerOpen={controller.streamingDrawerOpen}
         watchOptions={controller.watchOptions}
         hasMultipleWatchOptions={controller.hasMultipleWatchOptions}
+        hasSingleSubscribedService={controller.hasSingleSubscribedService}
         primaryWatchService={controller.primaryWatchService}
+        watchCtaVisible={!hasStreamingSection || !streamingSectionVisible}
         onToggleSaved={controller.handleToggleSaved}
         onPrimaryWatchPress={controller.handlePrimaryWatchPress}
         onOpenService={controller.handleOpenService}

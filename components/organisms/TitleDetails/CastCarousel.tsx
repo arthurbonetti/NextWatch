@@ -49,7 +49,12 @@ export function CastCarousel({ cast }: CastCarouselProps) {
                   <MaterialIcons name="person" size={28} color={colors.textMuted} />
                 )}
               </View>
-              <AppText tipo="legenda" peso="forte" style={styles.actorName} numberOfLines={2}>
+              <AppText
+                tipo="legenda"
+                peso="forte"
+                style={styles.actorName}
+                numberOfLines={2}
+                ellipsizeMode="tail">
                 {member.name}
               </AppText>
               {member.character.length > 0 && (
@@ -102,6 +107,7 @@ const createStyles = (theme: Theme) => ({
     color: theme.colors.textPrimary,
     fontSize: 12,
     lineHeight: 15,
+    minHeight: 30,
     textAlign: 'center' as const,
   },
   characterName: {

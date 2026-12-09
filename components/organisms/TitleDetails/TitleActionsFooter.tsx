@@ -10,6 +10,7 @@ import { Theme, THEME } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 
 import { useTitleWatchActionsMotion } from './useTitleWatchActionsMotion';
+import { formatWatchFooterLabel } from './watchFooterHelpers';
 
 type TitleActionsFooterProps = {
   titleId: string;
@@ -18,7 +19,9 @@ type TitleActionsFooterProps = {
   streamingDrawerOpen: boolean;
   watchOptions: string[];
   hasMultipleWatchOptions: boolean;
+  hasSingleSubscribedService?: boolean;
   primaryWatchService: string | null;
+  watchCtaVisible?: boolean;
   onToggleSaved: () => void;
   onPrimaryWatchPress: () => void;
   onOpenService: (serviceName: string) => void;
@@ -32,18 +35,27 @@ export function TitleActionsFooter({
   streamingDrawerOpen,
   watchOptions,
   hasMultipleWatchOptions,
+  hasSingleSubscribedService = false,
   primaryWatchService,
+  watchCtaVisible = true,
   onToggleSaved,
   onPrimaryWatchPress,
   onOpenService,
 }: TitleActionsFooterProps) {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const { reducedMotion, saveButtonAnimatedStyle, drawerChevronStyle } =
-    useTitleWatchActionsMotion(saved, streamingDrawerOpen, 'page');
-  const openLabel = hasMultipleWatchOptions
-    ? 'Escolher streaming'
-    : primaryWatchService ? `Abrir ${primaryWatchService}` : 'Buscar onde assistir';
+  const {
+    reducedMotion,
+    saveButtonAnimatedStyle,
+    drawerChevronStyle,
+    saveButtonFlexStyle,
+    watchCtaAnimatedStyle,
+  } = useTitleWatchActionsMotion(saved, streamingDrawerOpen, 'page', watchCtaVisible);
+  const openLabel = formatWatchFooterLabel({
+    hasMultipleWatchOptions,
+    primaryWatchService,
+    hasSingleSubscribedService,
+  });
 
   return (
     <View
@@ -53,7 +65,7 @@ export function TitleActionsFooter({
       ]}>
       <CollapsibleSection
         key={`footer-drawer-${titleId}`}
-        expanded={streamingDrawerOpen && hasMultipleWatchOptions}
+        expanded={watchCtaVisible && streamingDrawerOpen && hasMultipleWatchOptions}
         slideOffset={8}
         openDuration={240}
         closeDuration={190}
@@ -89,7 +101,7 @@ export function TitleActionsFooter({
       </CollapsibleSection>
 
       <View style={styles.footerActionsRow}>
-        <Animated.View style={[styles.saveButtonShell, saveButtonAnimatedStyle]}>
+        <Animated.View style={[styles.saveButtonShell, saveButtonAnimatedStyle, saveButtonFlexStyle]}>
           <Pressable
             onPress={onToggleSaved}
             style={({ pressed }) => [styles.saveButtonInner, pressed && styles.pressed]}
@@ -114,28 +126,38 @@ export function TitleActionsFooter({
           </Pressable>
         </Animated.View>
 
-        <Pressable
-          onPress={onPrimaryWatchPress}
-          style={({ pressed }) => [styles.watchPrimaryButton, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={openLabel}
-          accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}>
-          {!hasMultipleWatchOptions && primaryWatchService ? (
-            <ServiceLogo name={primaryWatchService} size={SERVICE_LOGO_SIZES.control} />
-          ) : (
-            <MaterialIcons name={hasMultipleWatchOptions ? 'live-tv' : 'search'} size={21} color={colors.textOnAccent} />
-          )}
-          <AppText tipo="texto" peso="forte" style={styles.watchPrimaryText} numberOfLines={2}>
-            {openLabel}
-          </AppText>
-          {hasMultipleWatchOptions ? (
-            <Animated.View style={drawerChevronStyle}>
-              <MaterialIcons name="chevron-right" size={20} color={colors.textOnAccent} />
-            </Animated.View>
-          ) : (
-            <MaterialIcons name="open-in-new" size={16} color={colors.textOnAccent} />
-          )}
-        </Pressable>
+        <Animated.View
+          style={[
+            styles.watchCtaShell,
+            watchCtaAnimatedStyle,
+            { pointerEvents: watchCtaVisible ? 'auto' : 'none' },
+          ]}
+          accessibilityElementsHidden={!watchCtaVisible}
+          importantForAccessibility={watchCtaVisible ? 'auto' : 'no-hide-descendants'}>
+          <Pressable
+            onPress={onPrimaryWatchPress}
+            disabled={!watchCtaVisible}
+            style={({ pressed }) => [styles.watchPrimaryButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={openLabel}
+            accessibilityState={hasMultipleWatchOptions ? { expanded: streamingDrawerOpen } : undefined}>
+            {!hasMultipleWatchOptions && primaryWatchService ? (
+              <ServiceLogo name={primaryWatchService} size={SERVICE_LOGO_SIZES.control} />
+            ) : (
+              <MaterialIcons name={hasMultipleWatchOptions ? 'live-tv' : 'search'} size={21} color={colors.textOnAccent} />
+            )}
+            <AppText tipo="texto" peso="forte" style={styles.watchPrimaryText} numberOfLines={2}>
+              {openLabel}
+            </AppText>
+            {hasMultipleWatchOptions ? (
+              <Animated.View style={drawerChevronStyle}>
+                <MaterialIcons name="chevron-right" size={20} color={colors.textOnAccent} />
+              </Animated.View>
+            ) : (
+              <MaterialIcons name="open-in-new" size={16} color={colors.textOnAccent} />
+            )}
+          </Pressable>
+        </Animated.View>
       </View>
     </View>
   );
@@ -194,7 +216,6 @@ const createStyles = (theme: Theme) => ({
   footerActionsRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: theme.spacing.sm,
   },
   saveButtonShell: {
     borderRadius: theme.radius.md,
@@ -216,8 +237,12 @@ const createStyles = (theme: Theme) => ({
   saveButtonTextActive: {
     color: theme.isDark ? theme.colors.savedActiveText : theme.colors.textOnNavy,
   },
+  watchCtaShell: {
+    flexBasis: 0,
+    overflow: 'hidden' as const,
+  },
   watchPrimaryButton: {
-    flex: 1,
+    width: '100%' as const,
     minHeight: 48,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.accentPrimary,

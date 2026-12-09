@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Pressable, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/atoms/AppText';
 import { SERVICE_LOGO_SIZES, ServiceLogo } from '@/components/atoms/ServiceLogo';
@@ -11,12 +11,14 @@ type StreamingAvailabilitySectionProps = {
   services: string[];
   subscriptions: Subscription[];
   onPressService: (serviceName: string) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
 };
 
 export function StreamingAvailabilitySection({
   services,
   subscriptions,
   onPressService,
+  onLayout,
 }: StreamingAvailabilitySectionProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -98,7 +100,7 @@ export function StreamingAvailabilitySection({
   };
 
   return (
-    <View style={styles.section}>
+    <View style={styles.section} onLayout={onLayout}>
       <View style={styles.sectionHeader}>
         <AppText tipo="subtitulo" peso="forte" style={styles.sectionTitle}>
           Onde assistir

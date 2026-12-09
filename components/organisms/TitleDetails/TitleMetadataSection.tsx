@@ -15,17 +15,24 @@ import {
 
 import { TitleMetacriticBadge } from './TitleRatingBadges';
 
-type TitleMetadataSectionProps = {
+type TitleRatingRowProps = {
   title: MediaTitle;
   metacritic: number | null;
   formattedVotes: string | null;
+  onPressRating: () => void;
+};
+
+type TitleGenresSectionProps = {
+  genres: string[];
+  onPressGenre: (genre: string) => void;
+};
+
+type TitleCommunityRatingSectionProps = {
   userRatingSummary?: TitleRatingSummary | null;
   personalRating?: number | null;
   canRate?: boolean;
   watchRequirementHint?: string;
-  onPressRating: () => void;
   onPressPersonalRating?: () => void;
-  onPressGenre: (genre: string) => void;
 };
 
 function renderMiniStars(average: number | null, activeColor: string, mutedColor: string) {
@@ -47,160 +54,200 @@ function renderMiniStars(average: number | null, activeColor: string, mutedColor
   return stars;
 }
 
-/** Exibe as notas (público, Metacritic e média dos usuários) e os chips clicáveis de gêneros de um título. */
-export function TitleMetadataSection({
+/** Exibe as notas públicas (TMDB/catálogo e Metacritic) logo abaixo do cabeçalho do título. */
+export function TitleRatingRow({
   title,
   metacritic,
   formattedVotes,
-  userRatingSummary,
-  personalRating = null,
-  canRate = false,
-  watchRequirementHint = 'Assista a qualquer parte da obra para avaliar.',
   onPressRating,
-  onPressPersonalRating,
-  onPressGenre,
-}: TitleMetadataSectionProps) {
+}: TitleRatingRowProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   const sourceRating = formatCatalogSourceRating(title);
   const ratingSourceName = title.ratingSource ?? 'TMDB';
+
+  if (sourceRating === null && metacritic === null) {
+    return null;
+  }
+
+  return (
+    <View style={styles.ratingRow}>
+      {sourceRating !== null && (
+        <Pressable
+          onPress={onPressRating}
+          style={({ pressed }) => [styles.ratingBadge, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Nota ${sourceRating} de 10 no ${ratingSourceName}${formattedVotes ? `, ${formattedVotes} ${formattedVotes === '1' ? 'voto' : 'votos'}` : ''}. Toque para ver fontes.`}>
+          <MaterialIcons name="star" size={14} color={colors.accentPrimary} />
+          <AppText peso="forte" tabular style={styles.ratingValue}>
+            {sourceRating}/10
+          </AppText>
+          <AppText tipo="legenda" peso="forte" style={styles.ratingSource}>
+            {ratingSourceName}
+          </AppText>
+          {formattedVotes && (
+            <AppText tipo="legenda" tabular style={styles.votesInlineText}>
+              · {formattedVotes} {formattedVotes === '1' ? 'voto' : 'votos'}
+            </AppText>
+          )}
+          <MaterialIcons
+            name="info-outline"
+            size={13}
+            color={colors.textOnNavyMuted}
+            style={styles.ratingInfoIcon}
+          />
+        </Pressable>
+      )}
+
+      <TitleMetacriticBadge score={metacritic} onPress={onPressRating} presentation="page" />
+    </View>
+  );
+}
+
+/** Exibe os chips clicáveis de gêneros para sortear títulos semelhantes. */
+export function TitleGenresSection({ genres, onPressGenre }: TitleGenresSectionProps) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
+
+  if (genres.length === 0) {
+    return null;
+  }
+
+  return (
+    <View style={styles.genresSection}>
+      <AppText tipo="legenda" peso="forte" style={styles.genresLabel}>
+        Sortear por gênero
+      </AppText>
+      <View style={styles.genresWrap}>
+        {genres.map((genre) => (
+          <Pressable
+            key={genre}
+            onPress={() => onPressGenre(genre)}
+            style={({ pressed }) => [
+              styles.genreChip,
+              {
+                borderColor: colors.chipBorder,
+                backgroundColor: colors.bgSurface,
+              },
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={`Sortear títulos de ${genre}`}>
+            <MaterialIcons
+              name="casino"
+              size={13}
+              color={colors.accentLink}
+            />
+            <AppText tipo="legenda" peso="forte" style={styles.genreChipText}>
+              {genre}
+            </AppText>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Exibe a avaliação da Comunidade NextWatch: faixa discreta quando não há avaliações e o usuário
+ * ainda não pode avaliar, ou card completo quando há notas comunitárias, nota pessoal ou liberação para avaliar.
+ */
+export function TitleCommunityRatingSection({
+  userRatingSummary,
+  personalRating = null,
+  canRate = false,
+  watchRequirementHint = 'Assista a qualquer parte da obra para avaliar.',
+  onPressPersonalRating,
+}: TitleCommunityRatingSectionProps) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
+
   const hasCommunityRatings = hasCommunityRating(userRatingSummary);
   const communityAverageLabel = formatUserRatingOutOfFive(userRatingSummary);
   const communityCount = userRatingSummary?.count ?? 0;
   const hasPersonalRating = typeof personalRating === 'number' && Number.isFinite(personalRating);
+  const showCompactEmptyStrip = !hasCommunityRatings && !canRate && !hasPersonalRating;
+
+  if (showCompactEmptyStrip) {
+    return (
+      <View style={styles.communityStrip}>
+        <MaterialIcons name="star-outline" size={14} color={colors.textMuted} />
+        <AppText tipo="legenda" style={styles.communityStripText}>
+          <AppText tipo="legenda" peso="forte" style={styles.communityStripEmpty}>
+            Sem avaliações
+          </AppText>
+          {' · '}
+          <AppText tipo="legenda" style={styles.communityStripHint}>
+            Marque como assistido para avaliar
+          </AppText>
+        </AppText>
+      </View>
+    );
+  }
 
   return (
-    <>
-      {(sourceRating !== null || metacritic !== null) && (
-        <View style={styles.ratingRow}>
-          {sourceRating !== null && (
-            <Pressable
-              onPress={onPressRating}
-              style={({ pressed }) => [styles.ratingBadge, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={`Nota ${sourceRating} de 10 no ${ratingSourceName}${formattedVotes ? `, ${formattedVotes} ${formattedVotes === '1' ? 'voto' : 'votos'}` : ''}. Toque para ver fontes.`}>
-              <MaterialIcons name="star" size={14} color={colors.accentPrimary} />
-              <AppText peso="forte" tabular style={styles.ratingValue}>
-                {sourceRating}/10
-              </AppText>
-              <AppText tipo="legenda" peso="forte" style={styles.ratingSource}>
-                {ratingSourceName}
-              </AppText>
-              {formattedVotes && (
-                <AppText tipo="legenda" tabular style={styles.votesInlineText}>
-                  · {formattedVotes} {formattedVotes === '1' ? 'voto' : 'votos'}
-                </AppText>
-              )}
-              <MaterialIcons
-                name="info-outline"
-                size={13}
-                color={colors.textOnNavyMuted}
-                style={styles.ratingInfoIcon}
-              />
-            </Pressable>
-          )}
-
-          <TitleMetacriticBadge score={metacritic} onPress={onPressRating} presentation="page" />
-        </View>
-      )}
-
-      <View style={styles.communityCard}>
-        <View style={styles.communityCardCopy}>
-          <View style={styles.communityCardTop}>
-            <View style={styles.miniStarsRow}>
-              {renderMiniStars(
-                hasCommunityRatings ? (userRatingSummary?.average ?? null) : null,
-                colors.accentPrimary,
-                colors.textMuted,
-              )}
-            </View>
-            <AppText
-              tipo="texto"
-              peso="forte"
-              tabular
-              style={[
-                styles.communityCardScore,
-                !hasCommunityRatings && styles.communityCardScoreEmpty,
-              ]}>
-              {hasCommunityRatings ? communityAverageLabel : 'Sem avaliações'}
-            </AppText>
+    <View style={styles.communityCard}>
+      <View style={styles.communityCardCopy}>
+        <View style={styles.communityCardTop}>
+          <View style={styles.miniStarsRow}>
+            {renderMiniStars(
+              hasCommunityRatings ? (userRatingSummary?.average ?? null) : null,
+              colors.accentPrimary,
+              colors.textMuted,
+            )}
           </View>
-          <AppText tipo="legenda" style={styles.communityCardCaption}>
-            Comunidade NextWatch ·{' '}
-            {hasCommunityRatings ? formatUserRatingCount(communityCount) : 'escala de 0 a 5'}
-            {hasPersonalRating ? ` · Sua nota: ${personalRating}/5` : ''}
+          <AppText
+            tipo="texto"
+            peso="forte"
+            tabular
+            style={[
+              styles.communityCardScore,
+              !hasCommunityRatings && styles.communityCardScoreEmpty,
+            ]}>
+            {hasCommunityRatings ? communityAverageLabel : 'Sem avaliações'}
           </AppText>
-          {!canRate && !hasPersonalRating && (
-            <AppText tipo="legenda" style={styles.watchHintText}>
-              {watchRequirementHint}
-            </AppText>
-          )}
         </View>
-
-        {(canRate || hasPersonalRating) && onPressPersonalRating ? (
-          <Pressable
-            onPress={onPressPersonalRating}
-            style={({ pressed }) => [
-              styles.rateButton,
-              hasPersonalRating ? styles.rateButtonEdit : styles.rateButtonPrimary,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              hasPersonalRating
-                ? canRate ? `Alterar sua nota atual de ${personalRating} de 5` : 'Gerenciar minha nota'
-                : 'Avaliar este título'
-            }>
-            <MaterialIcons
-              name={hasPersonalRating ? 'edit' : 'star'}
-              size={15}
-              color={hasPersonalRating ? colors.badgeAccentText : colors.textOnAccent}
-            />
-            <AppText
-              tipo="legenda"
-              peso="forte"
-              style={hasPersonalRating ? styles.rateButtonEditText : styles.rateButtonPrimaryText}>
-              {hasPersonalRating ? (canRate ? 'Editar nota' : 'Gerenciar nota') : 'Avaliar'}
-            </AppText>
-          </Pressable>
-        ) : null}
+        <AppText tipo="legenda" style={styles.communityCardCaption}>
+          Comunidade NextWatch ·{' '}
+          {hasCommunityRatings ? formatUserRatingCount(communityCount) : 'escala de 0 a 5'}
+          {hasPersonalRating ? ` · Sua nota: ${personalRating}/5` : ''}
+        </AppText>
+        {!canRate && !hasPersonalRating && (
+          <AppText tipo="legenda" style={styles.watchHintText}>
+            {watchRequirementHint}
+          </AppText>
+        )}
       </View>
 
-      {title.genres.length > 0 && (
-        <View style={styles.genresSection}>
-          <AppText tipo="legenda" peso="forte" style={styles.genresLabel}>
-            Sortear por gênero
+      {(canRate || hasPersonalRating) && onPressPersonalRating ? (
+        <Pressable
+          onPress={onPressPersonalRating}
+          style={({ pressed }) => [
+            styles.rateButton,
+            hasPersonalRating ? styles.rateButtonEdit : styles.rateButtonPrimary,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={
+            hasPersonalRating
+              ? canRate ? `Alterar sua nota atual de ${personalRating} de 5` : 'Gerenciar minha nota'
+              : 'Avaliar este título'
+          }>
+          <MaterialIcons
+            name={hasPersonalRating ? 'edit' : 'star'}
+            size={15}
+            color={hasPersonalRating ? colors.badgeAccentText : colors.textOnAccent}
+          />
+          <AppText
+            tipo="legenda"
+            peso="forte"
+            style={hasPersonalRating ? styles.rateButtonEditText : styles.rateButtonPrimaryText}>
+            {hasPersonalRating ? (canRate ? 'Editar nota' : 'Gerenciar nota') : 'Avaliar'}
           </AppText>
-          <View style={styles.genresWrap}>
-            {title.genres.map((genre) => (
-              <Pressable
-                key={genre}
-                onPress={() => onPressGenre(genre)}
-                style={({ pressed }) => [
-                  styles.genreChip,
-                  {
-                    borderColor: colors.chipBorder,
-                    backgroundColor: colors.bgSurface,
-                  },
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`Sortear títulos de ${genre}`}>
-                <MaterialIcons
-                  name="casino"
-                  size={13}
-                  color={colors.accentLink}
-                />
-                <AppText tipo="legenda" peso="forte" style={styles.genreChipText}>
-                  {genre}
-                </AppText>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      )}
-    </>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -239,6 +286,34 @@ const createStyles = (theme: Theme) => ({
   },
   ratingInfoIcon: {
     marginLeft: 2,
+  },
+  communityStrip: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+    backgroundColor: theme.colors.bgSurface,
+    borderRadius: theme.radius.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
+    paddingHorizontal: theme.spacing.base,
+    paddingVertical: theme.spacing.md,
+  },
+  communityStripText: {
+    flex: 1,
+    minWidth: 0,
+    color: theme.colors.textMuted,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  communityStripEmpty: {
+    color: theme.colors.textSecondary,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  communityStripHint: {
+    color: theme.colors.accentLink,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   communityCard: {
     flexDirection: 'row' as const,

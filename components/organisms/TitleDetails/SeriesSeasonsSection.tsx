@@ -17,6 +17,11 @@ import { Theme, type ThemeColors, THEME, withAlpha } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import type { EpisodeSummary, SeasonSummary } from '@/types/media';
 import { triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
+import {
+  SEASONS_COLLAPSE_THRESHOLD,
+  selectVisibleSeasons,
+  shouldCloseExpandedSeasonOnCollapse,
+} from '@/utils/seasonsWindow';
 
 const EMPTY_EPISODE_NUMBERS: number[] = [];
 const EPISODES_PAGE_SIZE = 30;
@@ -198,6 +203,7 @@ function SeasonAccordion({
       ? season.name
       : `Temporada ${season.seasonNumber}`;
   const clampedWatched = Math.min(watchedCount, season.episodeCount);
+  const inProgress = !completed && clampedWatched > 0 && season.episodeCount > 0;
   const ratingText =
     typeof season.voteAverage === 'number' && season.voteAverage > 0
       ? season.voteAverage.toFixed(1).replace('.', ',')
@@ -208,6 +214,7 @@ function SeasonAccordion({
       style={[
         styles.seasonCard,
         completed && { borderColor: withAlpha(colors.successText, 0.42) },
+        inProgress && { borderColor: withAlpha(colors.accentLink, 0.45) },
       ]}>
       <View style={styles.seasonHeader}>
         <Pressable
@@ -238,7 +245,13 @@ function SeasonAccordion({
             </View>
             <AppText tipo="legenda" style={styles.seasonMeta}>
               {season.episodeCount} {season.episodeCount === 1 ? 'episódio' : 'episódios'} ·{' '}
-              {clampedWatched}/{season.episodeCount} {season.episodeCount === 1 ? 'assistido' : 'assistidos'}
+              <AppText
+                tipo="legenda"
+                peso={inProgress ? 'forte' : 'normal'}
+                style={[styles.seasonMeta, inProgress && styles.seasonMetaInProgress]}>
+                {clampedWatched}/{season.episodeCount}{' '}
+                {season.episodeCount === 1 ? 'assistido' : 'assistidos'}
+              </AppText>
             </AppText>
           </View>
         </Pressable>
@@ -412,6 +425,56 @@ export function SeriesSeasonsSection({
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
   const reducedMotion = useReducedMotion();
+  const [showAllSeasons, setShowAllSeasons] = useState(false);
+
+  const hasMoreSeasons = seasons.length > SEASONS_COLLAPSE_THRESHOLD;
+  const visibleSeasons = useMemo(
+    () =>
+      selectVisibleSeasons(seasons, {
+        showAll: showAllSeasons,
+        getSeasonWatchedCount,
+        isSeasonCompleted,
+      }),
+    [getSeasonWatchedCount, isSeasonCompleted, seasons, showAllSeasons],
+  );
+
+  const toggleAllChevronRotation = useSharedValue(showAllSeasons ? 180 : 0);
+  useEffect(() => {
+    toggleAllChevronRotation.set(
+      reducedMotion
+        ? showAllSeasons
+          ? 180
+          : 0
+        : withTiming(showAllSeasons ? 180 : 0, {
+            duration: 240,
+            easing: Easing.bezier(0.22, 1, 0.36, 1),
+          }),
+    );
+  }, [reducedMotion, showAllSeasons, toggleAllChevronRotation]);
+
+  const toggleAllChevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${toggleAllChevronRotation.get()}deg` }],
+  }));
+
+  const handleToggleAllSeasons = () => {
+    triggerSelectionHaptic();
+    if (showAllSeasons) {
+      const collapsedSeasons = selectVisibleSeasons(seasons, {
+        showAll: false,
+        getSeasonWatchedCount,
+        isSeasonCompleted,
+      });
+      if (
+        expandedSeason !== null &&
+        shouldCloseExpandedSeasonOnCollapse(expandedSeason, collapsedSeasons)
+      ) {
+        onToggleExpandSeason(expandedSeason);
+      }
+      setShowAllSeasons(false);
+    } else {
+      setShowAllSeasons(true);
+    }
+  };
 
   const totalEpisodes = useMemo(
     () => seasons.reduce((acc, item) => acc + Math.max(0, item.episodeCount), 0),
@@ -511,7 +574,7 @@ export function SeriesSeasonsSection({
       </View>
 
       <View style={styles.seasonsList}>
-        {seasons.map((season) => {
+        {visibleSeasons.map((season) => {
           const isExpanded = expandedSeason === season.seasonNumber;
           return (
             <SeasonAccordion
@@ -535,6 +598,26 @@ export function SeriesSeasonsSection({
             />
           );
         })}
+
+        {hasMoreSeasons && (
+          <Pressable
+            onPress={handleToggleAllSeasons}
+            style={({ pressed }) => [styles.toggleAllSeasonsBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showAllSeasons }}
+            accessibilityLabel={
+              showAllSeasons
+                ? 'Mostrar menos temporadas'
+                : `Ver todas as ${seasons.length} temporadas`
+            }>
+            <AppText tipo="legenda" peso="forte" style={styles.toggleAllSeasonsText}>
+              {showAllSeasons ? 'Mostrar menos' : `Ver todas as ${seasons.length} temporadas`}
+            </AppText>
+            <Animated.View style={toggleAllChevronStyle}>
+              <MaterialIcons name="expand-more" size={18} color={colors.accentLink} />
+            </Animated.View>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -672,6 +755,9 @@ const createStyles = (theme: Theme) => ({
   seasonMeta: {
     color: theme.colors.textSecondary,
     fontSize: 12,
+  },
+  seasonMetaInProgress: {
+    color: theme.colors.accentLink,
   },
   seasonMarkBtn: {
     flexDirection: 'row' as const,
@@ -817,5 +903,22 @@ const createStyles = (theme: Theme) => ({
   showMoreEpisodesText: {
     color: theme.colors.accentLink,
     fontSize: 12,
+  },
+  toggleAllSeasonsBtn: {
+    minHeight: theme.touchTarget.min,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 4,
+    backgroundColor: theme.colors.bgSurface,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: 10,
+  },
+  toggleAllSeasonsText: {
+    color: theme.colors.accentLink,
+    fontSize: 13,
   },
 });

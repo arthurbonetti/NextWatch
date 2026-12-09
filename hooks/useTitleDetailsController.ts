@@ -132,6 +132,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
 
   const watchOptions = subscribedServices.length > 0 ? subscribedServices : allServices;
   const hasMultipleWatchOptions = watchOptions.length > 1;
+  const hasSingleSubscribedService = subscribedServices.length === 1;
   const primaryWatchService = watchOptions[0] ?? null;
 
   const rawDuration = (richDetails?.duration || cachedDuration || title?.duration)?.trim();
@@ -268,6 +269,10 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     });
   }, [richDetails?.homepage, title]);
 
+  const handleCloseStreamingDrawer = useCallback(() => {
+    setStreamingDrawerOpen(false);
+  }, []);
+
   const handleOpenService = useCallback(
     (serviceName: string) => {
       if (!title) return;
@@ -396,6 +401,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     allServices,
     watchOptions,
     hasMultipleWatchOptions,
+    hasSingleSubscribedService,
     primaryWatchService,
     expandedSeason,
     episodesBySeason,
@@ -418,6 +424,7 @@ export function useTitleDetailsController(rawId: string | string[] | undefined) 
     handleCloseTrailer,
     handleOpenService,
     handlePrimaryWatchPress,
+    handleCloseStreamingDrawer,
     handlePressGenre,
     handleDrawSimilar,
     handleSelectSimilar,
