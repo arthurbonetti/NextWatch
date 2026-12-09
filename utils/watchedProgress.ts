@@ -1,3 +1,7 @@
+import { isSerialTitle } from '../constants/catalog.ts';
+import type { DrawHistoryEntry } from '../types/drawHistory.ts';
+import type { MediaTitle } from '../types/media.ts';
+
 export type SeriesProgressMap = Record<string, number[]>;
 
 export type RemoteProgressEntry = {
@@ -279,7 +283,7 @@ export function summarizeWatchedProgress(input: {
     return {
       label: `${clamped}/${input.totalEpisodes} ep.`,
       percent,
-      completed: percent >= 100 && !ongoing,
+      completed: clamped >= input.totalEpisodes && !ongoing,
     };
   }
 
@@ -288,4 +292,30 @@ export function summarizeWatchedProgress(input: {
     percent: null,
     completed: false,
   };
+}
+
+/** Determina se uma entrada de progresso representa obra seriada mesmo antes de resolver o catálogo. */
+export function isWatchedEntrySerial(input: {
+  id: string;
+  title?: Pick<MediaTitle, 'id' | 'kind' | 'icon'>;
+  drawEntry?: Pick<DrawHistoryEntry, 'kind'>;
+  progressMap?: SeriesProgressMap;
+}): boolean {
+  if (input.title) return isSerialTitle(input.title);
+  if (input.drawEntry?.kind === 'Série') return true;
+  if (input.drawEntry?.kind === 'Anime' && !input.id.startsWith('tmdb-movie-')) return true;
+  if (input.id.startsWith('tmdb-tv-')) return true;
+  return countWatchedSeriesEpisodes(input.progressMap) > 0;
+}
+
+/** Sorteia um item da lista evitando repetir o último sorteado quando houver alternativas. */
+export function pickRandomSavedTitle<T extends { id: string }>(
+  items: readonly T[],
+  lastId?: string | null,
+): T | null {
+  if (items.length === 0) return null;
+  if (items.length === 1) return items[0] ?? null;
+  const candidates = lastId ? items.filter((item) => item.id !== lastId) : items;
+  const pool = candidates.length > 0 ? candidates : items;
+  return pool[Math.floor(Math.random() * pool.length)] ?? null;
 }

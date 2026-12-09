@@ -11,7 +11,9 @@ import {
   isMovieCompleted,
   isSeriesCompleted,
   isTitleMarkedWatched,
+  isWatchedEntrySerial,
   mergeWatchedProgress,
+  pickRandomSavedTitle,
   selectLegacyWatchedIdsToReconcile,
   summarizeWatchedProgress,
 } from '../utils/watchedProgress.ts';
@@ -197,4 +199,48 @@ test('selectLegacyWatchedIdsToReconcile migrates legacy history once without res
   );
 
   assert.deepEqual(toReconcile, ['s1']);
+});
+
+test('summarizeWatchedProgress keeps 200/201 incomplete and handles finished vs ongoing 13/13 series', () => {
+  assert.deepEqual(
+    summarizeWatchedProgress({
+      isSerial: true,
+      progressMap: { '1': Array.from({ length: 200 }, (_, i) => i + 1) },
+      totalEpisodes: 201,
+      isOngoing: false,
+    }),
+    { label: '200/201 ep.', percent: 100, completed: false },
+  );
+
+  assert.deepEqual(
+    summarizeWatchedProgress({
+      isSerial: true,
+      progressMap: { '1': Array.from({ length: 13 }, (_, i) => i + 1) },
+      totalEpisodes: 13,
+      isOngoing: false,
+    }),
+    { label: '13/13 ep.', percent: 100, completed: true },
+  );
+
+  assert.deepEqual(
+    summarizeWatchedProgress({
+      isSerial: true,
+      progressMap: { '1': Array.from({ length: 13 }, (_, i) => i + 1) },
+      totalEpisodes: 13,
+      isOngoing: true,
+    }),
+    { label: '13/13 ep.', percent: 100, completed: false },
+  );
+});
+
+test('isWatchedEntrySerial and pickRandomSavedTitle handle fallback progress and non-repeating draws', () => {
+  assert.equal(isWatchedEntrySerial({ id: 'bebe-rena', progressMap: { '1': [1] } }), true);
+  assert.equal(isWatchedEntrySerial({ id: 'tmdb-movie-10', progressMap: { '0': [1] } }), false);
+  assert.equal(isWatchedEntrySerial({ id: 'tmdb-tv-10', progressMap: {} }), true);
+
+  assert.equal(pickRandomSavedTitle([], null), null);
+  const single = [{ id: 'a' }];
+  assert.deepEqual(pickRandomSavedTitle(single, 'a'), { id: 'a' });
+  const two = [{ id: 'a' }, { id: 'b' }];
+  assert.deepEqual(pickRandomSavedTitle(two, 'a'), { id: 'b' });
 });

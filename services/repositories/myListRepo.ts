@@ -48,6 +48,15 @@ export type DbMyListRow = {
 export function mapRowToMediaTitle(row: Partial<DbMyListRow> | null | undefined): MediaTitle | null {
   if (!row || typeof row !== 'object') return null;
 
+  const savedServices = Array.isArray(row.services)
+    ? row.services.filter(
+        (service): service is string => typeof service === 'string' && service.trim().length > 0,
+      )
+    : [];
+  const savedService =
+    row.service && row.service !== NO_SAVED_SERVICE ? row.service : savedServices[0];
+  const resolvedServices = savedServices.length > 0 ? savedServices : savedService ? [savedService] : [];
+
   const candidate: MediaTitle = {
     id: String(row.title_id ?? '').slice(0, 128),
     title: String(row.title ?? '').slice(0, 500),
@@ -55,13 +64,12 @@ export function mapRowToMediaTitle(row: Partial<DbMyListRow> | null | undefined)
     year: Math.max(0, Math.trunc(Number(row.year) || 0)),
     duration: String(row.duration ?? ''),
     genres: Array.isArray(row.genres) ? row.genres.filter((genre): genre is string => typeof genre === 'string') : [],
-    ...(row.catalog_source !== 'tmdb' && !row.title_id?.startsWith('tmdb-')
+    ...(resolvedServices.length > 0
       ? {
-        service: row.service && row.service !== NO_SAVED_SERVICE ? row.service : undefined,
-        ...(Array.isArray(row.services)
-          ? { services: row.services.filter((service): service is string => typeof service === 'string') }
-          : {}),
-      }
+          providerRegion: 'BR' as const,
+          service: savedService,
+          services: resolvedServices,
+        }
       : {}),
     imdbRating: String(row.imdb_rating ?? ''),
     metacriticScore:

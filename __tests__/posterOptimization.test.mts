@@ -151,13 +151,16 @@ test('areWatchedTitleCardPropsEqual and areDrawHistoryCardPropsEqual compare vis
     color: '#182230',
   };
 
+  const onRate = () => {};
   const watchedBase = {
     id: 'tmdb-tv-42',
     title: createTitle({ id: 'tmdb-tv-42', kind: 'Série', tmdbPosterPath: '/tv42.jpg' }),
     drawEntry,
     progressMap: progress,
     userRatingSummary: { titleId: 'tmdb-tv-42', count: 2, average: 4.0 },
+    personalRating: 4,
     onOpen,
+    onRate,
   };
 
   assert.equal(
@@ -167,6 +170,14 @@ test('areWatchedTitleCardPropsEqual and areDrawHistoryCardPropsEqual compare vis
       drawEntry: { ...drawEntry },
     }),
     true,
+  );
+
+  assert.equal(
+    areWatchedTitleCardPropsEqual(watchedBase, {
+      ...watchedBase,
+      personalRating: 0,
+    }),
+    false,
   );
 
   assert.equal(

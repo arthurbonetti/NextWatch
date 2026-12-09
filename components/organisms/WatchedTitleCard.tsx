@@ -5,7 +5,6 @@ import Animated from 'react-native-reanimated';
 
 import { AppText } from '@/components/atoms/AppText';
 import { TitleArtwork } from '@/components/atoms/TitleArtwork';
-import { isSerialTitle } from '@/constants/catalog';
 import { Theme } from '@/constants/theme';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useTitleSeriesMetadata } from '@/hooks/useCatalog';
@@ -20,6 +19,7 @@ import {
 import { TMDB_CARD_POSTER_SIZE } from '@/utils/tmdbImage';
 import {
   countWatchedSeriesEpisodes,
+  isWatchedEntrySerial,
   SeriesProgressMap,
   summarizeWatchedProgress,
 } from '@/utils/watchedProgress';
@@ -30,26 +30,35 @@ export type WatchedTitleCardProps = {
   drawEntry?: DrawHistoryEntry;
   progressMap?: SeriesProgressMap;
   userRatingSummary?: TitleRatingSummary | null;
+  personalRating?: number | null;
   onOpen: (id: string) => void;
+  onRate?: (id: string, titleName: string) => void;
 };
 
-/** Card de obra assistida ou em andamento com badges de conclusão e barra de progresso. */
+function formatShortDrawDate(isoDate?: string): string | null {
+  if (!isoDate) return null;
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const day = String(parsed.getDate()).padStart(2, '0');
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}`;
+}
+
+/** Card de obra assistida ou em andamento com nota pessoal, badges e barra de progresso. */
 export const WatchedTitleCard = memo(function WatchedTitleCard({
   id,
   title,
   drawEntry,
   progressMap,
   userRatingSummary,
+  personalRating,
   onOpen,
+  onRate,
 }: WatchedTitleCardProps) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
-  const isSerial = title
-    ? isSerialTitle(title)
-    : drawEntry?.kind === 'Série' ||
-      (drawEntry?.kind === 'Anime' && !id.startsWith('tmdb-movie-')) ||
-      id.startsWith('tmdb-tv-');
+  const isSerial = isWatchedEntrySerial({ id, title, drawEntry, progressMap });
 
   const seriesMetadata = useTitleSeriesMetadata(title?.id ?? id, isSerial);
   const totalEpisodes = seriesMetadata?.totalEpisodes ?? null;
@@ -60,7 +69,7 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
   const isFromRoulette = Boolean(drawEntry && drawEntry.acao === 'assistiu');
   const displayTitle = title?.title ?? drawEntry?.title ?? 'Título indisponível';
   const displayKind = title?.kind ?? drawEntry?.kind;
-  const displayMeta = title
+  const baseMeta = title
     ? (title.year > 0 ? `${title.year} · ${title.kind}` : title.kind)
     : (displayKind ?? '');
   const posterPath = title?.tmdbPosterPath ?? drawEntry?.tmdbPosterPath;
@@ -71,74 +80,110 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
     isSerial && watchedEpisodesCount > 0
       ? `${totalEpisodes && totalEpisodes > 0 ? `${Math.min(watchedEpisodesCount, totalEpisodes)}/${totalEpisodes}` : watchedEpisodesCount} ep.`
       : null;
+  const completedMeta = summary.completed
+    ? [baseMeta, completedEpisodesLabel].filter(Boolean).join(' · ')
+    : baseMeta;
+
   const showRouletteTag = isFromRoulette && (!isSerial || watchedEpisodesCount === 0);
+  const rouletteDate = showRouletteTag ? formatShortDrawDate(drawEntry?.sorteadoEm) : null;
   const hasCommunityRatings = hasCommunityRating(userRatingSummary);
   const communityRatingText = formatUserRatingOutOfFive(userRatingSummary);
+  const hasPersonalRating = personalRating !== null && personalRating !== undefined;
 
   const handleOpen = useCallback(() => {
     onOpen(id);
   }, [id, onOpen]);
 
+  const handleRate = useCallback(() => {
+    onRate?.(id, displayTitle);
+  }, [displayTitle, id, onRate]);
+
   return (
-    <Pressable
-      style={({ pressed }) => [styles.watchedCard, pressed && styles.pressed]}
-      onPress={handleOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`Abrir detalhes de ${displayTitle}, ${summary.completed ? 'Concluído' : `Em andamento, ${summary.label}`}${!summary.completed && summary.percent !== null ? `, ${summary.percent}%` : ''}`}>
-      <View style={[styles.watchedPoster, { backgroundColor: cardColor }]}>
-        <Animated.View sharedTransitionTag={`title-poster-${id}`} style={StyleSheet.absoluteFill}>
-          <TitleArtwork
-            id={id}
-            variant="poster"
-            size={TMDB_CARD_POSTER_SIZE}
-            posterPath={posterPath}
-            backdropPath={backdropPath}
-            fallback={
-              <MaterialIcons
-                name={title?.icon ?? (isSerial ? 'live-tv' : 'movie')}
-                size={22}
-                color={colors.textOnNavy}
-              />
-            }
-          />
-        </Animated.View>
-      </View>
+    <View style={styles.watchedCard}>
+      <Pressable
+        style={({ pressed }) => [styles.posterPress, pressed && styles.pressed]}
+        onPress={handleOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`Abrir detalhes de ${displayTitle}, ${summary.completed ? 'Concluído' : `Em andamento, ${summary.label}`}${!summary.completed && summary.percent !== null ? `, ${summary.percent}%` : ''}`}>
+        <View style={[styles.watchedPoster, { backgroundColor: cardColor }]}>
+          <Animated.View sharedTransitionTag={`title-poster-${id}`} style={StyleSheet.absoluteFill}>
+            <TitleArtwork
+              id={id}
+              variant="poster"
+              size={TMDB_CARD_POSTER_SIZE}
+              posterPath={posterPath}
+              backdropPath={backdropPath}
+              fallback={
+                <MaterialIcons
+                  name={title?.icon ?? (isSerial ? 'live-tv' : 'movie')}
+                  size={22}
+                  color={colors.textOnNavy}
+                />
+              }
+            />
+          </Animated.View>
+        </View>
+      </Pressable>
 
       <View style={styles.watchedCopy}>
-        <AppText peso="forte" style={styles.watchedTitle} numberOfLines={2}>
-          {displayTitle}
-        </AppText>
-        {Boolean(displayMeta) && (
-          <AppText tipo="legenda" tabular style={styles.watchedMeta} numberOfLines={1}>
-            {displayMeta}
+        <Pressable
+          onPress={handleOpen}
+          style={({ pressed }) => [pressed && styles.pressedText]}
+          accessibilityRole="button"
+          accessibilityLabel={`Abrir ${displayTitle}`}>
+          <AppText peso="forte" style={styles.watchedTitle} numberOfLines={2}>
+            {displayTitle}
           </AppText>
-        )}
+          {Boolean(completedMeta) && (
+            <AppText tipo="legenda" tabular style={styles.watchedMeta} numberOfLines={1}>
+              {completedMeta}
+            </AppText>
+          )}
+        </Pressable>
 
         {summary.completed ? (
           <View style={styles.completedBadgesRow}>
-            <View style={styles.completedBadge}>
-              <MaterialIcons name="check" size={13} color={colors.badgeSuccessText} />
-              <AppText tipo="legenda" peso="forte" style={styles.completedBadgeText}>
-                Concluído
-              </AppText>
-            </View>
-            {completedEpisodesLabel && (
-              <View style={styles.episodesCountBadge}>
-                <AppText tipo="legenda" peso="forte" tabular style={styles.episodesCountText}>
-                  {completedEpisodesLabel}
+            {onRate && (
+              <Pressable
+                onPress={handleRate}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  hasPersonalRating ? styles.personalRatingBadge : styles.rateActionBadge,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  hasPersonalRating
+                    ? `Alterar sua nota ${personalRating} de 5 para ${displayTitle}`
+                    : `Avaliar ${displayTitle}`
+                }>
+                <MaterialIcons
+                  name={hasPersonalRating ? 'star' : 'star-border'}
+                  size={12}
+                  color={hasPersonalRating ? colors.badgeAccentText : colors.textSecondary}
+                />
+                <AppText
+                  tipo="legenda"
+                  peso="forte"
+                  tabular
+                  style={hasPersonalRating ? styles.personalRatingText : styles.rateActionText}>
+                  {hasPersonalRating ? `Sua nota ${personalRating}/5` : 'Avaliar'}
                 </AppText>
-              </View>
+              </Pressable>
             )}
             {showRouletteTag && (
-              <View style={styles.rouletteBadge}>
+              <Pressable onPress={handleOpen} style={styles.rouletteBadge} accessible={false}>
                 <MaterialIcons name="casino" size={12} color={colors.badgeAccentText} />
-                <AppText tipo="legenda" peso="forte" style={styles.rouletteBadgeText}>
-                  Roleta
+                <AppText tipo="legenda" peso="forte" tabular style={styles.rouletteBadgeText}>
+                  {rouletteDate ? `Roleta · ${rouletteDate}` : 'Roleta'}
                 </AppText>
-              </View>
+              </Pressable>
             )}
             {hasCommunityRatings && (
-              <View style={[styles.communityBadge, styles.communityBadgeFilled]}>
+              <Pressable
+                onPress={handleOpen}
+                style={[styles.communityBadge, styles.communityBadgeFilled]}
+                accessible={false}>
                 <MaterialIcons
                   name="people"
                   size={12}
@@ -151,11 +196,14 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
                   style={styles.communityBadgeTextFilled}>
                   {communityRatingText}
                 </AppText>
-              </View>
+              </Pressable>
             )}
           </View>
         ) : (
-          <View style={styles.progressBlock}>
+          <Pressable
+            onPress={handleOpen}
+            style={styles.progressBlock}
+            accessible={false}>
             <View style={styles.progressHeader}>
               <View style={styles.progressLabelRow}>
                 <View style={styles.inProgressBadge}>
@@ -201,17 +249,24 @@ export const WatchedTitleCard = memo(function WatchedTitleCard({
                 />
               </View>
             )}
-          </View>
+          </Pressable>
         )}
       </View>
 
-      <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
-    </Pressable>
+      <Pressable
+        onPress={handleOpen}
+        hitSlop={8}
+        style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}
+        accessible={false}>
+        <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+      </Pressable>
+    </View>
   );
 }, areWatchedTitleCardPropsEqual);
 
 const createStyles = (theme: Theme) => ({
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
+  pressedText: { opacity: 0.78 },
   watchedCard: {
     minHeight: 104,
     flexDirection: 'row' as const,
@@ -224,10 +279,13 @@ const createStyles = (theme: Theme) => ({
     marginBottom: 10,
     gap: 12,
   },
+  posterPress: {
+    borderRadius: 10,
+  },
   watchedPoster: {
-    width: 64,
-    height: 86,
-    borderRadius: 11,
+    width: 56,
+    height: 84,
+    borderRadius: 10,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     overflow: 'hidden' as const,
@@ -248,26 +306,33 @@ const createStyles = (theme: Theme) => ({
     gap: 6,
     marginTop: 8,
   },
-  completedBadge: {
+  personalRatingBadge: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 4,
     borderRadius: 8,
-    backgroundColor: theme.colors.badgeSuccessBg,
+    borderWidth: 1,
+    borderColor: theme.colors.badgeAccentBorder,
+    backgroundColor: theme.colors.badgeAccentBg,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 3.5,
   },
-  completedBadgeText: {
-    color: theme.colors.badgeSuccessText,
+  personalRatingText: {
+    color: theme.colors.badgeAccentText,
     fontSize: 11.5,
   },
-  episodesCountBadge: {
+  rateActionBadge: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 4,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
     backgroundColor: theme.colors.bgSurfaceAlt,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
   },
-  episodesCountText: {
+  rateActionText: {
     color: theme.colors.textSecondary,
     fontSize: 11.5,
   },
@@ -278,7 +343,7 @@ const createStyles = (theme: Theme) => ({
     borderRadius: 8,
     backgroundColor: theme.colors.badgeAccentBg,
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 3.5,
   },
   rouletteBadgeText: {
     color: theme.colors.badgeAccentText,
@@ -290,7 +355,7 @@ const createStyles = (theme: Theme) => ({
     gap: 4,
     borderRadius: 8,
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 3.5,
   },
   communityBadgeFilled: {
     backgroundColor: theme.colors.badgeAccentBg,
@@ -298,6 +363,12 @@ const createStyles = (theme: Theme) => ({
   communityBadgeTextFilled: {
     color: theme.colors.badgeAccentText,
     fontSize: 11.5,
+  },
+  chevronButton: {
+    width: 28,
+    height: 44,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   progressBlock: { marginTop: 9, gap: 5 },
   progressHeader: {

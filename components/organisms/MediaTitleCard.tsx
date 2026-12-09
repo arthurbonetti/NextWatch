@@ -56,6 +56,14 @@ export const MediaTitleCard = memo(function MediaTitleCard({
   const metaText = title.year > 0 ? `${title.year} · ${title.kind}` : title.kind;
   const isBookmarkAction = actionIcon === 'bookmark' || actionIcon === 'bookmark-add';
   const confirmedServices = getConfirmedTitleServices(title);
+  const displayServices =
+    confirmedServices.length > 0
+      ? confirmedServices
+      : title.services?.length
+        ? title.services
+        : title.service
+          ? [title.service]
+          : [];
 
   const handleOpen = useCallback(() => {
     onOpen(title);
@@ -93,9 +101,9 @@ export const MediaTitleCard = memo(function MediaTitleCard({
           <AppText tipo="legenda" tabular style={styles.resultMeta} numberOfLines={1}>
             {metaText}
           </AppText>
-          {(confirmedServices.length > 0 || averageRating !== '—' || (showUserRating && hasCommunityRatings)) && (
+          {(displayServices.length > 0 || averageRating !== '—' || (showUserRating && hasCommunityRatings)) && (
             <View style={styles.serviceLine}>
-              <ServiceLogoList services={confirmedServices} size={SERVICE_LOGO_SIZES.badge} maxVisible={3} gap={5} overflowGap={4} />
+              <ServiceLogoList services={displayServices} size={SERVICE_LOGO_SIZES.badge} maxVisible={3} gap={5} overflowGap={4} />
               {averageRating !== '—' && (
                 <View style={styles.ratingBadge} accessibilityLabel={`Nota ${averageRating} de 10`}>
                   <MaterialIcons name="star" size={12} color={colors.accentLink} />
@@ -129,7 +137,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
       <Pressable
         style={({ pressed }) => [styles.actionButton, actionButtonStyle, pressed && styles.pressed]}
         onPress={handleAction}
-        hitSlop={4}
+        hitSlop={6}
         accessibilityRole="button"
         accessibilityState={isBookmarkAction ? { selected: actionIcon === 'bookmark' } : undefined}
         accessibilityLabel={actionLabel}>
@@ -141,7 +149,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
             color={resolvedActionIconColor}
           />
         ) : (
-          <AppIcon name={actionIcon} size={18} color={resolvedActionIconColor} />
+          <AppIcon name={actionIcon} size={20} color={resolvedActionIconColor} />
         )}
       </Pressable>
     </View>
@@ -151,7 +159,7 @@ export const MediaTitleCard = memo(function MediaTitleCard({
 const createStyles = (theme: Theme) => ({
   pressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
   resultCard: {
-    minHeight: 110,
+    minHeight: 104,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     padding: 10,
@@ -169,9 +177,9 @@ const createStyles = (theme: Theme) => ({
     borderRadius: 12,
   },
   poster: {
-    width: 72,
-    height: 92,
-    borderRadius: 12,
+    width: 56,
+    height: 84,
+    borderRadius: 10,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: 7,

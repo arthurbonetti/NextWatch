@@ -128,7 +128,9 @@ export type ComparableWatchedTitleCardProps = {
   drawEntry?: DrawHistoryEntry;
   progressMap?: SeriesProgressMap;
   userRatingSummary?: TitleRatingSummary | null;
+  personalRating?: number | null;
   onOpen: (id: string) => void;
+  onRate?: (id: string, titleName: string) => void;
 };
 
 /**
@@ -141,7 +143,9 @@ export function areWatchedTitleCardPropsEqual(
   return (
     prev.id === next.id &&
     prev.progressMap === next.progressMap &&
+    prev.personalRating === next.personalRating &&
     prev.onOpen === next.onOpen &&
+    prev.onRate === next.onRate &&
     areRatingSummariesEqual(prev.userRatingSummary, next.userRatingSummary) &&
     areMediaTitleCardFieldsEqual(prev.title, next.title) &&
     areDrawHistoryEntriesEqual(prev.drawEntry, next.drawEntry)
