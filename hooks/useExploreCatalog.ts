@@ -36,6 +36,7 @@ export const EXPLORE_SORT_OPTIONS: { value: SortOption; label: string; icon: Mat
   { value: 'rating', label: 'Maior nota', icon: 'star' },
   { value: 'year', label: 'Mais recentes', icon: 'schedule' },
   { value: 'title', label: 'A–Z', icon: 'sort-by-alpha' },
+  { value: 'title_desc', label: 'Z–A', icon: 'sort-by-alpha' },
 ];
 
 export type ActiveFilterChip = {

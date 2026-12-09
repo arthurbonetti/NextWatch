@@ -83,3 +83,19 @@ test('sortExploreTitles ranks search queries by relevance score first, then popu
     ['exact-2', 'exact', 'partial'],
   );
 });
+
+test('sortExploreTitles orders "title" (A-Z) and "title_desc" (Z-A) deterministically', () => {
+  const b = makeTitle({ id: 'id-2', title: 'Beta' });
+  const a1 = makeTitle({ id: 'id-b', title: 'Alpha' });
+  const a2 = makeTitle({ id: 'id-a', title: 'Alpha' });
+  const c = makeTitle({ id: 'id-3', title: 'Zeta' });
+
+  assert.deepEqual(
+    sortExploreTitles([b, a1, c, a2], 'title').map((item) => item.id),
+    ['id-a', 'id-b', 'id-2', 'id-3'],
+  );
+  assert.deepEqual(
+    sortExploreTitles([b, a1, c, a2], 'title_desc').map((item) => item.id),
+    ['id-3', 'id-2', 'id-a', 'id-b'],
+  );
+});

@@ -1,7 +1,7 @@
 import { getTitleAverageRating } from '../constants/catalog.ts';
 import type { MediaTitle } from '../types/media.ts';
 
-export type ExploreSortOption = 'default' | 'rating' | 'year' | 'title';
+export type ExploreSortOption = 'default' | 'rating' | 'year' | 'title' | 'title_desc';
 
 export type SortExploreTitlesOptions = {
   hasQuery?: boolean;
@@ -64,6 +64,13 @@ export function sortExploreTitles(
 
   if (sortBy === 'title') {
     return [...titles].sort(compareTitleAndId);
+  }
+
+  if (sortBy === 'title_desc') {
+    return [...titles].sort((a, b) => {
+      const titleDiff = b.title.localeCompare(a.title, 'pt-BR');
+      return titleDiff !== 0 ? titleDiff : a.id.localeCompare(b.id);
+    });
   }
 
   if (options?.hasQuery) {
