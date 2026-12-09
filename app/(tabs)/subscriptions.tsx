@@ -14,13 +14,19 @@ import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
 import { SubscriptionEditorModal } from '@/components/organisms/SubscriptionEditorModal';
 import type { Subscription } from '@/types/subscription';
-import { darkColors, Theme, withAlpha } from '@/constants/theme';
+import { Theme, withAlpha } from '@/constants/theme';
 import { useRenewalReminders } from '@/contexts/RenewalRemindersContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useSubscriptions } from '@/hooks/useSubscriptions';
 import { useTabBarClearance } from '@/hooks/useTabBarClearance';
 import { useTabRepress } from '@/hooks/useTabRepress';
 import { formatCurrency } from '@/utils/format';
+import {
+  canScheduleRenewalReminder,
+  getNextBillingSummary,
+  hasValidBillingMonth,
+} from '@/utils/renewalDates';
+import { formatAnnualBillingDate } from '@/utils/subscriptionForm';
 
 export default function SubscriptionsScreen() {
   const { colors } = useTheme();
@@ -35,7 +41,6 @@ export default function SubscriptionsScreen() {
   const [editingSubscription, setEditingSubscription] = useState<Subscription | undefined>();
   const [actionSubscription, setActionSubscription] = useState<Subscription | null>(null);
   const [deletingSubscription, setDeletingSubscription] = useState<Subscription | null>(null);
-  const [showAnnualCost, setShowAnnualCost] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
@@ -60,7 +65,8 @@ export default function SubscriptionsScreen() {
       ),
     [activeSubscriptions],
   );
-  const averagePerService = activeSubscriptions.length > 0 ? monthlyTotal / activeSubscriptions.length : 0;
+  const pausedCount = subscriptions.length - activeSubscriptions.length;
+  const nextBilling = useMemo(() => getNextBillingSummary(activeSubscriptions), [activeSubscriptions]);
 
   if (!source) {
     return (
@@ -103,7 +109,9 @@ export default function SubscriptionsScreen() {
     setEditorOpen(false);
   };
 
-  const requestedReminders = activeSubscriptions.filter(({ renewalAlert }) => renewalAlert);
+  const requestedReminders = activeSubscriptions.filter(
+    (subscription) => subscription.renewalAlert && canScheduleRenewalReminder(subscription),
+  );
   const hasUnscheduledReminders = requestedReminders.some(({ id }) => !reminders.scheduledIds.includes(id));
   let reminderNotice: string | null = null;
   let reminderAction: { label: string; run: () => void } | undefined;
@@ -218,7 +226,6 @@ export default function SubscriptionsScreen() {
           <>
             <FadeInBlock delay={35}>
               <View style={styles.totalCard}>
-                <View style={styles.totalGlow} />
                 <View style={styles.totalTopline}>
                   <View style={styles.totalIcon}><AppIcon name="account-balance-wallet" size={20} color={colors.accentPrimary} /></View>
                   <AppText tipo="legenda" peso="forte" style={styles.totalLabel}>GASTO MENSAL ATIVO</AppText>
@@ -239,58 +246,69 @@ export default function SubscriptionsScreen() {
                 </View>
                 <View style={styles.totalFooter}>
                   {activeSubscriptions.length > 0 ? (
-                    <>
-                      <AppText tipo="legenda" style={styles.totalHint}>Projeções e média</AppText>
-                      <Pressable
-                        onPress={() => setShowAnnualCost((value) => !value)}
-                        hitSlop={10}
-                        style={({ pressed }) => [styles.costLink, pressed && styles.pressed]}
-                        accessibilityRole="button"
-                        accessibilityState={{ expanded: showAnnualCost }}>
-                        <AppText tipo="legenda" peso="forte" style={styles.costLinkText}>
-                          {showAnnualCost ? 'Ocultar projeções' : 'Ver projeções'}
+                    <View style={styles.metricsRow}>
+                      <View style={styles.metricColumn}>
+                        <AppText tipo="legenda" style={styles.metricLabel}>Próxima cobrança</AppText>
+                        <AppText peso="forte" tabular numberOfLines={1} style={styles.metricValue}>
+                          {nextBilling
+                            ? (() => {
+                                const now = new Date();
+                                const sameMonth =
+                                  nextBilling.date.getMonth() === now.getMonth() &&
+                                  nextBilling.date.getFullYear() === now.getFullYear();
+                                const when = sameMonth
+                                  ? `Dia ${nextBilling.day}`
+                                  : formatAnnualBillingDate(
+                                      nextBilling.date.getDate(),
+                                      nextBilling.date.getMonth() + 1,
+                                    );
+                                return `${when} · ${formatCurrency(nextBilling.amount)}`;
+                              })()
+                            : 'Sem data definida'}
                         </AppText>
-                        <MaterialIcons name={showAnnualCost ? 'expand-less' : 'expand-more'} size={16} color={colors.accentPrimary} />
-                      </Pressable>
-                    </>
+                      </View>
+                      <View style={styles.metricDivider} />
+                      <View style={styles.metricColumn}>
+                        <AppText tipo="legenda" style={styles.metricLabel}>Em 12 meses</AppText>
+                        <AppText peso="forte" tabular style={styles.metricValue}>
+                          {formatCurrency(monthlyTotal * 12)}
+                        </AppText>
+                      </View>
+                    </View>
                   ) : (
                     <AppText tipo="legenda" style={styles.totalHint}>Nenhuma assinatura ativa no momento</AppText>
                   )}
                 </View>
-                {activeSubscriptions.length > 0 && showAnnualCost && (
-                  <View style={styles.annualBreakdown}>
-                    <View style={styles.breakdownRow}>
-                      <AppText tipo="legenda" style={styles.annualText}>Média por serviço ativo</AppText>
-                      <AppText tipo="legenda" peso="forte" tabular style={styles.annualValue}>{formatCurrency(averagePerService)}</AppText>
-                    </View>
-                    <View style={styles.breakdownRow}>
-                      <AppText tipo="legenda" style={styles.annualText}>Em 6 meses</AppText>
-                      <AppText tipo="legenda" peso="forte" tabular style={styles.annualValue}>{formatCurrency(monthlyTotal * 6)}</AppText>
-                    </View>
-                    <View style={styles.breakdownRow}>
-                      <AppText tipo="legenda" style={styles.annualText}>Em 12 meses</AppText>
-                      <AppText tipo="legenda" peso="forte" tabular style={styles.annualValue}>{formatCurrency(monthlyTotal * 12)}</AppText>
-                    </View>
-                  </View>
-                )}
               </View>
             </FadeInBlock>
 
             <FadeInBlock delay={70}>
               <View style={styles.sectionHeader}>
                 <AppText headingLevel={2} tipo="subtitulo" peso="forte" style={styles.sectionTitle}>Seus serviços</AppText>
-                <AppText tipo="legenda" peso="medio" tabular numberOfLines={1} style={styles.countText}>
-                  {subscriptions.length} {subscriptions.length === 1 ? 'serviço' : 'serviços'}
-                </AppText>
+                {pausedCount > 0 && (
+                  <AppText tipo="legenda" peso="medio" tabular numberOfLines={1} style={styles.countText}>
+                    {pausedCount} {pausedCount === 1 ? 'pausada' : 'pausadas'}
+                  </AppText>
+                )}
               </View>
             </FadeInBlock>
 
             {sortedSubscriptions.map((subscription, index) => {
               const hasPrice = Number.isFinite(subscription.monthlyPrice) && subscription.monthlyPrice > 0;
+              const isAnnual = subscription.billingCycle === 'annual';
               const hasBillingDay =
                 Number.isInteger(subscription.billingDay) &&
                 subscription.billingDay >= 1 &&
                 subscription.billingDay <= 31;
+              const hasAnnualDate = isAnnual && hasBillingDay && hasValidBillingMonth(subscription.billingMonth);
+              const canRemind = canScheduleRenewalReminder(subscription);
+              const billingBadgeLabel = isAnnual
+                ? hasAnnualDate
+                  ? `Renovação ${formatAnnualBillingDate(subscription.billingDay, subscription.billingMonth!)}`
+                  : 'Definir renovação'
+                : hasBillingDay
+                  ? `Cobrança dia ${subscription.billingDay}`
+                  : null;
               const planLabel = subscription.priceMode === 'custom'
                 ? 'Valor personalizado'
                 : subscription.priceMode === 'plan' && subscription.planName
@@ -302,36 +320,37 @@ export default function SubscriptionsScreen() {
                     <Pressable
                       style={({ pressed }) => [
                         styles.cardTopRow,
-                        !subscription.active && styles.cardTopRowInactive,
                         pressed && styles.pressed,
                       ]}
                       onPress={() => setActionSubscription(subscription)}
                       accessibilityRole="button"
                       accessibilityLabel={`Opções da assinatura ${subscription.provider}`}>
-                      <ServiceLogo name={subscription.provider} size={SERVICE_LOGO_SIZES.card} />
-                      <View style={styles.serviceInfo}>
-                        <View style={styles.cardTextRow}>
-                          <AppText peso="forte" style={[styles.cardTitle, styles.cardLeftText]} numberOfLines={1}>
-                            {subscription.provider}
-                          </AppText>
-                          {hasPrice && (
-                            <AppText peso="forte" tabular style={styles.cardTitle}>
-                              {formatCurrency(subscription.monthlyPrice)}
+                      <View style={[styles.cardMainContent, !subscription.active && styles.cardMainContentInactive]}>
+                        <ServiceLogo name={subscription.provider} size={SERVICE_LOGO_SIZES.card} />
+                        <View style={styles.serviceInfo}>
+                          <View style={styles.cardTextRow}>
+                            <AppText peso="forte" style={[styles.cardTitle, styles.cardLeftText]} numberOfLines={1}>
+                              {subscription.provider}
                             </AppText>
-                          )}
-                        </View>
-                        {(planLabel || hasPrice) && (
-                          <View style={[styles.cardTextRow, styles.cardCaptionRow]}>
-                            {planLabel && (
-                              <AppText tipo="legenda" tabular style={[styles.cardCaption, styles.cardLeftText]} numberOfLines={1}>
-                                {planLabel}
+                            {hasPrice && (
+                              <AppText peso="forte" tabular style={styles.cardTitle}>
+                                {formatCurrency(subscription.monthlyPrice)}
                               </AppText>
                             )}
-                            {hasPrice && (
-                              <AppText tipo="legenda" style={styles.cardCaption} numberOfLines={1}>por mês</AppText>
-                            )}
                           </View>
-                        )}
+                          {(planLabel || hasPrice) && (
+                            <View style={[styles.cardTextRow, styles.cardCaptionRow]}>
+                              {planLabel && (
+                                <AppText tipo="legenda" tabular style={[styles.cardCaption, styles.cardLeftText]} numberOfLines={1}>
+                                  {planLabel}
+                                </AppText>
+                              )}
+                              {hasPrice && (
+                                <AppText tipo="legenda" style={styles.cardCaption} numberOfLines={1}>por mês</AppText>
+                              )}
+                            </View>
+                          )}
+                        </View>
                       </View>
                       <MaterialIcons name="more-horiz" size={20} color={colors.textMuted} />
                     </Pressable>
@@ -340,29 +359,30 @@ export default function SubscriptionsScreen() {
 
                     <View style={styles.cardBottomRow}>
                       <View style={styles.badgesRow}>
-                        <View style={[styles.statusPill, subscription.active ? styles.statusPillActive : styles.statusPillPaused]}>
-                          <View style={[styles.statusDot, subscription.active ? styles.statusDotActive : styles.statusDotPaused]} />
-                          <AppText tipo="legenda" peso="forte" style={subscription.active ? styles.statusTextActive : styles.statusTextPaused}>
-                            {subscription.active ? 'Ativa' : 'Pausada'}
+                        {subscription.active ? (
+                          <>
+                            {billingBadgeLabel && (
+                              <View style={[styles.infoBadge, styles.billingBadge]}>
+                                <MaterialIcons name="calendar-today" size={14} color={colors.badgeNeutralText} />
+                                <AppText tipo="legenda" peso="forte" tabular style={[styles.infoBadgeText, styles.billingBadgeText]}>
+                                  {billingBadgeLabel}
+                                </AppText>
+                              </View>
+                            )}
+
+                            {subscription.renewalAlert && canRemind && (
+                              <View style={[styles.infoBadge, styles.reminderBadge]}>
+                                <MaterialIcons name="notifications-none" size={14} color={colors.savedActiveText} />
+                                <AppText tipo="legenda" peso="forte" tabular style={[styles.infoBadgeText, styles.reminderText]}>
+                                  {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
+                                </AppText>
+                              </View>
+                            )}
+                          </>
+                        ) : (
+                          <AppText tipo="legenda" peso="medio" style={styles.pausedBillingText}>
+                            Cobrança suspensa
                           </AppText>
-                        </View>
-
-                        {subscription.active && hasBillingDay && (
-                          <View style={[styles.infoBadge, styles.billingBadge]}>
-                            <MaterialIcons name="calendar-today" size={14} color={colors.badgeNeutralText} />
-                            <AppText tipo="legenda" peso="forte" tabular style={[styles.infoBadgeText, styles.billingBadgeText]}>
-                              Cobrança dia {subscription.billingDay}
-                            </AppText>
-                          </View>
-                        )}
-
-                        {subscription.active && subscription.renewalAlert && (
-                          <View style={[styles.infoBadge, styles.reminderBadge]}>
-                            <MaterialIcons name="notifications-none" size={14} color={colors.savedActiveText} />
-                            <AppText tipo="legenda" peso="forte" tabular style={[styles.infoBadgeText, styles.reminderText]}>
-                              {subscription.alertDays} {subscription.alertDays === 1 ? 'dia' : 'dias'} antes
-                            </AppText>
-                          </View>
                         )}
                       </View>
 
@@ -405,7 +425,11 @@ export default function SubscriptionsScreen() {
                       ? `${formatCurrency(actionSubscription.monthlyPrice)}/mês`
                       : null,
                     Number.isInteger(actionSubscription.billingDay) && actionSubscription.billingDay >= 1 && actionSubscription.billingDay <= 31
-                      ? `Cobrança dia ${actionSubscription.billingDay}`
+                      ? actionSubscription.billingCycle === 'annual'
+                        ? hasValidBillingMonth(actionSubscription.billingMonth)
+                          ? `Renovação ${formatAnnualBillingDate(actionSubscription.billingDay, actionSubscription.billingMonth)}`
+                          : 'Renovação anual sem data'
+                        : `Cobrança dia ${actionSubscription.billingDay}`
                       : null,
                     actionSubscription.active ? 'Ativa' : 'Pausada',
                   ]
@@ -491,31 +515,30 @@ const createStyles = (theme: Theme) => ({
   headerActionBtn: { minHeight: theme.touchTarget.min, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 5, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 13, backgroundColor: theme.colors.accentPrimary },
   headerActionText: { color: theme.colors.textOnAccent, fontSize: 13 },
   totalCard: { overflow: 'hidden' as const, borderRadius: 20, borderWidth: 1, borderColor: theme.colors.heroBorder, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 16, backgroundColor: theme.colors.heroBg, marginBottom: 26 },
-  totalGlow: { position: 'absolute' as const, width: 190, height: 190, borderRadius: 95, top: -120, right: -40, backgroundColor: withAlpha(theme.colors.accentPrimary, 0.12) },
   totalTopline: { flexDirection: 'row' as const, alignItems: 'center' as const },
   totalIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: theme.colors.navyMuted, alignItems: 'center' as const, justifyContent: 'center' as const, marginRight: 10 },
   totalLabel: { color: theme.colors.accentPrimary, letterSpacing: 1, flex: 1 },
-  activeBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: withAlpha(darkColors.successText, 0.18) },
-  activeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: darkColors.successText },
-  activeText: { color: darkColors.successText, fontSize: 11 },
+  activeBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: theme.colors.navyMuted, borderWidth: 1, borderColor: theme.colors.cardBorderOverlay },
+  activeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.accentPrimary },
+  activeText: { color: theme.colors.textOnNavy, fontSize: 11 },
   totalValueRow: { flexDirection: 'row' as const, alignItems: 'baseline' as const, gap: 6, marginTop: 12, marginBottom: 12 },
   totalValue: { color: theme.colors.textOnNavy, fontSize: 32, lineHeight: 44, includeFontPadding: false },
   totalCurrency: { color: withAlpha(theme.colors.textOnNavy, 0.75), fontSize: 19, lineHeight: 26, includeFontPadding: false },
-  totalFooter: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, borderTopWidth: 1, borderTopColor: theme.colors.cardBorderOverlay, paddingTop: 12 },
+  totalFooter: { borderTopWidth: 1, borderTopColor: theme.colors.cardBorderOverlay, paddingTop: 12 },
   totalHint: { color: theme.colors.textOnNavyMuted, fontSize: 12 },
-  costLink: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 4, paddingVertical: 2 },
-  costLinkText: { color: theme.colors.accentPrimary, fontSize: 12 },
-  annualBreakdown: { gap: 8, marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: theme.colors.cardOverlaySubtle },
-  breakdownRow: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const },
-  annualText: { color: theme.colors.textOnNavyMuted, fontSize: 12 },
-  annualValue: { color: theme.colors.textOnNavy, fontSize: 13 },
+  metricsRow: { flexDirection: 'row' as const, alignItems: 'center' as const },
+  metricColumn: { flex: 1, gap: 2 },
+  metricDivider: { width: 1, alignSelf: 'stretch' as const, backgroundColor: theme.colors.cardBorderOverlay, marginHorizontal: 14 },
+  metricLabel: { color: theme.colors.textOnNavyMuted, fontSize: 12 },
+  metricValue: { color: theme.colors.textOnNavy, fontSize: 15, lineHeight: 20 },
   sectionHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 10, marginBottom: 13 },
   sectionTitle: { color: theme.colors.textPrimary, fontSize: 18, lineHeight: 23 },
   countText: { flexShrink: 0, color: theme.colors.textSecondary, fontSize: 13 },
   subscriptionCard: { borderRadius: 18, borderWidth: 1, borderColor: theme.colors.borderSubtle, backgroundColor: theme.colors.bgSurface, paddingHorizontal: 14, paddingTop: 16, paddingBottom: 7, marginBottom: 12 },
   subscriptionInactive: { backgroundColor: theme.colors.bgSurfaceAlt },
   cardTopRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, minHeight: 58, paddingVertical: 7 },
-  cardTopRowInactive: { opacity: 0.78 },
+  cardMainContent: { flex: 1, minWidth: 0, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },
+  cardMainContentInactive: { opacity: 0.58 },
   serviceInfo: { flex: 1, minWidth: 0, gap: 2 },
   cardTextRow: { flexDirection: 'row' as const, alignItems: 'baseline' as const, justifyContent: 'flex-end' as const, gap: 12 },
   cardCaptionRow: { alignItems: 'flex-start' as const },
@@ -525,14 +548,7 @@ const createStyles = (theme: Theme) => ({
   cardDivider: { height: 1, backgroundColor: theme.colors.borderSubtle, marginTop: 13, marginBottom: 3 },
   cardBottomRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8, minHeight: 44 },
   badgesRow: { flexDirection: 'row' as const, alignItems: 'center' as const, flexWrap: 'wrap' as const, gap: 6, flex: 1, minWidth: 0, paddingVertical: 6 },
-  statusPill: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 0, gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
-  statusPillActive: { backgroundColor: theme.colors.badgeSuccessBg, borderWidth: 1, borderColor: theme.colors.badgeSuccessBorder },
-  statusPillPaused: { backgroundColor: theme.colors.badgeNeutralBg, borderWidth: 1, borderColor: theme.colors.badgeNeutralBorder },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusDotActive: { backgroundColor: theme.colors.badgeSuccessText },
-  statusDotPaused: { backgroundColor: theme.colors.badgeNeutralDot },
-  statusTextActive: { color: theme.colors.badgeSuccessText, fontSize: 12 },
-  statusTextPaused: { color: theme.colors.badgeNeutralText, fontSize: 12 },
+  pausedBillingText: { color: theme.colors.textMuted, fontSize: 12 },
   infoBadge: { flexDirection: 'row' as const, alignItems: 'center' as const, flexShrink: 1, minWidth: 0, gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   infoBadgeText: { fontSize: 12, flexShrink: 1 },
   reminderBadge: { backgroundColor: theme.colors.savedActiveBg },
