@@ -26,6 +26,7 @@ type DbStreamingPlanRow = {
 type DbJoinedPlan = {
   id?: string;
   name?: string;
+  billing_cycle?: string;
   monthly_price?: number | string;
   is_active?: boolean;
 };
@@ -38,6 +39,7 @@ type DbSubscriptionRow = {
   price_mode: string;
   monthly_price: number | string;
   billing_day: number;
+  billing_month: number | null;
   active: boolean;
   renewal_alert: boolean;
   alert_days: number;
@@ -82,6 +84,17 @@ export function isSubscription(value: unknown): value is Subscription {
     item.priceMode === undefined ||
     item.priceMode === 'plan' ||
     item.priceMode === 'custom';
+  const validBillingCycle =
+    item.billingCycle === undefined ||
+    item.billingCycle === 'monthly' ||
+    item.billingCycle === 'annual';
+  const validBillingMonth =
+    item.billingMonth === undefined ||
+    item.billingMonth === null ||
+    (typeof item.billingMonth === 'number' &&
+      Number.isInteger(item.billingMonth) &&
+      item.billingMonth >= 1 &&
+      item.billingMonth <= 12);
 
   return (
     typeof item.id === 'string' &&
@@ -93,6 +106,8 @@ export function isSubscription(value: unknown): value is Subscription {
     validPlanId &&
     validPlanName &&
     validPriceMode &&
+    validBillingCycle &&
+    validBillingMonth &&
     typeof item.monthlyPrice === 'number' &&
     Number.isFinite(item.monthlyPrice) &&
     item.monthlyPrice > 0 &&
@@ -137,6 +152,16 @@ function mapRowToSubscription(row: Partial<DbSubscriptionRow>): Subscription | n
     joinedPlanRaw && typeof joinedPlanRaw.name === 'string' && joinedPlanRaw.name.trim()
       ? joinedPlanRaw.name.trim().slice(0, 80)
       : null;
+  const billingCycle =
+    priceMode === 'plan' && joinedPlanRaw?.billing_cycle === 'annual' ? 'annual' : 'monthly';
+  const rawBillingMonth = Number(row.billing_month);
+  const billingMonth =
+    billingCycle === 'annual' &&
+    Number.isInteger(rawBillingMonth) &&
+    rawBillingMonth >= 1 &&
+    rawBillingMonth <= 12
+      ? rawBillingMonth
+      : null;
 
   const mapped: Subscription = {
     id: String(row.subscription_id ?? '').slice(0, 128),
@@ -144,8 +169,10 @@ function mapRowToSubscription(row: Partial<DbSubscriptionRow>): Subscription | n
     planId,
     planName,
     priceMode,
+    billingCycle,
     monthlyPrice: Math.min(MAX_MONTHLY_PRICE, Math.max(0.01, Number(effectivePrice) || 0)),
     billingDay: Math.min(31, Math.max(1, Math.trunc(Number(row.billing_day) || 1))),
+    billingMonth,
     active: Boolean(row.active),
     renewalAlert: Boolean(row.renewal_alert),
     alertDays: row.alert_days === 1 || row.alert_days === 3 || row.alert_days === 7 ? row.alert_days : 3,
@@ -183,7 +210,7 @@ export async function fetchSubscriptions(userId: string, signal: AbortSignal): P
 
   const { data, error } = await client
     .from(TABLE_NAME)
-    .select('*, streaming_plans(id, name, monthly_price, is_active)')
+    .select('*, streaming_plans(id, name, billing_cycle, monthly_price, is_active)')
     .eq('user_id', userId)
     .abortSignal(signal);
 
@@ -214,6 +241,10 @@ export async function upsertSubscription(
         price_mode: priceMode,
         monthly_price: sub.monthlyPrice,
         billing_day: sub.billingDay,
+        billing_month:
+          sub.billingCycle === 'annual' && typeof sub.billingMonth === 'number'
+            ? sub.billingMonth
+            : null,
         active: sub.active,
         renewal_alert: sub.renewalAlert,
         alert_days: sub.alertDays,

@@ -71,7 +71,7 @@ test('the renewal preference keeps its lead time when a subscription is paused',
   });
   assert.deepEqual(upsert.mock.calls[0].arguments[0], {
     user_id: 'test-user', subscription_id: 'sub-1', provider: 'Max',
-    plan_id: null, price_mode: 'custom', monthly_price: 39.9, billing_day: 10,
+    plan_id: null, price_mode: 'custom', monthly_price: 39.9, billing_day: 10, billing_month: null,
     renewal_alert: true, alert_days: 7, active: false,
   });
 
@@ -82,8 +82,19 @@ test('the renewal preference keeps its lead time when a subscription is paused',
   });
   assert.deepEqual(upsert.mock.calls[1].arguments[0], {
     user_id: 'test-user', subscription_id: 'sub-2', provider: 'Netflix',
-    plan_id: 'netflix-padrao', price_mode: 'plan', monthly_price: 51.9, billing_day: 15,
+    plan_id: 'netflix-padrao', price_mode: 'plan', monthly_price: 51.9, billing_day: 15, billing_month: null,
     renewal_alert: false, alert_days: 3, active: true,
+  });
+
+  await upsertSubscription('test-user', {
+    id: 'sub-3', provider: 'Prime Video', planId: 'prime-anual', planName: 'Amazon Prime Anual (12x)',
+    priceMode: 'plan', billingCycle: 'annual', monthlyPrice: 13.9, billingDay: 5, billingMonth: 3,
+    renewalAlert: true, alertDays: 3, active: true,
+  });
+  assert.deepEqual(upsert.mock.calls[2].arguments[0], {
+    user_id: 'test-user', subscription_id: 'sub-3', provider: 'Prime Video',
+    plan_id: 'prime-anual', price_mode: 'plan', monthly_price: 13.9, billing_day: 5, billing_month: 3,
+    renewal_alert: true, alert_days: 3, active: true,
   });
 });
 
@@ -130,10 +141,25 @@ test('fetchSubscriptions resolves updated plan price from joined streaming_plans
                 price_mode: 'plan',
                 monthly_price: 51.9,
                 billing_day: 10,
+                billing_month: null,
                 active: true,
                 renewal_alert: false,
                 alert_days: 3,
-                streaming_plans: { id: 'netflix-padrao', name: 'Padrão', monthly_price: 54.9, is_active: true },
+                streaming_plans: { id: 'netflix-padrao', name: 'Padrão', billing_cycle: 'monthly', monthly_price: 54.9, is_active: true },
+              },
+              {
+                user_id: 'test-user',
+                subscription_id: 'prime-1',
+                provider: 'Prime Video',
+                plan_id: 'prime-anual',
+                price_mode: 'plan',
+                monthly_price: 13.9,
+                billing_day: 18,
+                billing_month: 3,
+                active: true,
+                renewal_alert: true,
+                alert_days: 3,
+                streaming_plans: { id: 'prime-anual', name: 'Amazon Prime Anual (12x)', billing_cycle: 'annual', monthly_price: 13.9, is_active: true },
               },
             ],
             error: null,
@@ -148,11 +174,18 @@ test('fetchSubscriptions resolves updated plan price from joined streaming_plans
   assert.equal(plans[0].monthlyPrice, 54.9);
 
   const subs = await fetchSubscriptions('test-user', signal);
-  assert.equal(subs.length, 1);
+  assert.equal(subs.length, 2);
   assert.equal(subs[0].planId, 'netflix-padrao');
   assert.equal(subs[0].planName, 'Padrão');
   assert.equal(subs[0].priceMode, 'plan');
+  assert.equal(subs[0].billingCycle, 'monthly');
+  assert.equal(subs[0].billingMonth, null);
   assert.equal(subs[0].monthlyPrice, 54.9);
+
+  assert.equal(subs[1].planId, 'prime-anual');
+  assert.equal(subs[1].billingCycle, 'annual');
+  assert.equal(subs[1].billingDay, 18);
+  assert.equal(subs[1].billingMonth, 3);
 });
 
 test('subscription storage reads legacy entries and keeps synchronous snapshots during hydration', async () => {

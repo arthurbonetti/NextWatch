@@ -3,8 +3,11 @@ import test from 'node:test';
 
 import {
   buildValidatedSubscription,
+  formatAnnualBillingDate,
+  formatAnnualBillingDateInput,
   generateSubscriptionId,
   MAX_SUBSCRIPTION_PRICE,
+  parseAnnualBillingDate,
   parseMonthlyPriceInput,
   sanitizeBillingDayInput,
 } from '../utils/subscriptionForm.ts';
@@ -174,4 +177,76 @@ test('buildValidatedSubscription supports automatic plan mode and validates plan
   });
   assert.equal(invalidPlanId.ok, false);
   if (!invalidPlanId.ok) assert.equal(invalidPlanId.field, 'planId');
+});
+
+test('annual billing date helpers format and validate DD/MM including leap day', () => {
+  assert.equal(formatAnnualBillingDateInput('1803'), '18/03');
+  assert.equal(formatAnnualBillingDateInput('18'), '18');
+  assert.equal(formatAnnualBillingDateInput('18/03a9'), '18/03');
+  assert.equal(formatAnnualBillingDate(5, 3), '05/03');
+
+  assert.deepEqual(parseAnnualBillingDate('29/02'), { day: 29, month: 2 });
+  assert.deepEqual(parseAnnualBillingDate('18/03'), { day: 18, month: 3 });
+  assert.equal(parseAnnualBillingDate('30/02'), null);
+  assert.equal(parseAnnualBillingDate('31/04'), null);
+  assert.equal(parseAnnualBillingDate('15/13'), null);
+  assert.equal(parseAnnualBillingDate('18'), null);
+});
+
+test('buildValidatedSubscription validates DD/MM for annual plans and clears billingMonth for monthly plans', () => {
+  const annualOk = buildValidatedSubscription({
+    provider: 'Prime Video',
+    planId: 'prime-anual',
+    planName: 'Amazon Prime Anual (12x)',
+    priceMode: 'plan',
+    billingCycle: 'annual',
+    planMonthlyPrice: 13.9,
+    monthlyPriceInput: '',
+    billingDayInput: '18',
+    annualBillingDateInput: '05/03',
+    renewalAlert: true,
+    alertDays: 3,
+  });
+  assert.equal(annualOk.ok, true);
+  if (annualOk.ok) {
+    assert.equal(annualOk.subscription.billingCycle, 'annual');
+    assert.equal(annualOk.subscription.billingDay, 5);
+    assert.equal(annualOk.subscription.billingMonth, 3);
+  }
+
+  const annualInvalidDate = buildValidatedSubscription({
+    provider: 'Prime Video',
+    planId: 'prime-anual',
+    planName: 'Amazon Prime Anual (12x)',
+    priceMode: 'plan',
+    billingCycle: 'annual',
+    planMonthlyPrice: 13.9,
+    monthlyPriceInput: '',
+    billingDayInput: '18',
+    annualBillingDateInput: '18',
+    renewalAlert: true,
+    alertDays: 3,
+  });
+  assert.equal(annualInvalidDate.ok, false);
+  if (!annualInvalidDate.ok) assert.equal(annualInvalidDate.field, 'billingDay');
+
+  const monthlyClearsMonth = buildValidatedSubscription({
+    provider: 'Prime Video',
+    planId: 'prime-mensal',
+    planName: 'Amazon Prime Mensal',
+    priceMode: 'plan',
+    billingCycle: 'monthly',
+    planMonthlyPrice: 19.9,
+    monthlyPriceInput: '',
+    billingDayInput: '18',
+    annualBillingDateInput: '05/03',
+    renewalAlert: true,
+    alertDays: 3,
+  });
+  assert.equal(monthlyClearsMonth.ok, true);
+  if (monthlyClearsMonth.ok) {
+    assert.equal(monthlyClearsMonth.subscription.billingCycle, 'monthly');
+    assert.equal(monthlyClearsMonth.subscription.billingDay, 18);
+    assert.equal(monthlyClearsMonth.subscription.billingMonth, null);
+  }
 });

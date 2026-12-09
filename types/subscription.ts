@@ -32,8 +32,10 @@ export type Subscription = {
   planId?: string | null;
   planName?: string | null;
   priceMode?: SubscriptionPriceMode;
+  billingCycle?: StreamingPlanBillingCycle;
   monthlyPrice: number;
   billingDay: number;
+  billingMonth?: number | null;
   active: boolean;
   renewalAlert: boolean;
   alertDays: 1 | 3 | 7;

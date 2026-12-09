@@ -83,7 +83,12 @@ export function useSubscriptions() {
 
     return raw.map((sub) => {
       const mode = sub.priceMode ?? (sub.planId ? 'plan' : 'custom');
-      if (mode !== 'plan' || !sub.planId) return sub;
+      if (mode !== 'plan' || !sub.planId) {
+        if (sub.billingCycle === 'annual' || sub.billingMonth != null) {
+          return { ...sub, billingCycle: 'monthly' as const, billingMonth: null };
+        }
+        return sub;
+      }
 
       const plan = plansById.get(sub.planId);
       if (!plan || plan.provider !== sub.provider) return sub;
@@ -92,6 +97,8 @@ export function useSubscriptions() {
         ...sub,
         planName: plan.name,
         priceMode: 'plan' as const,
+        billingCycle: plan.billingCycle,
+        billingMonth: plan.billingCycle === 'annual' ? (sub.billingMonth ?? null) : null,
         monthlyPrice: isLivePlans ? plan.monthlyPrice : sub.monthlyPrice,
       };
     });

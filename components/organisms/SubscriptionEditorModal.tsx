@@ -23,6 +23,8 @@ import { triggerSelectionHaptic } from '@/utils/haptics';
 import { selectionKeyboardProps } from '@/utils/selectionKeyboard';
 import {
   buildValidatedSubscription,
+  formatAnnualBillingDate,
+  formatAnnualBillingDateInput,
   RENEWAL_ALERT_DAY_OPTIONS,
   sanitizeBillingDayInput,
   type SubscriptionFormField,
@@ -59,10 +61,22 @@ export function SubscriptionEditorModal({
     initialSubscription?.planId ?? (initialMode === 'plan' ? initialDefaultPlan?.id ?? null : null),
   );
   const [planMenuOpen, setPlanMenuOpen] = useState(false);
+  const initialIsAnnual = Boolean(
+    initialSubscription &&
+    initialMode === 'plan' &&
+    initialSubscription.billingCycle === 'annual',
+  );
   const [monthlyPrice, setMonthlyPrice] = useState(
     initialSubscription?.monthlyPrice.toFixed(2).replace('.', ',') ?? '',
   );
-  const [billingDay, setBillingDay] = useState(initialSubscription?.billingDay.toString() ?? '');
+  const [billingDay, setBillingDay] = useState(
+    initialSubscription && !initialIsAnnual ? initialSubscription.billingDay.toString() : '',
+  );
+  const [annualBillingDate, setAnnualBillingDate] = useState(
+    initialIsAnnual && typeof initialSubscription?.billingMonth === 'number'
+      ? formatAnnualBillingDate(initialSubscription.billingDay, initialSubscription.billingMonth)
+      : '',
+  );
   const [renewalAlert, setRenewalAlert] = useState(initialSubscription?.renewalAlert ?? false);
   const [alertDays, setAlertDays] = useState<1 | 3 | 7>(initialSubscription?.alertDays ?? 3);
   const [focusedField, setFocusedField] = useState<'price' | 'day' | null>(null);
@@ -96,6 +110,7 @@ export function SubscriptionEditorModal({
     () => providerPlans.find((plan) => plan.id === selectedPlanId) ?? getDefaultPlanForProvider(provider, plans),
     [plans, provider, providerPlans, selectedPlanId],
   );
+  const isAnnualPlan = priceMode === 'plan' && selectedPlan?.billingCycle === 'annual';
 
   const scrollToProvider = useCallback((providerName: string, animated: boolean) => {
     const layout = providerLayoutsRef.current[providerName];
@@ -128,8 +143,18 @@ export function SubscriptionEditorModal({
       setSelectedPlanId(
         initialSubscription?.planId ?? (nextMode === 'plan' ? nextDefaultPlan?.id ?? null : null),
       );
+      const nextIsAnnual = Boolean(
+        initialSubscription &&
+        nextMode === 'plan' &&
+        initialSubscription.billingCycle === 'annual',
+      );
       setMonthlyPrice(initialSubscription?.monthlyPrice.toFixed(2).replace('.', ',') ?? '');
-      setBillingDay(initialSubscription?.billingDay.toString() ?? '');
+      setBillingDay(initialSubscription && !nextIsAnnual ? initialSubscription.billingDay.toString() : '');
+      setAnnualBillingDate(
+        nextIsAnnual && typeof initialSubscription?.billingMonth === 'number'
+          ? formatAnnualBillingDate(initialSubscription.billingDay, initialSubscription.billingMonth)
+          : '',
+      );
       setRenewalAlert(initialSubscription?.renewalAlert ?? false);
       setAlertDays(initialSubscription?.alertDays ?? 3);
       setFocusedField(null);
@@ -188,9 +213,11 @@ export function SubscriptionEditorModal({
       planId: priceMode === 'plan' ? activePlan?.id ?? null : null,
       planName: priceMode === 'plan' ? activePlan?.name ?? null : null,
       priceMode,
+      billingCycle: isAnnualPlan ? 'annual' : 'monthly',
       planMonthlyPrice: activePlan?.monthlyPrice,
       monthlyPriceInput: monthlyPrice,
       billingDayInput: billingDay,
+      annualBillingDateInput: annualBillingDate,
       active: initialSubscription?.active ?? true,
       renewalAlert,
       alertDays,
@@ -418,7 +445,7 @@ export function SubscriptionEditorModal({
 
           <View style={styles.dayField}>
             <AppText nativeID={dayLabelId} tipo="legenda" peso="forte" style={styles.label}>
-              DIA DA COBRANÇA
+              {isAnnualPlan ? 'DATA DA RENOVAÇÃO' : 'DIA DA COBRANÇA'}
             </AppText>
             <View
               style={[
@@ -428,20 +455,34 @@ export function SubscriptionEditorModal({
               ]}>
               <TextInput
                 ref={dayInputRef}
-                value={billingDay}
+                value={isAnnualPlan ? annualBillingDate : billingDay}
                 onChangeText={(value) => {
-                  setBillingDay(sanitizeBillingDayInput(value));
+                  if (isAnnualPlan) {
+                    setAnnualBillingDate(formatAnnualBillingDateInput(value));
+                  } else {
+                    setBillingDay(sanitizeBillingDayInput(value));
+                  }
                   setError('');
                   setErrorField(null);
                 }}
                 onFocus={() => setFocusedField('day')}
                 onBlur={() => setFocusedField((prev) => (prev === 'day' ? null : prev))}
                 keyboardType="number-pad"
-                placeholder="18"
+                placeholder={isAnnualPlan ? '18/03' : '18'}
                 placeholderTextColor={colors.textMuted}
-                accessibilityLabel={Platform.OS === 'web' ? undefined : 'Dia da cobrança'}
+                accessibilityLabel={
+                  Platform.OS === 'web'
+                    ? undefined
+                    : isAnnualPlan
+                      ? 'Data da renovação anual'
+                      : 'Dia da cobrança'
+                }
                 aria-labelledby={Platform.OS === 'web' ? dayLabelId : undefined}
-                accessibilityHint="Dia de cada mês, entre 1 e 31"
+                accessibilityHint={
+                  isAnnualPlan
+                    ? 'Dia e mês da renovação, no formato DD/MM'
+                    : 'Dia de cada mês, entre 1 e 31'
+                }
                 aria-invalid={errorField === 'billingDay'}
                 {...({
                   'aria-describedby':
@@ -451,10 +492,10 @@ export function SubscriptionEditorModal({
                 } as object)}
                 style={styles.input}
                 selectionColor={colors.accentLink}
-                maxLength={2}
+                maxLength={isAnnualPlan ? 5 : 2}
               />
               <AppText nativeID={daySuffixId} tipo="legenda" style={styles.daySuffix}>
-                de cada mês
+                {isAnnualPlan ? 'todo ano' : 'de cada mês'}
               </AppText>
             </View>
           </View>
@@ -470,7 +511,9 @@ export function SubscriptionEditorModal({
               <AppText tipo="legenda" style={styles.helper}>
                 {supported
                   ? permission === 'granted'
-                    ? 'Receba uma notificação às 9h, antes da cobrança de uma assinatura ativa.'
+                    ? isAnnualPlan
+                      ? 'Receba uma notificação às 9h, antes da renovação anual de uma assinatura ativa.'
+                      : 'Receba uma notificação às 9h, antes da cobrança de uma assinatura ativa.'
                     : 'Para receber o aviso às 9h, salve esta preferência e permita as notificações no painel Assinaturas.'
                   : 'Salve a preferência para receber o lembrete no app instalado para Android ou iOS.'}
               </AppText>

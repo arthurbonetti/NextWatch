@@ -1,5 +1,6 @@
 import {
   SUBSCRIPTION_PROVIDER_NAMES,
+  type StreamingPlanBillingCycle,
   type Subscription,
   type SubscriptionPriceMode,
 } from '../types/subscription.ts';
@@ -17,9 +18,11 @@ export type BuildValidatedSubscriptionInput = {
   planId?: string | null;
   planName?: string | null;
   priceMode?: SubscriptionPriceMode;
+  billingCycle?: StreamingPlanBillingCycle;
   planMonthlyPrice?: number;
   monthlyPriceInput: string;
   billingDayInput: string;
+  annualBillingDateInput?: string;
   active?: boolean;
   renewalAlert: boolean;
   alertDays: 1 | 3 | 7;
@@ -56,6 +59,41 @@ export function generateSubscriptionId(providerName: string): string {
  */
 export function sanitizeBillingDayInput(value: string): string {
   return value.replace(/[^0-9]/g, '').slice(0, 2);
+}
+
+/**
+ * Formata entrada livre de data anual para DD/MM (sem travar o backspace na barra).
+ */
+export function formatAnnualBillingDateInput(value: string): string {
+  const digits = value.replace(/[^0-9]/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
+/**
+ * Formata dia e mês numéricos como DD/MM.
+ */
+export function formatAnnualBillingDate(day: number, month: number): string {
+  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`;
+}
+
+/**
+ * Valida uma data anual DD/MM (aceita 29/02; rejeita 30/02, 31/04 e mês fora de 1..12).
+ */
+export function parseAnnualBillingDate(raw: string): { day: number; month: number } | null {
+  const match = raw.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (!match) return null;
+
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isInteger(day) || !Number.isInteger(month) || month < 1 || month > 12 || day < 1) {
+    return null;
+  }
+
+  const maxDayInMonth = new Date(2024, month, 0).getDate();
+  if (day > maxDayInMonth) return null;
+
+  return { day, month };
 }
 
 /**
@@ -139,14 +177,32 @@ export function buildValidatedSubscription(
     resolvedPrice = parsedPrice;
   }
 
-  const trimmedDay = input.billingDayInput.trim();
-  const parsedDay = trimmedDay ? Number(trimmedDay) : Number.NaN;
-  if (!Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
-    return {
-      ok: false,
-      field: 'billingDay',
-      error: 'O dia de cobrança deve estar entre 1 e 31.',
-    };
+  const effectiveBillingCycle: StreamingPlanBillingCycle =
+    priceMode === 'plan' && input.billingCycle === 'annual' ? 'annual' : 'monthly';
+
+  let parsedDay: number;
+  let parsedMonth: number | null = null;
+  if (effectiveBillingCycle === 'annual') {
+    const parsedAnnual = parseAnnualBillingDate(input.annualBillingDateInput ?? '');
+    if (!parsedAnnual) {
+      return {
+        ok: false,
+        field: 'billingDay',
+        error: 'Informe a data da renovação anual no formato DD/MM (ex.: 18/03).',
+      };
+    }
+    parsedDay = parsedAnnual.day;
+    parsedMonth = parsedAnnual.month;
+  } else {
+    const trimmedDay = input.billingDayInput.trim();
+    parsedDay = trimmedDay ? Number(trimmedDay) : Number.NaN;
+    if (!Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
+      return {
+        ok: false,
+        field: 'billingDay',
+        error: 'O dia de cobrança deve estar entre 1 e 31.',
+      };
+    }
   }
 
   const normalizedPlanName =
@@ -162,8 +218,10 @@ export function buildValidatedSubscription(
       ...(normalizedPlanId ? { planId: normalizedPlanId } : { planId: null }),
       ...(normalizedPlanName ? { planName: normalizedPlanName } : { planName: null }),
       priceMode,
+      billingCycle: effectiveBillingCycle,
       monthlyPrice: Number(resolvedPrice.toFixed(2)),
       billingDay: parsedDay,
+      billingMonth: parsedMonth,
       active: input.active ?? true,
       renewalAlert: input.renewalAlert,
       alertDays: input.alertDays,
