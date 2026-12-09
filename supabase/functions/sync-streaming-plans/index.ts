@@ -95,11 +95,31 @@ export function parseDisneyPlusHtml(html: string): ParsedPlanPrice[] {
   if (ads === null || std === null || prem === null) return [];
   if (!(ads < std && std < prem)) return [];
 
-  return [
+  const results: ParsedPlanPrice[] = [
     { id: 'disney-padrao-anuncios', monthlyPrice: ads },
     { id: 'disney-padrao', monthlyPrice: std },
     { id: 'disney-premium', monthlyPrice: prem },
   ];
+
+  const annualMatch = text.match(
+    /Plano anual[\s\S]{0,160}?R\$\s*(\d{1,3}[.,]\d{2})\s*\/\s*m[eê]s[\s\S]{0,120}?R\$\s*(\d{1,3}[.,]\d{2})\s*\/\s*m[eê]s/i,
+  );
+  if (annualMatch) {
+    const premAnnual = parseBrlPrice(annualMatch[1]);
+    const stdAnnual = parseBrlPrice(annualMatch[2]);
+    if (
+      stdAnnual !== null &&
+      premAnnual !== null &&
+      stdAnnual < premAnnual &&
+      stdAnnual < std &&
+      premAnnual < prem
+    ) {
+      results.push({ id: 'disney-padrao-anual', monthlyPrice: stdAnnual });
+      results.push({ id: 'disney-premium-anual', monthlyPrice: premAnnual });
+    }
+  }
+
+  return results;
 }
 
 export function parseMaxHtml(html: string): ParsedPlanPrice[] {

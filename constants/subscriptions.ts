@@ -49,7 +49,7 @@ export const PROVIDER_DEEP_LINKS: Record<string, ProviderDeepLinkConfig> = {
   },
 };
 
-const SEEDED_AT = '2026-12-07T00:00:00.000Z';
+const SEEDED_AT = '2026-12-09T00:00:00.000Z';
 
 function seedPlan(
   id: string,
@@ -80,6 +80,8 @@ export const FALLBACK_STREAMING_PLANS: StreamingPlan[] = [
   seedPlan('disney-padrao-anuncios', 'Disney+', 'Padrão com Anúncios', 29.9, 1),
   seedPlan('disney-padrao', 'Disney+', 'Padrão', 49.9, 2, { isDefault: true }),
   seedPlan('disney-premium', 'Disney+', 'Premium', 69.9, 3),
+  seedPlan('disney-padrao-anual', 'Disney+', 'Padrão Anual (12x)', 33.99, 4, { billingCycle: 'annual' }),
+  seedPlan('disney-premium-anual', 'Disney+', 'Premium Anual (12x)', 48.99, 5, { billingCycle: 'annual' }),
 
   seedPlan('max-basico-anuncios', 'Max', 'Básico com Anúncios', 29.9, 1),
   seedPlan('max-standard', 'Max', 'Standard', 44.9, 2, { isDefault: true }),
@@ -92,8 +94,9 @@ export const FALLBACK_STREAMING_PLANS: StreamingPlan[] = [
   seedPlan('prime-anual', 'Prime Video', 'Amazon Prime Anual (12x)', 13.9, 2, { billingCycle: 'annual' }),
 
   seedPlan('apple-tv-mensal', 'Apple TV+', 'Mensal', 34.9, 1, { isDefault: true }),
-  seedPlan('apple-one-individual', 'Apple TV+', 'Apple One Individual', 47.9, 2),
-  seedPlan('apple-one-familiar', 'Apple TV+', 'Apple One Familiar', 64.9, 3),
+  seedPlan('apple-tv-anual', 'Apple TV+', 'Anual', 23.25, 2, { billingCycle: 'annual' }),
+  seedPlan('apple-one-individual', 'Apple TV+', 'Apple One Individual', 47.9, 3),
+  seedPlan('apple-one-familiar', 'Apple TV+', 'Apple One Familiar', 64.9, 4),
 
   seedPlan('globoplay-padrao-anuncios', 'Globoplay', 'Padrão com Anúncios', 29.9, 1, { isDefault: true }),
   seedPlan('globoplay-padrao-anual', 'Globoplay', 'Padrão Anual (12x)', 19.9, 2, { billingCycle: 'annual' }),
@@ -102,6 +105,8 @@ export const FALLBACK_STREAMING_PLANS: StreamingPlan[] = [
 
   seedPlan('crunchyroll-fan', 'Crunchyroll', 'Fan', 19.9, 1, { isDefault: true }),
   seedPlan('crunchyroll-mega-fan', 'Crunchyroll', 'Mega Fan', 24.9, 2),
+  seedPlan('crunchyroll-fan-anual', 'Crunchyroll', 'Fan Anual', 11.91, 3, { billingCycle: 'annual' }),
+  seedPlan('crunchyroll-mega-fan-anual', 'Crunchyroll', 'Mega Fan Anual', 14.91, 4, { billingCycle: 'annual' }),
 ];
 
 export function getDefaultPlanForProvider(

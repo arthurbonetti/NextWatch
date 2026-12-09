@@ -51,8 +51,8 @@ test('parseNetflixHelpHtml extracts all three Netflix plans and ignores extra me
   assert.deepEqual(parseNetflixHelpHtml('<div>Sem preços</div>'), []);
 });
 
-test('parseDisneyPlusHtml extracts Disney+ monthly tiers from comparison table', () => {
-  const html = `
+test('parseDisneyPlusHtml extracts Disney+ monthly and annual tiers from comparison table', () => {
+  const monthlyHtml = `
     <div>
       <span>Premium</span><span>Padrão</span><span>Padrão com anúncios</span>
       <span>R$&nbsp;69,90 / mês (inclui impostos) 1</span>
@@ -60,10 +60,26 @@ test('parseDisneyPlusHtml extracts Disney+ monthly tiers from comparison table',
       <span>R$&nbsp;29,90 / mês (inclui impostos) 1</span>
     </div>
   `;
-  assert.deepEqual(parseDisneyPlusHtml(html), [
+  assert.deepEqual(parseDisneyPlusHtml(monthlyHtml), [
     { id: 'disney-padrao-anuncios', monthlyPrice: 29.9 },
     { id: 'disney-padrao', monthlyPrice: 49.9 },
     { id: 'disney-premium', monthlyPrice: 69.9 },
+  ]);
+
+  const annualHtml = `
+    ${monthlyHtml}
+    <div>
+      <span>Plano anual Pague em 12 parcelas e economize 30% 2</span>
+      <span>R$&nbsp;48,99 / mês durante 12 meses 2</span>
+      <span>R$&nbsp;33,99/mês durante 12 meses 2</span>
+    </div>
+  `;
+  assert.deepEqual(parseDisneyPlusHtml(annualHtml), [
+    { id: 'disney-padrao-anuncios', monthlyPrice: 29.9 },
+    { id: 'disney-padrao', monthlyPrice: 49.9 },
+    { id: 'disney-premium', monthlyPrice: 69.9 },
+    { id: 'disney-padrao-anual', monthlyPrice: 33.99 },
+    { id: 'disney-premium-anual', monthlyPrice: 48.99 },
   ]);
 });
 
