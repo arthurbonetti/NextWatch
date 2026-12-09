@@ -15,14 +15,14 @@ import { AppText } from '@/components/atoms/AppText';
 import { FadeInBlock } from '@/components/atoms/FadeInBlock';
 import { HeaderAvatar } from '@/components/atoms/HeaderAvatar';
 import { SpinningIcon } from '@/components/atoms/SpinningIcon';
-import { PROFILE_AVATAR_BORDER_WIDTH, PROFILE_AVATAR_SIZE, UserAvatar } from '@/components/atoms/UserAvatar';
+import { UserAvatar } from '@/components/atoms/UserAvatar';
 import { StatusFeedbackBanner } from '@/components/organisms/AuthStatusBanners';
 import { ConfirmDialog } from '@/components/organisms/ConfirmDialog';
 import { DrawHistoryCard } from '@/components/organisms/DrawHistoryCard';
 import { EmptyStateCard } from '@/components/organisms/EmptyStateCard';
 import { ContentRatingSection } from '@/components/organisms/Profile/ContentRatingSection';
 import { ScreenHeader } from '@/components/organisms/ScreenHeader';
-import { Theme, ThemeMode } from '@/constants/theme';
+import { Theme, ThemeMode, withAlpha } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme, useThemedStyles } from '@/contexts/ThemeContext';
 import { useProfileSummary } from '@/hooks/useProfileSummary';
@@ -33,6 +33,8 @@ import { triggerSelectionHaptic } from '@/utils/haptics';
 
 const PREVIEW_HISTORY_LIMIT = 3;
 const HEADER_AVATAR_FADE_RANGE = 24;
+const PROFILE_CARD_AVATAR_SIZE = 64;
+const PROFILE_CARD_AVATAR_BORDER_WIDTH = 1.5;
 
 const THEME_OPTIONS: { id: ThemeMode; label: string; icon: MaterialIconName }[] = [
   { id: 'light', label: 'Claro', icon: 'light-mode' },
@@ -41,10 +43,13 @@ const THEME_OPTIONS: { id: ThemeMode; label: string; icon: MaterialIconName }[] 
 ];
 
 export default function ProfileTabScreen() {
-  const { colors, themeMode, resolvedMode, setThemeMode } = useTheme();
+  const { colors, isDark, themeMode, resolvedMode, setThemeMode } = useTheme();
   const styles = useThemedStyles(createStyles);
   const paddingBottom = useTabBarClearance();
   const { user, isConnected, signOut } = useAuth();
+  const avatarRingColor = isDark
+    ? withAlpha(colors.accentPrimary, 0.45)
+    : withAlpha(colors.accent, 0.55);
   const {
     profile,
     refreshAvatarUrl,
@@ -184,8 +189,9 @@ export default function ProfileTabScreen() {
           <View style={styles.profileCard} onLayout={handleProfileCardLayout}>
             <View style={styles.avatarWrap}>
               <UserAvatar
-                size={PROFILE_AVATAR_SIZE}
-                borderWidth={PROFILE_AVATAR_BORDER_WIDTH}
+                size={PROFILE_CARD_AVATAR_SIZE}
+                borderWidth={PROFILE_CARD_AVATAR_BORDER_WIDTH}
+                borderColor={avatarRingColor}
                 name={profile?.name ?? user?.name}
                 avatarType={profile?.avatarType}
                 avatarPreset={profile?.avatarPreset}
@@ -193,24 +199,29 @@ export default function ProfileTabScreen() {
                 onImageError={refreshAvatarUrl}
               />
             </View>
-            <AppText
-              tipo="subtitulo"
-              peso="forte"
-              numberOfLines={2}
-              style={styles.name}>
-              {profile?.name ?? user?.name ?? 'Usuário'}
-            </AppText>
-            <AppText tipo="legenda" numberOfLines={1} ellipsizeMode="middle" style={styles.muted}>
-              {user?.email ?? ''}
-            </AppText>
+            <View style={styles.profileCopy}>
+              <AppText
+                tipo="subtitulo"
+                peso="forte"
+                numberOfLines={2}
+                ellipsizeMode="tail"
+                style={styles.name}>
+                {profile?.name ?? user?.name ?? 'Usuário'}
+              </AppText>
+              {Boolean(user?.email) && (
+                <AppText tipo="legenda" numberOfLines={1} ellipsizeMode="tail" style={styles.email}>
+                  {user?.email ?? ''}
+                </AppText>
+              )}
+            </View>
             <Pressable
               onLayout={handleEditButtonLayout}
+              hitSlop={4}
               style={({ pressed }) => [styles.editProfileButton, pressed && styles.pressed]}
               onPress={handleOpenEditProfile}
               accessibilityRole="button"
               accessibilityLabel="Editar perfil">
-              <MaterialIcons name="edit" size={16} color={colors.accentLink} />
-              <AppText tipo="legenda" peso="forte" style={styles.editProfileText}>Editar perfil</AppText>
+              <AppIcon name="edit" size={18} color={colors.accentLink} accessible={false} />
             </Pressable>
           </View>
         </FadeInBlock>
@@ -412,24 +423,51 @@ const createStyles = (theme: Theme) => ({
   safeArea: { flex: 1, backgroundColor: theme.colors.bgPrimary },
   container: { width: '100%' as const, maxWidth: 640, alignSelf: 'center' as const, paddingHorizontal: 20, paddingTop: 10 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-  profileCard: { alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderRadius: 22, borderWidth: 1, borderColor: theme.colors.borderSubtle, paddingVertical: 22, paddingHorizontal: 20, marginBottom: 22 },
-  avatarWrap: { marginBottom: 12 },
-  editProfileButton: {
-    minHeight: theme.touchTarget.min,
+  profileCard: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: 7,
-    marginTop: 14,
+    justifyContent: 'space-between' as const,
+    backgroundColor: theme.colors.bgSurface,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.borderSubtle,
+    paddingVertical: 16,
     paddingHorizontal: 16,
-    paddingVertical: 9,
+    marginBottom: 14,
+  },
+  avatarWrap: {
+    flexShrink: 0,
+  },
+  profileCopy: {
+    flex: 1,
+    minWidth: 0,
+    marginHorizontal: 14,
+    alignItems: 'flex-start' as const,
+  },
+  editProfileButton: {
+    width: 40,
+    height: 40,
     borderRadius: 12,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    flexShrink: 0,
     backgroundColor: theme.colors.bgSurfaceAlt,
     borderWidth: 1,
     borderColor: theme.colors.borderSubtle,
   },
-  editProfileText: { color: theme.colors.accentLink, fontSize: 13 },
-  name: { color: theme.colors.textPrimary, fontSize: 22, lineHeight: 27, letterSpacing: -0.3, textAlign: 'center' as const, marginBottom: 3 },
+  name: {
+    color: theme.isDark ? '#FFFFFF' : theme.colors.textPrimary,
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    textAlign: 'left' as const,
+  },
+  email: {
+    color: theme.isDark ? '#8A96A6' : theme.colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 3,
+  },
   muted: { color: theme.colors.textSecondary, fontSize: 13, lineHeight: 18 },
   sectionTitle: { color: theme.colors.textPrimary, fontSize: 18, lineHeight: 23, marginBottom: 12 },
   row: { minHeight: 58, flexDirection: 'row' as const, alignItems: 'center' as const, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 10 },
