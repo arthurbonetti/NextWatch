@@ -1,0 +1,131 @@
+PENDÊNCIA DE QA — teste intermitente em useDrawHistory
+=======================================================
+
+Status: ABERTO (não corrigido)
+Registrado em: 08/12/2026
+Último estado do repositório: commit 59b1102 (origin/main sincronizado)
+
+-------------------------------------------------------------------------------
+1. Sintoma
+-------------------------------------------------------------------------------
+
+Teste intermitente (flaky):
+
+  Arquivo: __tests__/useDrawHistory.test.mts, linha 210
+  Nome:    "falha de rede no update persiste na fila pendente, sobrevive ao
+            refresh e sincroniza ao recuperar"
+
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual:   'assistiu'
+    expected: 'sem ação'
+
+  Falha na linha 223:
+    await act(() => hook.current.updateDrawAction(id!, 'sem ação'));
+    assert.equal(hook.current.history[0]?.acao, 'sem ação');  // <- falha aqui
+
+Reprodução (resultado observado em 08/12/2026):
+
+  node --test __tests__/useDrawHistory.test.mts      -> 2 de 3 execuções: pass 6 / fail 0
+                                                     -> 1 de 3 execuções: pass 5 / fail 1
+
+  npm test                                           -> falha ocasional (1 teste de 223)
+
+Ou seja: a suíte fica vermelha de forma aleatória. Não é regressão dos commits
+40b5f15, 9fcc835, cf005c1 e 59b1102 — o arquivo hooks/useDrawHistory.ts e o
+teste são idênticos aos do commit 0c3697c, que já está em origin/main.
+
+-------------------------------------------------------------------------------
+2. Diagnóstico preliminar
+-------------------------------------------------------------------------------
+
+Hipótese principal: corrida entre o refetch disparado pelo `onSettled` do
+`recordDrawAction` e a atualização otimista do `updateDrawAction`.
+
+Fluxo observado no código (hooks/useDrawHistory.ts):
+
+  a) `recordDrawAction` -> `recordMutateAsync` -> `onSettled` invalida a query
+     (`queryClient.invalidateQueries({ queryKey })`), o que inicia um refetch
+     em segundo plano.
+
+  b) O teste faz em seguida `updateDrawAction(id, 'sem ação')`, que roda
+     `onMutate` (linhas ~448-498):
+       - `await queryClient.cancelQueries({ queryKey })` (linha 461)
+       - grava a ação pendente em `drawHistoryPendingActionsStore` (482)
+       - `queryClient.setQueryData(queryKey, next)` com a ação otimista (488)
+
+  c) O refetch iniciado em (a) — ou reiniciado após o `cancelQueries` — chega ao
+     `queryFn` e resolve DEPOIS do passo (b). Ao montar o resultado, o `queryFn`
+     lê as ações pendentes em `drawHistoryPendingActionsStore.read(...)`
+     (linhas ~279-282) ANTES de a gravação do passo (b) acontecer, aplica o
+     overlay (linha 295) e devolve dados remotos antigos ('assistiu').
+
+  d) Esse resultado sobrescreve o estado otimista já escrito em (b), e o teste
+     lê `history[0].acao === 'assistiu'`.
+
+Observação: `applyPendingActionsOverlay` é aplicado com uma leitura de
+pendências feita cedo no fluxo; como o `return merged` (linha ~301) acontece
+depois, existe uma janela em que a leitura e a escrita da operação pendente se
+entrelaçam. `queryClient.cancelQueries` só protege refetches já em andamento no
+momento da chamada — um refetch que (re)inicia depois escapa da proteção.
+
+-------------------------------------------------------------------------------
+3. Correções candidatas (avaliar antes de implementar)
+-------------------------------------------------------------------------------
+
+Opção A (preferida, menor superfície):
+  Reler `drawHistoryPendingActionsStore` e reaplicar
+  `applyPendingActionsOverlay` IMEDIATAMENTE antes de retornar `merged` no
+  `queryFn`, e não apenas no início do merge. Assim qualquer ação gravada
+  durante o fetch é respeitada no resultado final.
+
+Opção B:
+  Serializar via `createOperationSequencer()` (já existente no arquivo):
+  durante o `onMutate` do update, marcar o `seq` como atual e fazer o `queryFn`
+  descartar/ajustar resultados de fetch cuja geração seja anterior à última
+  operação de ação registrada para aquela entrada.
+
+Opção C (defensiva, só no teste):
+  Usar `await waitFor(...)` em vez de asserção imediata na linha 223.
+  ATENÇÃO: mascararia a corrida real em produção (ação do usuário podendo ser
+  revertida visualmente por um refetch atrasado), então não deve ser a única
+  medida.
+
+Recomendação: Opção A + manter a asserção determinística no teste. Se a
+Opção A não eliminar a intermitência, investigar Opção B.
+
+-------------------------------------------------------------------------------
+4. Critérios de aceite
+-------------------------------------------------------------------------------
+
+- `node --test __tests__/useDrawHistory.test.mts` verde em pelo menos 10
+  execuções consecutivas.
+- `npm test` 100% verde em pelo menos 3 execuções consecutivas.
+- Nenhuma ação otimista de `updateDrawAction` pode ser sobrescrita por resultado
+  de fetch que não contemple as ações pendentes.
+- `npx tsc --noEmit` e `npm run lint` limpos.
+
+-------------------------------------------------------------------------------
+5. Comandos úteis
+-------------------------------------------------------------------------------
+
+  cd /home/arthurbonetti/Documentos/Desmobile/NextWatch
+  node --test __tests__/useDrawHistory.test.mts
+  for i in $(seq 1 10); do node --test __tests__/useDrawHistory.test.mts \
+    | grep -E "^ℹ (pass|fail)"; done
+  npm test
+  npx tsc --noEmit
+  npm run lint
+
+-------------------------------------------------------------------------------
+6. Referências de código
+-------------------------------------------------------------------------------
+
+  hooks/useDrawHistory.ts
+    - queryFn (merge + overlay de ações pendentes): ~linhas 190-302
+    - updateMutate (onMutate/onSuccess): ~linhas 410-524
+    - recordMutateAsync (onSettled/invalidate): ~linhas 305-408
+    - contrato público `updateDrawAction`: ~linhas 617-627
+  __tests__/useDrawHistory.test.mts
+    - teste flaky: linhas 210-236
+  utils/offlineStoreCore.ts
+    - `createOperationSequencer`, `createPendingOpsMapStore` (base da solução B)
