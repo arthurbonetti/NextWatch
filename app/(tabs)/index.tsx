@@ -420,7 +420,7 @@ export default function HomeScreen() {
                     <View style={styles.serviceCopy}>
                       <AppText peso="forte" style={styles.serviceName} numberOfLines={1}>{subscription.provider}</AppText>
                       {Number.isFinite(subscription.monthlyPrice) && subscription.monthlyPrice > 0 && (
-                        <AppText tipo="legenda" peso="forte" tabular style={styles.servicePrice}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
+                        <AppText tipo="legenda" peso="forte" tabular style={styles.servicePrice} numberOfLines={1}>{formatCurrency(subscription.monthlyPrice)}/mês</AppText>
                       )}
                     </View>
                   </Pressable>
@@ -579,14 +579,14 @@ const createStyles = (theme: Theme) => ({
   servicesSectionWrap: { marginBottom: 21 },
   todaySectionWrap: { marginBottom: 22 },
   serviceList: { gap: 10, paddingBottom: 6 },
-  serviceCard: { width: 178, height: 70, padding: 11, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 },
-  serviceCopy: { flex: 1 },
+  serviceCard: { width: 154, height: 70, paddingHorizontal: 10, paddingVertical: 11, borderRadius: 16, backgroundColor: theme.colors.bgSurface, borderWidth: 1, borderColor: theme.colors.borderSubtle, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 9 },
+  serviceCopy: { flex: 1, minWidth: 0 },
   serviceName: { color: theme.colors.textPrimary, fontSize: 14, lineHeight: 19, marginBottom: 1 },
   servicePrice: { color: theme.colors.textSecondary, fontSize: 12.5, lineHeight: 17 },
   titleList: { gap: 13, paddingBottom: 6 },
   titleCard: { width: 144 },
   poster: { height: 194, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.borderSubtle, justifyContent: 'center' as const, alignItems: 'center' as const, gap: 10, padding: 11, marginBottom: 9, overflow: 'hidden' as const },
-  posterRating: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, backgroundColor: withAlpha(theme.colors.heroBg, 0.86), borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', borderRadius: 9, paddingHorizontal: 6, paddingVertical: 3 },
+  posterRating: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 2, backgroundColor: 'rgba(15, 20, 28, 0.85)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)', borderRadius: 9, paddingHorizontal: 6, paddingVertical: 3 },
   posterRatingCorner: { position: 'absolute' as const, bottom: 8, left: 8 },
   posterServicesCorner: { position: 'absolute' as const, top: 8, right: 8, backgroundColor: withAlpha(theme.colors.heroBg, 0.78), borderRadius: 9, padding: 3 },
   posterRatingText: { color: theme.colors.textOnNavy, fontSize: 10 },
